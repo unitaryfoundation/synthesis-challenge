@@ -52,9 +52,10 @@ TRUSTED = (
 # Everything under .github/ (workflows in either extension, local actions,
 # CODEOWNERS, templates), everything under verify/ (the verifier, the
 # frontier, every repository check and any data they read) and everything
-# under site/ (the board builder, which ranks entries on main) and .githooks/
-# (the hooks contributors install), recursively.
-TRUSTED_GLOBS = (".github/**", ".githooks/**", "verify/**", "site/**")
+# under site/ (the board builder, which ranks entries on main), schemas/ (the
+# vendored envelope schema and its pin) and .githooks/ (the hooks contributors
+# install), recursively.
+TRUSTED_GLOBS = (".github/**", ".githooks/**", "schemas/**", "verify/**", "site/**")
 # Never pinned: the manifest itself, and caches.
 UNTRACKED = ("verify/validator_manifest.json",)
 UNTRACKED_PARTS = ("__pycache__",)
