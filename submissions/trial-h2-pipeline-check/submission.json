@@ -1,0 +1,28 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.1.0-draft",
+ "track_id": "molecular-evolution",
+ "task_ids": [
+  "molecular-evolution.h2-4q-uncontrolled-t1.5-eps1e-3@0.1.0-draft"
+ ],
+ "submission_id": "trial-h2-pipeline-check",
+ "authors": [
+  "@MathysRennela"
+ ],
+ "method": {
+  "name": "second-order Trotter, commuting groups, 9 steps (pipeline trial, not for merge)",
+  "tags": [
+   "trotter-product"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "sha256": "b8745906fc15de9b11481dec513e9b48f2d116914bfcb7cfbbb2fde826510a38"
+ },
+ "provenance": {
+  "source_repository": "https://github.com/unitaryfoundation/synthesis-challenge",
+  "source_revision": "690ad80800957fc1e6e674612ea73e804797e4de"
+ }
+}
