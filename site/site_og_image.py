@@ -53,6 +53,17 @@ _GLYPHS = {
     "2": [((0.08, 0.20), (0.28, 0.0), (0.74, 0.0), (0.94, 0.18), (0.94, 0.38), (0.06, 1.0), (0.96, 1.0))],
     "3": [((0.08, 0.14), (0.28, 0.0), (0.74, 0.0), (0.92, 0.16), (0.92, 0.36), (0.70, 0.48), (0.40, 0.48)),
           ((0.70, 0.48), (0.94, 0.62), (0.94, 0.84), (0.74, 1.0), (0.26, 1.0), (0.06, 0.86))],
+    "4": [((0.70, 1.0), (0.70, 0.0), (0.04, 0.68), (0.96, 0.68))],
+    "5": [((0.90, 0.0), (0.14, 0.0), (0.08, 0.44), (0.70, 0.42), (0.94, 0.60), (0.94, 0.84), (0.74, 1.0),
+           (0.26, 1.0), (0.06, 0.86))],
+    "6": [((0.86, 0.10), (0.66, 0.0), (0.30, 0.0), (0.06, 0.24), (0.06, 0.80), (0.26, 1.0), (0.74, 1.0),
+           (0.94, 0.80), (0.94, 0.62), (0.74, 0.44), (0.26, 0.44), (0.06, 0.62))],
+    "7": [((0.04, 0.0), (0.96, 0.0), (0.36, 1.0))],
+    "8": [((0.26, 0.48), (0.08, 0.34), (0.08, 0.16), (0.28, 0.0), (0.72, 0.0), (0.92, 0.16), (0.92, 0.34),
+           (0.74, 0.48), (0.26, 0.48), (0.06, 0.64), (0.06, 0.84), (0.26, 1.0), (0.74, 1.0), (0.94, 0.84),
+           (0.94, 0.64), (0.74, 0.48))],
+    "9": [((0.14, 0.90), (0.34, 1.0), (0.70, 1.0), (0.94, 0.76), (0.94, 0.20), (0.74, 0.0), (0.26, 0.0),
+           (0.06, 0.20), (0.06, 0.38), (0.26, 0.56), (0.74, 0.56), (0.94, 0.38))],
     "-": [((0.12, 0.52), (0.88, 0.52))],
     "+": [((0.10, 0.52), (0.90, 0.52)), ((0.50, 0.16), (0.50, 0.88))],
     "=": [((0.10, 0.36), (0.90, 0.36)), ((0.10, 0.68), (0.90, 0.68))],
@@ -131,7 +142,9 @@ def _measure_text(text, char_w, tracking=0.34):
 def _draw_text(canvas, text, x, y, char_w, char_h, stroke_r, color, alpha=1.0, tracking=0.34):
     cur_x = float(x)
     for ch in text.upper():
-        strokes = _GLYPHS.get(ch, [])
+        if ch not in _GLYPHS:
+            raise ValueError(f"og-image: no glyph for {ch!r} in {text!r}; add it to _GLYPHS")
+        strokes = _GLYPHS[ch]
         advance = char_w * (0.55 if ch in ("I", ".", ":", " ") else 1.0)
         for poly in strokes:
             for (ax, ay), (bx, by) in zip(poly, poly[1:]):
@@ -161,8 +174,18 @@ def _encode_png(rgb: np.ndarray) -> bytes:
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw, level=9)) + chunk(b"IEND", b"")
 
 
-def render_og_image_png() -> bytes:
-    """Render the 1200x630 social preview card PNG bytes."""
+def format_epsilon(epsilon) -> str:
+    """Write the suite's epsilon the way the card shows it: 0.001 -> "1E-3", 2.5e-4 -> "2.5E-4"."""
+    mantissa, exponent = f"{float(epsilon):.12e}".split("e")
+    return f"{float(mantissa):g}E{int(exponent)}"
+
+
+def render_og_image_png(epsilon, site_url) -> bytes:
+    """Render the 1200x630 social preview card PNG bytes.
+
+    ``epsilon`` is the suite's target error and ``site_url`` the board's public
+    URL; both are drawn on the card, and a character with no glyph fails the build.
+    """
     bg = _hex_rgb("#111111")
     purple = _hex_rgb("#36006c")
     purple_hi = _hex_rgb("#5b19a6")
@@ -223,7 +246,7 @@ def render_og_image_png() -> bytes:
     # Bottom metric pills (width measured from text so labels never clip).
     pill_x = 72.0
     for label, dot_color in (
-        ("EPSILON = 1E-3", green),
+        (f"EPSILON = {format_epsilon(epsilon)}", green),
         ("T-COUNT / T-DEPTH / ANCILLAS", yellow),
     ):
         text_w = _measure_text(label, 9.5, tracking=0.32)
@@ -234,7 +257,8 @@ def render_og_image_png() -> bytes:
         pill_x += pw + 16.0
 
     # Footer URL.
-    _draw_text(canvas, "UNITARYFOUNDATION.GITHUB.IO/SYNTHESIS-CHALLENGE", 74, 578, 8.8, 13.0, 1.1, subtle, 0.85,
+    footer = site_url.split("://", 1)[-1].rstrip("/")
+    _draw_text(canvas, footer, 74, 578, 8.8, 13.0, 1.1, subtle, 0.85,
                tracking=0.34)
 
     # Right panel: Pareto frontier card + Clifford+T schematic.
@@ -262,9 +286,11 @@ def render_og_image_png() -> bytes:
         (ax0 + 186, ay1 + 136),
         (ax0 + 268, ay1 + 154),
     ]
+    # Each step runs across at the higher depth, then down, so every corner sits
+    # at a dominated point (the next count, the previous depth), never below the frontier.
     for a, b in zip(frontier_pts, frontier_pts[1:]):
-        _draw_segment(canvas, a[0], a[1], a[0], b[1], 2.2, yellow, 0.78)
-        _draw_segment(canvas, a[0], b[1], b[0], b[1], 2.2, yellow, 0.78)
+        _draw_segment(canvas, a[0], a[1], b[0], a[1], 2.2, yellow, 0.78)
+        _draw_segment(canvas, b[0], a[1], b[0], b[1], 2.2, yellow, 0.78)
     for fx, fy in frontier_pts:
         _draw_circle(canvas, fx, fy, 12.0, yellow, 0.22)
         _draw_circle(canvas, fx, fy, 5.8, yellow, 1.0)

@@ -442,24 +442,77 @@ def test_branch_commit_dates_never_reach_the_board(tmp_path, smoke_circuit, monk
     assert "circuit_changed_at" not in ea and "circuit_changed_at" not in eb
 
 
-def test_social_share_card_and_analytics_disabled(built):
+def _png_chunks(png):
     import struct
+    import zlib
+
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    chunks, pos = [], 8
+    while pos < len(png):
+        (n,) = struct.unpack(">I", png[pos:pos + 4])
+        tag, data = png[pos + 4:pos + 8], png[pos + 8:pos + 8 + n]
+        assert struct.unpack(">I", png[pos + 8 + n:pos + 12 + n])[0] == zlib.crc32(tag + data) & 0xFFFFFFFF, tag
+        chunks.append((tag, data))
+        pos += 12 + n
+    return chunks
+
+
+def test_social_share_card_and_analytics_disabled(built):
+    import hashlib
+    import struct
+    import zlib
+
     import site_render
 
-    out, _ = built
+    out, board = built
     png = (out / "og-image.png").read_bytes()
-    assert png[:8] == b"\x89PNG\r\n\x1a\n"
-    assert png[12:16] == b"IHDR"
-    w, h = struct.unpack(">II", png[16:24])
-    assert (w, h) == (1200, 630)
+    chunks = _png_chunks(png)
+    assert [tag for tag, _ in chunks] == [b"IHDR", b"IDAT", b"IEND"]
+    w, h, depth, colour = struct.unpack(">IIBB", chunks[0][1][:10])
+    assert (w, h, depth, colour) == (1200, 630, 8, 2)
+    raw = zlib.decompress(chunks[1][1])
+    assert len(raw) == h * (1 + 3 * w)
+    assert all(raw[r * (1 + 3 * w)] == 0 for r in range(h))  # filter byte "None" on every row
 
-    index = (out / "index.html").read_text()
-    img_url = f"{site_render.SITE_URL}/og-image.png"
-    assert f'<meta property=og:image content="{img_url}">' in index
-    assert '<meta property=og:image:width content="1200">' in index
-    assert '<meta property=og:image:height content="630">' in index
-    assert "<meta name=twitter:card content=summary_large_image>" in index
-    assert f'<meta name=twitter:image content="{img_url}">' in index
+    img_url = f"{site_render.SITE_URL}/og-image.png?v={hashlib.sha256(png).hexdigest()[:12]}"
+    entry = next(iter(board["entries"]))
+    task = next(iter(board["tasks"]))
+    for rel in ("index.html", f"tasks/{task}.html", f"entries/{entry}.html"):
+        page = (out / rel).read_text()
+        assert f'<meta property=og:image content="{img_url}">' in page, rel
+        assert '<meta property=og:image:width content="1200">' in page, rel
+        assert '<meta property=og:image:height content="630">' in page, rel
+        assert "<meta property=og:image:alt content=" in page, rel
+        assert "<meta name=twitter:card content=summary_large_image>" in page, rel
+        assert f'<meta name=twitter:image content="{img_url}">' in page, rel
+        assert "plausible" not in page.lower(), rel
     assert site_render.PLAUSIBLE_SCRIPT_SRC is None
-    assert "plausible" not in index.lower()
 
+
+def test_share_card_text_comes_from_the_suite_and_site_url():
+    import numpy as np
+    import site_og_image as og
+
+    assert og.format_epsilon(0.001) == "1E-3"
+    assert og.format_epsilon(1e-4) == "1E-4"
+    assert og.format_epsilon(2.5e-4) == "2.5E-4"
+    base = og.render_og_image_png(0.001, "https://example.org/board")
+    assert og.render_og_image_png(0.001, "https://example.org/board") == base  # deterministic
+    assert og.render_og_image_png(1e-4, "https://example.org/board") != base
+    assert og.render_og_image_png(0.001, "https://example.org/other") != base
+    # Every digit renders: a 4 to 9 changes the canvas, never silently drawing nothing.
+    for d in "0123456789":
+        canvas = np.zeros((40, 40, 3), dtype=np.float32)
+        og._draw_text(canvas, d, 5, 5, 20.0, 28.0, 2.0, np.ones(3, dtype=np.float32) * 255)
+        assert canvas.max() > 0, d
+
+
+def test_share_card_fails_on_a_character_with_no_glyph():
+    import numpy as np
+    import site_og_image as og
+
+    canvas = np.zeros((40, 200, 3), dtype=np.float32)
+    with pytest.raises(ValueError, match="'_'"):
+        og._draw_text(canvas, "A_B", 0, 0, 10.0, 14.0, 1.0, np.zeros(3, dtype=np.float32))
+    with pytest.raises(ValueError, match="no glyph"):
+        og.render_og_image_png(0.001, "https://example.org/a_b")

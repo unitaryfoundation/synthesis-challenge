@@ -33,6 +33,10 @@ SITE_DESCRIPTION = (
 PLAUSIBLE_SCRIPT_SRC = None
 
 OG_IMAGE_PATH = "og-image.png"
+# Short content hash of the card the current build wrote, set by build.py and
+# appended to the share URL as ?v=..., so platforms that cache share images by
+# URL fetch a redrawn card. None (no query string) outside a build.
+OG_IMAGE_VERSION = None
 OG_IMAGE_WIDTH = 1200
 OG_IMAGE_HEIGHT = 630
 OG_IMAGE_ALT = "Synthesis Challenge — Verified Clifford+T Hamiltonian evolution leaderboard by Unitary Foundation"
@@ -114,15 +118,21 @@ def plausible_snippet(custom_properties=None):
     )
 
 
+def og_image_url():
+    """Return the absolute share-card URL, versioned by the card's content hash once built."""
+    url = f"{SITE_URL}/{OG_IMAGE_PATH}"
+    return f"{url}?v={OG_IMAGE_VERSION}" if OG_IMAGE_VERSION else url
+
+
 def discovery_meta(title, path, description):
     """Return the description, canonical URL and OpenGraph/Twitter tags.
 
     ``path`` is the page's path below SITE_URL ("" for the board). Emits the
-    static 1200x630 ``og-image.png`` preview card and ``summary_large_image``
+    1200x630 ``og-image.png`` preview card (see og_image_url) and ``summary_large_image``
     Twitter card; Twitter reads the title and description from the og: tags.
     """
     url = html.escape(f"{SITE_URL}/{path}", quote=True)
-    img = html.escape(f"{SITE_URL}/{OG_IMAGE_PATH}", quote=True)
+    img = html.escape(og_image_url(), quote=True)
     alt = html.escape(OG_IMAGE_ALT, quote=True)
     t = html.escape(title, quote=True)
     dsc = html.escape(description, quote=True)

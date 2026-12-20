@@ -8,6 +8,7 @@ from main's git history.
 """
 
 import argparse
+import hashlib
 import json
 import pathlib
 import shutil
@@ -21,6 +22,7 @@ import site_exports  # noqa: E402
 import site_og_image  # noqa: E402
 import site_pages  # noqa: E402
 import site_refs  # noqa: E402
+import site_render  # noqa: E402
 from site_data import ROOT, load_board  # noqa: E402
 
 
@@ -42,7 +44,9 @@ def build(out, root=ROOT, *, cache_dir=None, jobs=None):
     pages = []
     write(out, "style.css", site_assets.CSS + site_assets.SYNTH_CSS, pages)
     write(out, "favicon.svg", site_assets.FAVICON, pages)
-    (out / "og-image.png").write_bytes(site_og_image.render_og_image_png())
+    card = site_og_image.render_og_image_png(board["suite"]["epsilon"], site_render.SITE_URL)
+    (out / site_render.OG_IMAGE_PATH).write_bytes(card)
+    site_render.OG_IMAGE_VERSION = hashlib.sha256(card).hexdigest()[:12]
     write(out, "index.html", site_pages.home_page(board), pages)
     write(out, "rules.html", site_pages.rules_page(board), pages)
     write(out, "significant-records.html", site_pages.significant_records_page(board), pages)
