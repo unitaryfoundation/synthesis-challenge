@@ -71,6 +71,11 @@ def _is_safe_relpath(fn):
     return all(part not in ("", ".", "..") for part in fn.split("/"))
 
 
+def _is_sha256_hex(digest):
+    """True iff `digest` is a SHA-256 hex digest as `hashlib` writes it: 64 lowercase hex characters."""
+    return isinstance(digest, str) and len(digest) == 64 and all(c in "0123456789abcdef" for c in digest)
+
+
 def _has_symlink_component(root, fn):
     """True iff `fn` or any of its parent directories under `root` is a symlink."""
     cur = pathlib.Path(root)
@@ -156,12 +161,22 @@ def check(root=_ROOT):
         return 1
     try:
         with open(manifest_path) as f:
-            pinned = json.load(f).get("files", {})
+            manifest = json.load(f)
     except (OSError, ValueError) as e:
         print(f"FAIL: could not read integrity manifest: {e}")
         return 1
+    if not isinstance(manifest, dict):
+        print("FAIL: integrity manifest must be a JSON object")
+        return 1
+    pinned = manifest.get("files", {})
     if not isinstance(pinned, dict):
         print("FAIL: integrity manifest 'files' must be an object")
+        return 1
+    malformed = sorted(fn for fn, digest in pinned.items() if not _is_sha256_hex(digest))
+    if malformed:
+        print("FAIL: integrity manifest hashes must be 64-character lowercase hex SHA-256 strings:")
+        for fn in malformed:
+            print(f"  - {fn!r}: {pinned[fn]!r}")
         return 1
     cur = current_hashes(root)
     expected = trusted_files(root)

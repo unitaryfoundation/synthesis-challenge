@@ -246,15 +246,58 @@ def test_notes_and_fieldnotes_have_a_32kib_cap(tmp_path, capsys):
     assert "fieldnotes/2026-04-01-huge.md" in out and "for a note" in out
 
 
-def test_behind_main_branch_does_not_check_files_added_only_on_base(tmp_path, capsys):
+@pytest.mark.parametrize("on_base", ["deleted", "changed"])
+def test_a_file_the_base_changed_after_the_fork_is_not_charged_to_the_branch(tmp_path, capsys, on_base):
+    # A 5,000-byte file sits at the fork point (so it is already in history),
+    # then the base deletes or shrinks it. A two-dot diff (base..HEAD) lists it
+    # as added or modified by the branch and refuses it; the branch never
+    # touched it, and the three-dot diff (base...HEAD) leaves it alone.
     repo = _repo(tmp_path)
+    _git(repo, "checkout", "-q", "base")
+    _commit(repo, {"notes/fork-point.txt": 5000})
     _git(repo, "checkout", "-q", "-b", "pr")
     _commit(repo, {"notes/clean.md": 100})
-    # Advance base with a file that would fail if two-dot diff inspected it.
     _git(repo, "checkout", "-q", "base")
-    _commit(repo, {"notes/on-base.zip": 10, "notes/huge-on-base.txt": 5000})
+    if on_base == "deleted":
+        _git(repo, "rm", "-q", "notes/fork-point.txt")
+        _git(repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "drop")
+    else:
+        _commit(repo, {"notes/fork-point.txt": 10})
     _git(repo, "checkout", "-q", "pr")
     assert _main(repo, "--max-bytes", "2000") == 0
-    assert "added blobs ok (1 added or modified file(s)" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "notes/fork-point.txt" not in out
+    assert "added blobs ok (1 added or modified file(s)" in out
 
 
+def test_a_missing_merge_base_is_refused_with_a_fetch_hint(tmp_path, capsys):
+    repo = _repo(tmp_path)
+    _git(repo, "checkout", "-q", "--orphan", "unrelated")
+    _commit(repo, {"notes/clean.md": 100})
+    assert _main(repo) == 2
+    out = capsys.readouterr().out
+    assert "could not diff against base" in out
+    assert "base history is missing" in out and "git fetch --unshallow" in out
+
+
+def test_a_shallow_clone_is_refused_with_a_fetch_hint(tmp_path, capsys):
+    origin = _repo(tmp_path)
+    _commit(origin, {"notes/a.md": 10})
+    _git(origin, "branch", "-f", "base")
+    _commit(origin, {"notes/b.md": 10})
+    _commit(origin, {"notes/c.md": 10})
+    clone = tmp_path / "shallow"
+    _git(tmp_path, "clone", "-q", "--depth", "1", f"file://{origin}", str(clone))
+    _git(clone, "fetch", "-q", "--depth", "1", "origin", "base:base")
+    assert _main(clone) == 2
+    out = capsys.readouterr().out
+    assert "base history is missing" in out and "git fetch --unshallow" in out
+
+
+def test_an_unknown_base_ref_is_not_blamed_on_missing_history(tmp_path, capsys):
+    repo = _repo(tmp_path)
+    _commit(repo, {"notes/clean.md": 100})
+    assert C.main(["--base", "no-such-ref", "--root", str(repo)]) == 2
+    out = capsys.readouterr().out
+    assert "could not diff against no-such-ref" in out
+    assert "base history is missing" not in out

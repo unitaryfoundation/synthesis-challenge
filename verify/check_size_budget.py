@@ -1,8 +1,8 @@
 # Provenance: copied from unitaryfoundation/qldpc-challenge
 #   path: verify/check_size_budget.py
 #   commit: 738f95693dc8998f7218c45760931ae613e00c85
-#   adapted: circuits/ and docs/ budgets replaced by submissions/, suite/ and whole-tree budgets; per-file caps follow verify.py; .dem rule dropped; explicit untracked-dir allow-list and lstat sizing
-"""Size budget audit for the working tree.
+#   adapted: circuits/ and docs/ budgets replaced by submissions/, suite/ and whole-tree budgets; per-file caps follow verify.py; .dem rule dropped; sizes the files git tracks (git ls-files), with lstat
+"""Size budget audit for the files the repository tracks.
 
 Ratchets the cost of the repository so a PR cannot silently grow it.
 Thresholds are deliberately generous today and should be tightened as the
@@ -18,17 +18,26 @@ Checks:
      other file under submissions/ exceeds MAX_OTHER_FILE_BYTES.
   2. Total size of submissions/ does not exceed SUBMISSIONS_BUDGET_BYTES.
   3. Total size of suite/ does not exceed SUITE_BUDGET_BYTES.
-  4. Total size of the tree (untracked tool/VCS/build directories excluded)
-     does not exceed TREE_BUDGET_BYTES.
+  4. Total size of the tree does not exceed TREE_BUDGET_BYTES.
+
+Only the files git tracks are sized: ``git ls-files`` in ``--root``, which
+includes anything staged with ``git add``. Untracked caches, virtual
+environments and build output never count, whatever their directory is named,
+and a tracked file counts wherever it sits. Each file is sized with lstat, so
+a symlink is never followed; a gitlink (submodule) is not a file and is
+skipped. ``--root`` must be a git work tree: anything else exits 2.
 
 The 11 baselines take about 0.8 MB, the largest circuit 0.26 MB, and the
 whole tree about 1.6 MB.
 
-Exit status is 0 on a clean tree, 1 otherwise.
+Exit status is 0 on a clean tree, 1 otherwise, 2 if the tracked files
+cannot be listed (fail closed).
 """
 
 import argparse
 import os
+import stat
+import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -44,31 +53,30 @@ SUBMISSIONS_BUDGET_BYTES = 100_000_000
 SUITE_BUDGET_BYTES = 10_000_000
 TREE_BUDGET_BYTES = 150_000_000
 
-# Directories that are never committed (see .gitignore): tool caches, VCS metadata and build output.
-SKIP_DIRS = {".git", ".venv", ".pytest_cache", ".ruff_cache", "__pycache__", "_site", "build", "receipts"}
 
+def tracked_files(root):
+    """Return ``{repo-relative path: size}`` for every file git tracks in ``root``.
 
-def _walk(path):
-    """Yield every file under ``path``, skipping untracked tool/build directories without following symlinks."""
-    for dirpath, dirs, files in os.walk(path, followlinks=False):
-        dirs[:] = [
-            d for d in dirs
-            if d not in SKIP_DIRS and not os.path.islink(os.path.join(dirpath, d))
-        ]
-        for fn in files:
-            yield os.path.join(dirpath, fn)
-
-
-def dir_size(path):
-    total = 0
-    if not os.path.isdir(path):
-        return 0
-    for full in _walk(path):
+    Sizes come from lstat, so a symlink counts as its own small size and is
+    never followed. A tracked path missing from the work tree, and a gitlink
+    (a directory), are skipped. Raises if ``root`` is not a git work tree.
+    """
+    out = subprocess.run(
+        ["git", "-c", "core.quotepath=off", "ls-files", "-z", "--cached"],
+        cwd=root, check=True, capture_output=True,
+    ).stdout
+    sizes = {}
+    for raw in out.split(b"\0"):
+        if not raw:
+            continue
+        rel = os.fsdecode(raw)
         try:
-            total += os.lstat(full).st_size
+            st = os.lstat(os.path.join(root, rel))
         except OSError:
-            pass
-    return total
+            continue
+        if stat.S_ISREG(st.st_mode) or stat.S_ISLNK(st.st_mode):
+            sizes[rel] = st.st_size
+    return sizes
 
 
 def file_cap(fn):
@@ -81,34 +89,38 @@ def file_cap(fn):
 
 
 def audit(root, quiet=False):
+    try:
+        sizes = tracked_files(root)
+    except (OSError, subprocess.CalledProcessError) as e:
+        detail = e.stderr.decode(errors="replace").strip() if getattr(e, "stderr", None) else e
+        print(f"could not list the tracked files in {root} (is it a git work tree?): {detail}")
+        return 2
     problems = []
-    submissions_dir = os.path.join(root, "submissions")
-    suite_dir = os.path.join(root, "suite")
+
+    def under(prefix):
+        return {rel: sz for rel, sz in sizes.items() if rel.startswith(prefix)}
+
+    submissions = under("submissions/")
+    suite = under("suite/")
 
     # 1. per-file caps
-    if os.path.isdir(submissions_dir):
-        for full in _walk(submissions_dir):
-            try:
-                sz = os.lstat(full).st_size
-            except OSError:
-                continue
-            cap = file_cap(os.path.basename(full))
-            if sz > cap:
-                rel = os.path.relpath(full, root)
-                problems.append(f"oversized submission file: {rel} ({sz} > {cap})")
+    for rel, sz in sorted(submissions.items()):
+        cap = file_cap(rel.rsplit("/", 1)[-1])
+        if sz > cap:
+            problems.append(f"oversized submission file: {rel} ({sz} > {cap})")
 
     # 2. submissions budget
-    ssz = dir_size(submissions_dir)
+    ssz = sum(submissions.values())
     if ssz > SUBMISSIONS_BUDGET_BYTES:
         problems.append(f"submissions/ exceeds budget: {ssz} > {SUBMISSIONS_BUDGET_BYTES} bytes")
 
     # 3. suite budget
-    usz = dir_size(suite_dir)
+    usz = sum(suite.values())
     if usz > SUITE_BUDGET_BYTES:
         problems.append(f"suite/ exceeds budget: {usz} > {SUITE_BUDGET_BYTES} bytes")
 
     # 4. tree budget
-    tsz = dir_size(root)
+    tsz = sum(sizes.values())
     if tsz > TREE_BUDGET_BYTES:
         problems.append(f"tree exceeds budget: {tsz} > {TREE_BUDGET_BYTES} bytes")
 

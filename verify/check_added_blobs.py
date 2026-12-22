@@ -36,7 +36,9 @@ The default cap is set from the tree: the largest circuit is 0.59 MB and the
 largest other file (uv.lock) 0.38 MB, so 2 MB leaves room for anything else a
 PR legitimately adds.
 Exit status is 0 when nothing is refused, 1 otherwise, and 2 when the diff
-could not be computed (fail closed).
+could not be computed (fail closed). The diff is three-dot, so it needs the
+merge base of ``--base`` and HEAD: a shallow clone must be fetched in full
+(``git fetch --unshallow``) first, and the check says so when it is not.
 """
 
 import argparse
@@ -86,8 +88,29 @@ def changed_paths(base, root):
         )
     except Exception as e:  # noqa: BLE001 - an uncomputable diff is a refusal, not a pass
         print(f"could not diff against {base}: {e}")
+        if _missing_merge_base(base, root):
+            print(
+                f"No merge base between {base} and HEAD: the base history is missing from this clone "
+                "(a shallow clone, or a branch with unrelated history). This check diffs from the point "
+                f"where the branch left {base}, so it needs that history. Run `git fetch --unshallow` "
+                f"(or fetch {base} with full history) and run the check again."
+            )
         return None
     return [p for p in out.split("\0") if p]
+
+
+def _missing_merge_base(base, root):
+    """True iff ``base`` and HEAD both resolve but share no merge base in this clone."""
+    def ok(*args):
+        return subprocess.run(["git", *args], cwd=root, capture_output=True).returncode == 0
+
+    try:
+        if not (ok("rev-parse", "--verify", "--quiet", f"{base}^{{commit}}")
+                and ok("rev-parse", "--verify", "--quiet", "HEAD^{commit}")):
+            return False
+        return not ok("merge-base", base, "HEAD")
+    except OSError:
+        return False
 
 
 def non_regular_problems(paths, root):

@@ -450,3 +450,23 @@ def test_calibrate_caps_workflow_runs_on_pinned_runner():
     # The step propagates the script's exit status after writing the summary.
     assert 'exit "$rc"' in wf
     assert "actions/upload-artifact@" in wf
+
+
+@pytest.mark.parametrize("bad_hash", [5, None, ["a"], {"sha": "x"}, "abc", "A" * 64])
+def test_validator_integrity_reports_a_malformed_hash_without_a_traceback(tmp_path, capsys, bad_hash):
+    root = _copy_trusted(tmp_path)
+    manifest_path = root / "verify" / "validator_manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["files"]["verify/verify.py"] = bad_hash
+    manifest_path.write_text(json.dumps(manifest))
+    assert cvi.check(str(root)) == 1
+    out = capsys.readouterr().out
+    assert "manifest hashes must be 64-character lowercase hex SHA-256 strings" in out
+    assert "'verify/verify.py'" in out
+
+
+def test_validator_integrity_reports_a_non_object_manifest(tmp_path, capsys):
+    root = _copy_trusted(tmp_path)
+    (root / "verify" / "validator_manifest.json").write_text("[]\n")
+    assert cvi.check(str(root)) == 1
+    assert "integrity manifest must be a JSON object" in capsys.readouterr().out
