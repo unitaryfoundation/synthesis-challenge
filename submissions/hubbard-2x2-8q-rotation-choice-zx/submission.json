@@ -1,0 +1,32 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.1.0",
+ "track_id": "lattice-evolution",
+ "task_ids": [
+  "lattice-evolution.hubbard-2x2-8q-uncontrolled-t0.26-eps1e-3@0.1.0"
+ ],
+ "submission_id": "hubbard-2x2-8q-rotation-choice-zx",
+ "authors": [
+  "@MathysRennela"
+ ],
+ "method": {
+  "name": "the circuit of submissions/hubbard-2x2-8q-term-order-rotation-choice passed once through ZX-calculus phase teleportation (Kissinger and van de Wetering, arXiv:1903.10477), which removes 14 T gates, then PyZX 0.10.9's basic gate-level optimisation, which gives the T-depth reduction",
+  "tags": [
+   "t-optimization",
+   "peephole-optimization"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "sha256": "52774365653f902fcadbf328eaea2b094ecd195237cae43366c12ef7ba1cb1ae"
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "Claude Opus 5.5",
+  "agent_harness": "Claude Code"
+ },
+ "training_regime": "instance_specific"
+}
