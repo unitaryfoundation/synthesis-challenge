@@ -54,6 +54,12 @@ Pull requests into `main` merge through GitHub's merge queue. The queue builds e
 
 If the queue drops a pull request, `pr-diagnosis.yml` posts no comment, because it handles only `pull_request` runs. The failing run is listed under the repository's Actions tab, filtered by the `merge_group` event, on a branch named `gh-readonly-queue/main/pr-<number>-<sha>`. The duplicate check is the one most likely to fail only there, when another pull request with the same circuit merged first.
 
+## When main fails
+
+A pull request that adds only submission data skips the Python self-tests, so a test that depends on what is under `submissions/` can first fail on `main`. When the latest `pr-checks`, `hygiene` or `site` run on `main` fails, `.github/workflows/main-health.yml` opens one issue, "main is failing its checks", naming the commit the failures started at. It keeps the issue up to date and closes it once all three pass. Watch the repository's issues to be notified.
+
+A test may read the committed entries, but it must not assume who wrote them, how many there are, or which one leads a task: any of these changes when a submission merges.
+
 ## The board
 
 `site/build.py` builds the board into a directory (`make site`). It re-verifies every submission and replays each task's levels in merge order, read from `main`'s first-parent history. `.github/workflows/site.yml` builds it on every push to `main` and deploys it to GitHub Pages. The built site is never committed.

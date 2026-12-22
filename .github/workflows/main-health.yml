@@ -1,0 +1,49 @@
+name: main-health
+
+# One tracking issue while pr-checks, hygiene or site is failing on main,
+# opened on the first failure and closed once they all pass. pr-diagnosis.yml
+# covers pull requests only, and a submission pull request skips the Python
+# self-tests, so a failure can first appear on main. Runs from main under
+# workflow_run and checks out main only. The script reads the state of all
+# three workflows itself, so nothing from the event reaches it.
+on:
+  workflow_run:
+    workflows: [pr-checks, hygiene, site]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: main-health
+  cancel-in-progress: false
+
+jobs:
+  report:
+    # A pull request's run is never a run of main, even from a fork's branch named main.
+    if: >-
+      github.repository == 'unitaryfoundation/synthesis-challenge' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.head_branch == 'main' &&
+      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write   # the tracking issue
+      actions: read   # the runs' conclusions and the failed jobs' logs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: |
+            verify/main_health_issue.py
+            verify/pr_diagnosis_comment.py
+          sparse-checkout-cone-mode: false
+      - name: open, update or close the tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: python3 verify/main_health_issue.py
