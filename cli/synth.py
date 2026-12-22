@@ -538,6 +538,10 @@ def _print_receipt(r, *, cmp=None, as_json=False, written=None, dry_run=False):
 
 def report(d, *, as_json=False):
     r = verify.verify_submission_dir(d)
+    if r.get("passed") and not r.get("baseline") and "training_regime" not in json.loads(
+            (pathlib.Path(d) / verify.ENVELOPE_FILE).read_text()):
+        print("warning: submission.json does not declare training_regime; the pull-request checks refuse a new "
+              "entry without it", file=sys.stderr)
     cmp = compare_to_frontier(r["task_id"], r, root=ROOT, exclude_id=pathlib.Path(d).name) if r.get("passed") else None
     return _print_receipt(r, cmp=cmp, as_json=as_json)
 
@@ -713,8 +717,8 @@ def main(argv=None):
     p.add_argument("--method", required=True, help="what you did, in a few words")
     p.add_argument("--tag", action="append", default=[], help="a tag from method_tags in suite/suite.json")
     p.add_argument("--training-regime", choices=("general", "instance_specific"), required=True,
-                   help="self-reported: general if the method applies unchanged to other Hamiltonians, "
-                        "instance_specific if a search or fit used this task's own unitary or error")
+                   help="self-reported: instance_specific if anything beyond the number of steps and one shared "
+                        "rotation precision was chosen using this task's own unitary or error, else general")
     p.add_argument("--source-repository", default="unpublished")
     p.add_argument("--source-revision", default="unpublished")
     p.add_argument("--agent-model", help="the AI model that helped, if any")

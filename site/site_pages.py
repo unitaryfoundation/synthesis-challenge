@@ -127,15 +127,19 @@ TAG_FILTER_SCRIPT = (
 )
 
 REGIMES = {
-    "general": "declared by the submitter: the method applies unchanged to other Hamiltonians",
-    "instance_specific": "declared by the submitter: a search or fit used this task's own unitary or error",
+    "general": "declared by the submitter: at most the number of steps and one shared rotation precision were "
+               "tuned on this task",
+    "instance_specific": "declared by the submitter: something else was chosen using this task's own unitary or error",
+    "baseline": "a pinned baseline, which declares no regime",
 }
 
 
 def _regime(e):
-    """The declared training_regime if it is one of the two known values, else an empty string."""
+    """"baseline" for a pinned baseline, else the declared training_regime, or an empty string if it is not known."""
+    if e["baseline"]:
+        return "baseline"
     r = e["envelope"].get("training_regime")
-    return r if isinstance(r, str) and r in REGIMES else ""
+    return r if r in ("general", "instance_specific") else ""
 
 
 def _filter_bar(attr, label, options):
@@ -247,6 +251,8 @@ def task_page(board, tid):
     if present_tags:
         P.append(_filter_bar("data-tags", "method tag", [(t, vocab[t]) for t in present_tags]))
     present_regimes = [r for r in REGIMES if any(_regime(e) == r for e in all_entries)]
+    if present_regimes == ["baseline"]:
+        present_regimes = []  # nothing to tell apart
     if present_regimes:
         P.append(_filter_bar("data-regime", "self-reported regime", [(r, REGIMES[r]) for r in present_regimes]))
     P.append(TAGGED_TABLE_HEAD + "".join(entry_row(e, rel, show_tags=True) for e in all_entries) + "</tbody></table>")

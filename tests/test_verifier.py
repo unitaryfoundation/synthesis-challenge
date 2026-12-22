@@ -904,12 +904,20 @@ def test_pauli_layers_match_the_definition():
         assert verify.pauli_layers(3, gates) == _pauli_layers_by_definition(3, gates)
 
 
+def test_pauli_layers_follow_paulis_through_cz():
+    # CZ turns the second rotation from X_0 into X_0 Z_1, which anticommutes with the first, X_1.
+    for pair in ((0, 1), (1, 0)):
+        gates = [("H", (1,)), ("T", (1,)), ("H", (1,)), ("CZ", pair), ("H", (0,)), ("T", (0,))]
+        assert verify.pauli_layers(2, gates) == _pauli_layers_by_definition(2, gates) == 2
+    assert verify.pauli_layers(2, [g for g in gates if g[0] != "CZ"]) == 1
+
+
 def test_two_qubit_cost_is_reported():
     res = verify.count_resources(3, 0, [("CNOT", (0, 1)), ("H", (1,)), ("CZ", (1, 2)), ("CNOT", (0, 1))])
     assert (res["two_qubit_count"], res["two_qubit_depth"], res["pauli_layers"]) == (3, 3, 0)
 
 
-def test_new_entries_must_declare_a_training_regime(tmp_path):
+def test_new_entries_must_declare_a_training_regime():
     src = ROOT / "submissions" / "hubbard-2x2-8q-ffft-splitting-word-choice"
     raw = (src / "circuit.txt").read_bytes()
     env, circ = json.loads((src / "submission.json").read_text()), verify.parse_circuit_text(raw)
@@ -918,6 +926,18 @@ def test_new_entries_must_declare_a_training_regime(tmp_path):
     del env["training_regime"]
     assert check(env) is None  # committed entries stay valid
     assert "training_regime is required" in check(env, require_current_version=True)
+
+
+@needs_baselines
+def test_baselines_need_no_training_regime():
+    d = BASELINE_DIRS[0]
+    raw, env = (d / "circuit.txt").read_bytes(), json.loads((d / "submission.json").read_text())
+    assert env["baseline"] is True and "training_regime" not in env
+    # As at the next freeze, when the baselines are filed again under the current version.
+    version = verify.load_suite()["version"]
+    env["challenge_version"], env["task_ids"] = version, [f"{env['task_ids'][0].split('@')[0]}@{version}"]
+    assert verify.check_envelope(env, d.name, verify.parse_circuit_text(raw), verify.sha256_bytes(raw),
+                                 verify.load_suite(), require_current_version=True) is None
 
 
 # --- baselines ---

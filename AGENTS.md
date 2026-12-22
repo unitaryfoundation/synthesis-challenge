@@ -22,10 +22,10 @@ Decide which one you are making before you act.
 3. **Write `submission.json`** from the template in `SUBMIT.md`:
    - **`authors`:** the GitHub handles of the people responsible, and it must include whoever opens the pull request. A model or tool is never an author.
    - **AI help:** name the model in `provenance.agent_model` and the tool in `provenance.agent_harness`.
-   - **`training_regime`:** `"general"` when the method applies unchanged to other Hamiltonians, `"instance_specific"` when a search or fit used this task's own unitary or error. Required for new entries.
+   - **`training_regime`:** `"instance_specific"` when anything beyond the number of steps and one shared rotation precision was chosen using this task's own unitary or error, `"general"` otherwise. Required for new entries; `SUBMIT.md` has an example of each.
    - **`method.tags`:** take them from `method_tags` in `suite/suite.json`.
    - **Format:** run `make format`, which writes the file in canonical form.
-4. **Verify:** `make verify ID=<id>` (or `python cli/synth.py verify <id> --json`). The receipt must say `"passed": true`.
+4. **Verify:** `make verify ID=<id>` (or `python cli/synth.py verify <id> --json`). The receipt must say `"passed": true`, with no warning about `training_regime`.
 5. **Check it is worth filing.** Compare the receipt's T-count, T-depth and ancillas with `python cli/synth.py frontier <task-id>` (after pulling main: it reads the local checkout) or, authoritatively, the task's entries on the board.
    - A circuit that an existing entry matches or beats on all three is valid, but it adds nothing; don't file it.
    - Never file a circuit byte-identical to an existing one: the duplicate check refuses it.

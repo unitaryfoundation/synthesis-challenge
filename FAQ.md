@@ -26,7 +26,7 @@ The rules are in the [README](README.md#what-counts), and the verifier in `verif
 
 **Can I submit to the H₂ task?** Yes. It is a smoke test: entries there can be valid and can be records, but never significant records.
 
-**Can I use randomised methods, or numerical search on one instance?** Yes, as long as you submit one fixed circuit. Every new entry declares its `training_regime`, and a search tuned to the instance is `"instance_specific"`. The board shows and filters on it, and never ranks by it.
+**Can I use randomised methods, or numerical search on one instance?** Yes, as long as you submit one fixed circuit. Every new entry declares its `training_regime`, and a search tuned to the instance is `"instance_specific"`. Tuning only the number of steps and one shared rotation precision is still `"general"`. The board shows and filters on it, and never ranks by it.
 
 **Must I publish my code?** No, but `provenance` has fields for a repository and a commit, and a note that lets others rebuild the circuit is worth more to them than the circuit alone.
 

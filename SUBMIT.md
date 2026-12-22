@@ -115,7 +115,11 @@ Gates are H, S, Sdg, X, Y, Z, T, Tdg, CNOT and CZ. Qubits 0 to `target_qubits âˆ
 - Only the baselines listed in `suite/suite.json` may set `"baseline": true`.
 - The file must be written exactly as `json.dumps(doc, indent=1, ensure_ascii=False)` writes it, plus a final newline; `python verify/check_submissions_format.py --fix` rewrites it that way.
 - If an AI model or tool helped, name it in `provenance.agent_model` and `provenance.agent_harness`, not in `authors`.
-- `training_regime` is required for a new entry: `"general"` when the method applies unchanged to other Hamiltonians, `"instance_specific"` when a search or fit used this task's own unitary or error. Tuning only a step count or a rotation precision against the verifier is still `"general"`. The board shows it as self-reported, filters on it and exports it in `leaderboard.json`; it never affects the ranking.
+- `training_regime` is required for a new entry. It says what you chose by looking at this task's own unitary or error, including by running the verifier:
+  - `"general"`: nothing, or only the number of steps and one rotation precision shared by the whole circuit. Everything else follows from a rule that applies unchanged to other Hamiltonians. Example: a standard fourth-order Suzuki formula, with the precision loosened until the circuit only just passes.
+  - `"instance_specific"`: anything else. Example: a term order found by annealing against the exact Trotter error. Fitted splitting coefficients, separate precisions for different rotations and searched gate words count too.
+  - Merged entries keep what they declared before this rule, so some that would now be `"general"` say `"instance_specific"`.
+  - The board shows the value as self-reported, filters on it and exports it in `leaderboard.json`; it never affects the ranking.
 - The method, any self-reported numbers and the provenance are shown on the board as declared by you. Everything ranked is recomputed by the verifier.
 
 ## 4. Check it locally

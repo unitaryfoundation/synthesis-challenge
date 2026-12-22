@@ -10,6 +10,7 @@ import baselines
 import build
 import site_data
 import site_exports
+import site_pages
 import verify
 from test_verifier import SMOKE, valid_envelope
 
@@ -290,6 +291,24 @@ def test_tag_filter_badges_regime_notes_and_fieldnotes(tmp_path, smoke_circuit, 
     assert "verified-current" not in row["badges"] and "zero-ancilla" in row["badges"]
     assert row["method_tags"] == ["trotter-product"]
     assert row["training_regime"] == "general"
+    res = verify.verify_submission_dir(root / "submissions" / "alpha-entry")["resources"]
+    csv_row = next(csv.DictReader(io.StringIO((out / "leaderboard.csv").read_text())))
+    for k in ("two_qubit_count", "two_qubit_depth", "pauli_layers"):
+        assert row[k] == res[k] > 0 and csv_row[k] == str(res[k])
+
+
+def test_entry_row_shows_two_qubit_cost_and_the_right_regime():
+    def row(baseline=False, **env):
+        res = {"t_count": 11, "t_depth": 12, "ancillas": 13, "cnot_count": 14, "two_qubit_count": 15, "two_qubit_depth": 16}
+        return site_pages.entry_row({"id": "x", "baseline": baseline, "level": "valid", "envelope": env,
+                                     "receipt": {"passed": True, "resources": res}}, show_tags=True)
+    cells = [c.split("<", 1)[0] for c in row().split("<td class=num>")[1:]]
+    assert cells[:5] == ["11", "12", "13", "15", "16"]
+    for regime in ("general", "instance_specific"):
+        assert f"data-regime='{regime}'" in row(training_regime=regime)
+    assert "data-regime=''" in row() and "data-regime=''" in row(training_regime="other")
+    assert "data-regime=''" in row(training_regime="baseline")  # only the suite makes a baseline
+    assert "data-regime='baseline'" in row(baseline=True)
 
 
 def test_hostile_tags_are_escaped_in_the_filter_and_pills(tmp_path, smoke_circuit, monkeypatch):

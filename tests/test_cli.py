@@ -45,6 +45,24 @@ def test_new_writes_a_valid_canonical_submission(sandbox, gates, capsys):
     assert verify.verify_submission_dir(d)["passed"]
 
 
+def test_training_regime_is_required_by_new_and_warned_about_by_verify(sandbox, gates, capsys):
+    argv = ["new", SMOKE, "no-regime", "--gates", str(gates), "--author", "a", "--method", "m", "--tag", "trotter-product"]
+    with pytest.raises(SystemExit):
+        synth.main(argv)
+    assert "--training-regime" in capsys.readouterr().err
+    assert synth.main([*argv, "--training-regime", "general"]) == 0
+    capsys.readouterr()
+    assert synth.main(["verify", "no-regime", "--json"]) == 0
+    assert "warning" not in capsys.readouterr().err
+    p = sandbox / "submissions" / "no-regime" / "submission.json"
+    env = json.loads(p.read_text())
+    del env["training_regime"]
+    p.write_text(json.dumps(env, indent=1) + "\n")
+    assert synth.main(["verify", "no-regime", "--json"]) == 0
+    out, err = capsys.readouterr()
+    assert json.loads(out)["passed"] and "does not declare training_regime" in err
+
+
 def test_new_rejects_bad_attribution_or_failing_circuit_without_writing(sandbox, tmp_path, gates, capsys):
     rc = synth.main(["new", SMOKE, "bad-model", "--gates", str(gates), "--author", "someone", "--method", "trial", "--training-regime", "general",
                      "--tag", "trotter-product", "--agent-model", "a model"])

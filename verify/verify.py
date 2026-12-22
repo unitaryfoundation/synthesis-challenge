@@ -898,8 +898,8 @@ def check_envelope(env: dict, sub_id: str, circuit: dict, artifact_sha256: str, 
         return f"artifact.sha256 does not match {CIRCUIT_FILE}"
     # A rule for new entries only, like the current version: committed entries are immutable.
     if require_current_version and env.get("baseline") is not True and "training_regime" not in env:
-        return ("training_regime is required: \"general\" for a method that applies unchanged to other Hamiltonians, "
-                "or \"instance_specific\" when a search or fit used this task's own unitary or error")
+        return ("training_regime is required: \"instance_specific\" when anything beyond the number of steps and one "
+                "shared rotation precision was chosen using this task's own unitary or error, \"general\" otherwise")
     return None
 
 
