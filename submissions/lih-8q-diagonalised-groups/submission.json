@@ -1,0 +1,33 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.1.0",
+ "track_id": "molecular-evolution",
+ "task_ids": [
+  "molecular-evolution.lih-8q-controlled-t0.63-eps1e-3@0.1.0"
+ ],
+ "submission_id": "lih-8q-diagonalised-groups",
+ "authors": [
+  "@MathysRennela"
+ ],
+ "method": {
+  "name": "the one-step second-order Trotter formula of submissions/lih-8q-diagonal-center-error-budget (off-diagonal commuting groups at the edges, the 36 diagonal terms once at the centre); each commuting group simultaneously diagonalised by Cliffords, after van den Berg and Temme (arXiv:2003.13599), so its controlled rotations share the control and run in parallel; gridsynth at one tuned precision",
+  "tags": [
+   "commuting-groups",
+   "phase-gadget-optimization",
+   "term-ordering"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "sha256": "eb246546f67daa616d38b87d1998841584256956b08b1bdf6d7970ab72b259c9"
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "Claude Opus 5.5",
+  "agent_harness": "Claude Code"
+ },
+ "training_regime": "instance_specific"
+}

@@ -1,0 +1,47 @@
+# Frequently asked questions
+
+The rules are in the [README](README.md#what-counts), and the verifier in `verify/` is their binding implementation. This page explains them; it adds none.
+
+## The error
+
+**What error must my circuit meet?** The spectral-norm distance between your circuit, with its ancillas starting in |0⟩, and e^{−iHt} (or its controlled version) with every ancilla back in |0⟩, minimised over one global phase. That distance plus a small numerical margin must be at most ε = 10⁻³. The verifier simulates the whole circuit; it does not sample states.
+
+**Does the global phase matter?** Not for an uncontrolled task. On a controlled task, a phase on the evolution is a relative phase on the control, so the Hamiltonian's identity term matters. Only a phase on the whole controlled operator is free.
+
+**My method is exact in the physical particle-number sector. Does that count?** No. Error is measured on the full qubit space.
+
+**My circuit looks right but fails with a large error. What should I check first?** Qubit order. Tasks are big-endian: qubit 0 is the most significant bit, and character k of a Pauli string acts on qubit k. On a controlled task qubit 0 is the control, so character k acts on qubit k + 1. Qiskit labels Pauli strings the other way round; see [`starter/`](starter/).
+
+## Counting
+
+**How is T-depth counted?** On the gates in the order you submit them, with no commutation or simplification. Each qubit has a counter, T and Tdg add one to it, and every CNOT or CZ sets both its qubits' counters to the larger of the two. T-depth is the largest final counter. Reordering commuting gates can therefore change your T-depth without changing the unitary, and the v0.1 rules allow it.
+
+**Are Clifford gates free?** They are not ranked, but the total gate cap and the dense-op cap apply. The receipt reports them.
+
+**What are the ancilla rules?** Any qubit above the target qubits is an ancilla. It starts in |0⟩ and must return to |0⟩, and leakage counts towards the error. There is no measurement, so ancillas are uncomputed unitarily. Each task sets its own ancilla cap.
+
+**What is a dense op, and will I hit the cap?** A maximal run of single-qubit gates on one qubit that contains at least one H. The cap bounds verification time. Product formulas usually stay well inside it, but Clifford-heavy circuits can come close, so check the receipt.
+
+## Submitting
+
+**Can I submit to the H₂ task?** Yes. It is a smoke test: entries there can be valid and can be records, but never significant records.
+
+**Can I use randomised methods, or numerical search on one instance?** Yes, as long as you submit one fixed circuit. Declare a search tuned to the instance as `"training_regime": "instance_specific"`.
+
+**Must I publish my code?** No, but `provenance` has fields for a repository and a commit, and a note that lets others rebuild the circuit is worth more to them than the circuit alone.
+
+**Can I fix or withdraw a merged entry?** Entries are immutable once merged. Submit the correction under a new id.
+
+**Someone merged a better circuit while my pull request was open. What happens?** Entries are judged in merge order, so yours is measured against the entries merged before it. Run `cli/synth.py frontier` again on an up-to-date `main` before you ask for a merge.
+
+**Why have the checks not started on my pull request?** On a first contribution from a fork, a maintainer has to approve the workflow run.
+
+**The duplicate check refuses my own open pull request in `make preflight`.** It normally detects the pull request by itself. If it does not, pass `PR=<number>`.
+
+## Versions and citing
+
+**What does "frozen" mean?** The v0.1 suite is frozen at `0.1.0`: its tasks, caps and significance bar no longer change. A later change is a new task id and a suite version bump. Entries that name `0.1.0-draft` were made before the freeze and stay valid.
+
+**How do I cite a result?** Cite the challenge as [`CITATION.cff`](CITATION.cff) gives, name the commit or date you read the board at, and cite an entry by its `submissions/<id>/` path.
+
+**My question is not here.** Open an [issue](https://github.com/unitaryfoundation/synthesis-challenge/issues/new/choose).

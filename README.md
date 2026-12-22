@@ -2,9 +2,22 @@
 
 Find cheaper fault-tolerant circuits for Hamiltonian evolution. A submission is a Clifford+T circuit for e^{−iHt}, or its controlled version, for a pinned Hamiltonian. A static verifier checks it to ε = 10⁻³, and each task ranks circuits on an exact Pareto frontier of T-count, T-depth and ancillas.
 
-**[The board](https://unitaryfoundation.github.io/synthesis-challenge/)** · **[Submit a circuit](SUBMIT.md)** · **[Guide for AI agents](AGENTS.md)** · [Contributing](CONTRIBUTING.md) · [Tracks](TRACKS.md)
+**[The board](https://unitaryfoundation.github.io/synthesis-challenge/)** · **[Submit a circuit](SUBMIT.md)** · **[Guide for AI agents](AGENTS.md)** · [Contributing](CONTRIBUTING.md) · [Tracks](TRACKS.md) · [FAQ](FAQ.md)
 
 This README states the rules; the verifier in `verify/` is their binding implementation. The v0.1 suite is frozen at `0.1.0`: its tasks, caps and significance bar no longer change, and a later change is a new task id and a suite version bump.
+
+## Start here
+
+| You want to | Read | First command |
+| --- | --- | --- |
+| Try the whole loop on the smoke task | [`starter/`](starter/) | `uv run --frozen python starter/example_trotter.py` |
+| Submit a circuit | [`SUBMIT.md`](SUBMIT.md) | `uv run --frozen python cli/synth.py tasks` |
+| Have an AI agent work on a task | [the prompt in `SUBMIT.md`](SUBMIT.md#contribute-with-an-ai-agent), then [`AGENTS.md`](AGENTS.md) | `uv run --frozen python cli/synth.py frontier <task id> --json` |
+| Learn what has been tried | the board's entry pages, [`notes/`](notes/) and [`fieldnotes/`](fieldnotes/) | |
+| Change the verifier, the board or the suite | [`CONTRIBUTING.md`](CONTRIBUTING.md) | `make test` |
+| Cite the challenge | [`CITATION.cff`](CITATION.cff) and [Citing](#citing) | |
+
+The commands need [uv](https://docs.astral.sh/uv/) and, once per clone, `uv sync --frozen --group dev`.
 
 ## Tasks
 

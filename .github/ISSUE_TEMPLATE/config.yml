@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: How to submit a circuit
+    url: https://github.com/unitaryfoundation/synthesis-challenge/blob/main/SUBMIT.md
+    about: Circuits are submitted as pull requests, not issues. Start here.
+  - name: Frequently asked questions
+    url: https://github.com/unitaryfoundation/synthesis-challenge/blob/main/FAQ.md
+    about: The error definition, T-depth counting, ancillas, qubit order and citing.

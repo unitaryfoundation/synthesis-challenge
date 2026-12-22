@@ -1,0 +1,27 @@
+name: Method idea or new task proposal
+description: A synthesis method someone could try, or a task or rule for a later suite version.
+labels: [enhancement]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What are you proposing?
+      options:
+        - A method to try on an existing task
+        - A new task
+        - A rule, metric or tooling change
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: The proposal
+      description: For a method, name the tasks it suits, the paper if there is one, and the gain you expect. The v0.1 suite is frozen, so a new task or rule is for a later version.
+    validations:
+      required: true
+  - type: checkboxes
+    id: volunteer
+    attributes:
+      label: Are you planning to work on it?
+      options:
+        - label: Yes, I plan to work on this myself.

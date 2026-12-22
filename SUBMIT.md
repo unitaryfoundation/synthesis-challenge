@@ -2,6 +2,40 @@
 
 A submission is one pull request that adds one directory, `submissions/<id>/`, holding exactly two files: `circuit.txt` and `submission.json`. CI verifies it with the trusted verifier from `main`. Once it merges, the board rebuilds and ranks it.
 
+New here? [`starter/`](starter/) runs the whole loop on the smoke task, and the [FAQ](FAQ.md) covers common questions.
+
+## What makes a submission interesting
+
+Look at the task's frontier first: `uv run --frozen python cli/synth.py frontier <task id>`, or its page on the board.
+
+- **It moves the frontier.** An entry is worth filing when no existing entry matches or beats it on all three of T-count, T-depth and ancillas. A dominated circuit can still be valid, but it adds nothing to the board.
+- **It clears the 5% bar.** A significant record cuts T-count or T-depth by at least 5% while the other rises by at most 5%, against one point of the significance frontier that uses no more ancillas. A large gain on one axis bought with more than 5% on the other is a record, not a significant record.
+- **It opens an ancilla cell.** Each task shows a frontier per ancilla budget (`ancillas ≤ k`). Matching an entry with fewer ancillas is a record, though never significant on that ground alone.
+- **It explains itself.** A `notes/<id>.md` that says what was done and why it works, with code others can run, lets the next person build on it.
+
+If an idea did not beat the frontier, a [fieldnote](#write-ups-and-fieldnotes-optional) is the better contribution: it saves others from repeating it.
+
+## Contribute with an AI agent
+
+Agents are welcome. You open the pull request, you are the author, and the model and tool are named in `provenance`. Start the agent in a clone of the repository with a prompt like this one, after filling in the first two lines:
+
+```text
+Task: <task id from `uv run --frozen python cli/synth.py tasks`>
+My GitHub login: <login>
+
+Find a cheaper Clifford+T circuit for this Synthesis Challenge task.
+
+1. Read AGENTS.md and SUBMIT.md, and follow them. Read the task's file under suite/tasks/.
+2. Run `uv run --frozen python cli/synth.py frontier <task id> --json`. Read the notes/ files of the
+   entries on that frontier, and fieldnotes/, so that you do not repeat what was tried.
+3. Propose two or three approaches, with the gain you expect from each, and wait for my choice.
+4. Build the circuit as a gate list. Check it with `uv run --frozen python cli/synth.py new ... --dry-run`.
+   Only the verifier's receipt counts: do not report a figure it did not print.
+5. If the circuit advances the frontier, write the entry and notes/<id>.md, commit on a new branch, and
+   run `make preflight AUTHOR=<login>`. Show me the result before you open a pull request.
+6. If it does not, draft a fieldnote on what was tried and why it fell short.
+```
+
 ## 1. Pick a task
 
 The tasks are listed in the [README](README.md#tasks) and on the board, and pinned in [`suite/tasks/`](suite/tasks/). Each task file gives:

@@ -1,0 +1,21 @@
+name: Help with a submission
+description: Your circuit does not verify, a check refuses your pull request, or a rule is unclear.
+labels: [question]
+body:
+  - type: input
+    id: task
+    attributes:
+      label: Task id
+      description: As listed by `uv run --frozen python cli/synth.py tasks`.
+  - type: textarea
+    id: question
+    attributes:
+      label: What are you trying to do, and where are you stuck?
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Verifier or check output
+      description: Paste the receipt or the failing check's output. Link your pull request if there is one.
+      render: text
