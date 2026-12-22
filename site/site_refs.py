@@ -16,17 +16,22 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def load_refs():
-    """Parse refs.bib into an ordered list of entries.
-
-    Each entry is a dict of lowercased field -> value plus 'key' and 'type'.
-    No external dependency: a BibTeX file is regular enough that a brace-aware
-    scan handles it.
-    """
+    """Parse refs.bib into an ordered list of entries (see parse_refs)."""
     path = os.path.join(ROOT, "refs.bib")
     try:
         text = open(path, encoding="utf-8").read()
     except Exception:
         return []
+    return parse_refs(text)
+
+
+def parse_refs(text):
+    """Parse BibTeX text into an ordered list of entries.
+
+    Each entry is a dict of lowercased field -> value plus 'key' and 'type'.
+    No external dependency: a BibTeX file is regular enough that a brace-aware
+    scan handles it.
+    """
     entries = []
     for m in re.finditer(r"@(\w+)\s*\{\s*([^,]+),", text):
         typ, key = m.group(1).lower(), m.group(2).strip()
@@ -65,26 +70,60 @@ def _surnames(author_field):
 
     Surnames from a BibTeX 'and'-joined author string ('Last, First and ...' or
     'First Last and ...'), lowercased, for loose citation matching.
+    A surname may be several words: 'van den Berg, Ewout' gives 'van den berg'.
+    In the 'First von Last' form the surname starts at the first lowercase word
+    before the last one ('Ewout van den Berg' also gives 'van den berg').
     """
     out = []
     for raw in author_field.split(" and "):
         a = raw.strip()
-        out.append((a.split(",")[0] if "," in a else a.split()[-1]).lower())
+        if "," in a:
+            out.append(a.split(",")[0].strip().lower())
+            continue
+        words = a.split()
+        if not words:
+            continue
+        start = next((i for i, w in enumerate(words[:-1]) if w[:1].islower()), len(words) - 1)
+        out.append(" ".join(words[start:]).lower())
     return [s for s in out if s]
 
 
-def resolve_ref(s):
+def _match_surnames(toks, surnames):
+    """Whether the reference tokens name only authors among surnames.
+
+    Each surname, possibly several words, must match a run of whole tokens.
+    The string resolves when at least one surname matches and every token left
+    over is short (two characters or fewer, e.g. initials), so a stray 'van' or
+    'de' never resolves on its own and a name outside the entry blocks a match.
+    """
+    phrases = sorted({tuple(s.split()) for s in surnames if s.split()}, key=len, reverse=True)
+    i, matched, leftover = 0, False, []
+    while i < len(toks):
+        for ph in phrases:
+            if tuple(toks[i : i + len(ph)]) == ph:
+                i += len(ph)
+                matched = True
+                break
+        else:
+            leftover.append(toks[i])
+            i += 1
+    return matched and all(len(t) <= 2 for t in leftover)
+
+
+def resolve_ref(s, refs=None):
     """Map a free-text reference string from a submission to a refs.bib key, or None.
 
     Map a free-text reference string from a submission (e.g. 'arXiv:2504.08887' or
     'Liang, Eberhardt, Chen') to a refs.bib key, or None. Matches by arXiv id or
-    DOI when present, else by author-surname subset.
+    DOI when present, else by author surnames (which may be several words, as in
+    'van den Berg, Temme'). refs defaults to the parsed refs.bib.
     """
+    refs = REFS if refs is None else refs
     low = s.lower()
     # modern (2504.08887) or old-style (quant-ph/9707021) arXiv id
     am = re.search(r"(\d{4}\.\d{4,5}|[a-z-]+(?:\.[a-z]{2})?/\d{7})", low)
     aid = am.group(1) if am else None
-    for e in REFS:
+    for e in refs:
         if aid and e.get("eprint", "").strip() == aid:
             return e["key"]
         doi = e.get("doi", "").lower()
@@ -92,10 +131,10 @@ def resolve_ref(s):
             return e["key"]
     if aid:
         return None
-    toks = [t for t in re.split(r"[,\s]+", low) if len(t) > 2]
-    for e in REFS:
-        sn = set(_surnames(e.get("author", "")))
-        if sn and toks and set(toks) <= sn:
+    toks = [t for t in re.split(r"[,\s]+", low) if t]
+    for e in refs:
+        sn = _surnames(e.get("author", ""))
+        if sn and toks and _match_surnames(toks, sn):
             return e["key"]
     return None
 

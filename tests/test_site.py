@@ -606,3 +606,59 @@ def test_share_card_fails_on_a_character_with_no_glyph():
         og._draw_text(canvas, "A_B", 0, 0, 10.0, 14.0, 1.0, np.zeros(3, dtype=np.float32))
     with pytest.raises(ValueError, match="no glyph"):
         og.render_og_image_png(0.001, "https://example.org/a_b")
+
+
+MULTIWORD_BIB = """
+@article{vandenberg2020circuit,
+  author = {van den Berg, Ewout and Temme, Kristan},
+  title = {Circuit optimization of Hamiltonian simulation by simultaneous diagonalization of Pauli clusters},
+  eprint = {2003.13599},
+}
+@article{kissinger2020reducing,
+  author = {Kissinger, Aleks and van de Wetering, John},
+  title = {Reducing the number of non-Clifford gates in quantum circuits},
+  eprint = {1903.10477},
+}
+@article{firstlast2000,
+  author = {Ewout van den Berg and Jane Doe},
+  title = {An entry in First von Last form},
+}
+@article{ross2016optimal,
+  author = {Ross, Neil J. and Selinger, Peter},
+  title = {Optimal ancilla-free Clifford+T approximation of z-rotations},
+}
+"""
+
+
+def test_resolve_ref_matches_multiword_surnames():
+    import site_refs
+
+    refs = site_refs.parse_refs(MULTIWORD_BIB)
+    assert site_refs._surnames(refs[0]["author"]) == ["van den berg", "temme"]
+    assert site_refs._surnames(refs[2]["author"]) == ["van den berg", "doe"]
+    assert site_refs.resolve_ref("van den Berg, Temme", refs) == "vandenberg2020circuit"
+    assert site_refs.resolve_ref("Temme, van den Berg", refs) == "vandenberg2020circuit"
+    assert site_refs.resolve_ref("Kissinger, van de Wetering", refs) == "kissinger2020reducing"
+    assert site_refs.resolve_ref("van de Wetering", refs) == "kissinger2020reducing"
+    assert site_refs.resolve_ref("van den Berg, Doe", refs) == "firstlast2000"
+    # single-word surnames still resolve
+    assert site_refs.resolve_ref("Ross, Selinger", refs) == "ross2016optimal"
+    assert site_refs.resolve_ref("Selinger", refs) == "ross2016optimal"
+
+
+@pytest.mark.parametrize("s", ["van", "de", "van de", "van den", "Berg", "Wetering", "van Temme",
+                               "Kissinger, van den Wetering", "Ross, Selinger, Kissinger", ""])
+def test_resolve_ref_refuses_particles_and_partial_names(s):
+    import site_refs
+
+    assert site_refs.resolve_ref(s, site_refs.parse_refs(MULTIWORD_BIB)) is None
+
+
+def test_resolve_ref_on_the_repository_bib_still_resolves_by_surname():
+    import site_refs
+
+    assert site_refs.resolve_ref("Ross, Selinger") == "ross2016optimal"
+    assert site_refs.resolve_ref("Amy, Maslov, Mosca") == "amy2014meet"
+    assert site_refs.resolve_ref("Childs, Maslov, Nam, Ross, Su") == "childs2018toward"
+    assert site_refs.resolve_ref("O'Malley, Babbush") == "omalley2016scalable"
+    assert site_refs.resolve_ref("van") is None
