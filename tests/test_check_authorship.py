@@ -220,7 +220,9 @@ def test_explicit_paths_skip_the_diff(tmp_path):
 def test_committed_baselines_bind_to_a_maintainer():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     subs = os.path.join(root, "submissions")
-    dirs = sorted(os.path.join(subs, d) for d in os.listdir(subs) if os.path.isdir(os.path.join(subs, d)))
+    # Only the baselines: other entries belong to whoever submitted them.
+    with open(os.path.join(root, "suite", "suite.json"), encoding="utf-8") as f:
+        dirs = [os.path.join(subs, d) for d in json.load(f)["baselines"]]
     assert dirs
     assert check_authorship.main(["--author", "mathysrennela", "--maintainers", MAINTAINERS, *dirs]) == 0
     assert check_authorship.main(["--author", "mathysrennela", *dirs]) == 1
