@@ -1,0 +1,35 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.1.0",
+ "track_id": "lattice-evolution",
+ "task_ids": [
+  "lattice-evolution.hubbard-1x4-8q-controlled-t0.28-eps1e-3@0.1.0"
+ ],
+ "submission_id": "hubbard-1x4-8q-suzuki4-diagonalised",
+ "authors": [
+  "@MathysRennela"
+ ],
+ "method": {
+  "name": "fourth-order Suzuki formula, one step, over the three commuting parts of submissions/hubbard-1x4-8q-term-order-search (5 hopping terms, the 4 on-site interactions, the other 7 hopping terms), after Childs et al. (arXiv:1711.10980); each part simultaneously diagonalised by one Clifford, after van den Berg and Temme (arXiv:2003.13599), so its controlled rotations share the control and run in parallel; conserved Z terms once; gridsynth at one tuned precision",
+  "tags": [
+   "higher-order-product",
+   "term-ordering",
+   "commuting-groups",
+   "phase-gadget-optimization",
+   "symmetry-reduction"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "sha256": "55cb9d5a0a8314b60974e97cf84ef3c9b8c724627db4fd800e2826bdeec4122c"
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "Claude Opus 5.5",
+  "agent_harness": "Claude Code"
+ },
+ "training_regime": "instance_specific"
+}
