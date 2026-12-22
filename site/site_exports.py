@@ -7,6 +7,7 @@ import io
 import json
 from xml.sax.saxutils import escape
 
+from site_data import frontier
 from site_render import REPO_ROOT, SITE_NAME, SITE_URL
 
 AXES = ("t_count", "t_depth", "ancillas", "cnot_count", "clifford_count", "total_gates",
@@ -28,12 +29,33 @@ def _rfc2822_pub_date(iso_str):
     return format_datetime(dt, usegmt=True)
 
 
+# A row is one entry on one task, or one member of a family entry. These columns tell them apart: on a
+# single-task row they are empty and `scored` says whether the task is.
+FAMILY_FIELDS = ("family_id", "member", "size", "scored", "worst_at_size")
+ROTATION_AXES = ("rotation_count", "rotation_depth")
+
+
+def _member_rows(e, board, common):
+    """One row per member of a family entry, with that member's own figures and error."""
+    fb = board["families"][e["family_id"]]
+    receipt = e["receipt"]
+    worst = {s["size"]: s["resources"] for s in receipt.get("sizes") or []}
+    for m in fb["family"]["members"]:
+        r = (receipt.get("members") or {}).get(m["label"]) or {}
+        res, err = r.get("resources") or {}, r.get("error") or {}
+        ranked = frontier.objectives(res)
+        yield {**common, "task_id": m["task_id"], "family_id": e["family_id"], "member": m["label"], "size": m["size"],
+               "scored": m["scored"], "on_frontier": e["id"] in fb["frontier"],
+               # The ranked axes on which this member sets the entry's figure at its size.
+               "worst_at_size": [a for a in ranked if m["size"] in worst and res[a] == worst[m["size"]][a]],
+               **{a: res.get(a) for a in AXES + ROTATION_AXES},
+               "achieved_error": err.get("achieved_error"), "numerical_upper_bound": err.get("numerical_upper_bound")}
+
+
 def leaderboard_rows(board):
     rows = []
     frontier_of = {tid: set(tb["frontier"]) for tid, tb in board["tasks"].items()}
     for e in board["entries"].values():
-        if e.get("family_id"):
-            continue  # a family entry has figures at each size, not one row's worth
         tid = e["task_id"]
         r = e["receipt"]
         res = r.get("resources") or {}
@@ -42,7 +64,7 @@ def leaderboard_rows(board):
         method = env.get("method") if isinstance(env.get("method"), dict) else {}
         tags = method.get("tags") if isinstance(method.get("tags"), list) else []
         regime = env.get("training_regime")
-        rows.append({
+        row = {
             "task_id": tid,
             "submission_id": e["id"],
             "baseline": e["baseline"],
@@ -58,7 +80,12 @@ def leaderboard_rows(board):
             "authors": [str(a) for a in env.get("authors", [])] if isinstance(env.get("authors"), list) else [],
             "merge_index": e.get("merge_index"),
             "merged_at": e.get("merged_at"),
-        })
+            **dict.fromkeys(FAMILY_FIELDS),
+            "scored": board["tasks"][tid]["task"]["role"] == "scored" if tid in board["tasks"] else None,
+            "worst_at_size": [],
+            **{a: res.get(a) for a in ROTATION_AXES},
+        }
+        rows.extend(_member_rows(e, board, row) if e.get("family_id") else [row])
     return rows
 
 
@@ -80,6 +107,7 @@ def leaderboard_csv(board):
         r["authors"] = " ".join(r.get("authors", []))
         r["badges"] = " ".join(r.get("badges", []))
         r["method_tags"] = " ".join(r.get("method_tags", []))
+        r["worst_at_size"] = " ".join(r["worst_at_size"])
         # A leading =, +, - or @ would be read as a formula by a spreadsheet.
         for k, v in r.items():
             if isinstance(v, str) and v[:1] in ("=", "+", "-", "@", "\t", "\r"):
@@ -92,6 +120,7 @@ def stats_json(board):
     subs = [e for e in board["entries"].values() if not e["baseline"]]
     return json.dumps({
         "tasks": len(board["tasks"]),
+        "families": len(board["families"]),
         "baselines": sum(1 for e in board["entries"].values() if e["baseline"]),
         "submissions": len(subs),
         "valid_submissions": sum(1 for e in subs if e["level"] != "invalid"),
@@ -134,4 +163,7 @@ def llms_txt(board):
              f"- Rules: {SITE_URL}/rules.html",
              f"- Source and submissions: {REPO_ROOT}", "", "## Tasks", ""]
     lines += [f"- {tid}: {SITE_URL}/tasks/{tid}.html" for tid in board["tasks"]]
+    if board["families"]:
+        lines += ["", "## Families (one circuit per member; the exports have a row per member)", ""]
+        lines += [f"- {fid}: {SITE_URL}/families/{fid}.html" for fid in board["families"]]
     return "\n".join(lines) + "\n"

@@ -431,6 +431,22 @@ def load_board(root=ROOT, *, cache_dir=None, jobs=None):
     }
 
 
+def leading_sizes(family_board):
+    """{entry id: sizes where it is on that size's own frontier}, over the family's scored sizes.
+
+    A family record can owe that level to one size, so the page says which. Ties lead together.
+    """
+    points = {e["id"]: frontier.scored_points(e["receipt"])
+              for e in family_board["baselines"] + family_board["submissions"] if e["receipt"].get("passed")}
+    out = {}
+    for sid, mine in points.items():
+        at = [n for n, v in mine.items() if not any(
+            other[n] != v and frontier.weakly_dominates(other[n], v) for other in points.values())]
+        if at:
+            out[sid] = at
+    return out
+
+
 def best(task_board, axis):
     """The lowest value of a ranked axis among the task's passed entries, or None."""
     vals = [e["receipt"]["resources"][axis] for e in task_board["baselines"] + task_board["submissions"]

@@ -67,9 +67,20 @@ One directory per entry, `submissions/<id>/`, with `<id>` in lowercase `[a-z0-9-
   ```
 
   A run line is a qubit and its single-qubit gates in order, one letter each: `H S s X Y Z T t`, where `s` and `t` are S† and T†. A two-qubit line is `CNOT control target` or `CZ a b`. The grammar is strict (ASCII, LF line endings, one space between fields, no blank lines or comments), and each circuit has exactly one valid text. Each run is maximal and sits directly before the next two-qubit gate on its qubit, in that gate's operand order. Runs with no later two-qubit gate come last, by qubit, and CZ lists the smaller qubit first. Single-qubit gates on different qubits commute, so this placement changes neither the circuit nor any figure it is ranked on, and circuits that differ only in how those gates interleave share one text. The SHA-256 of the file is the circuit's fingerprint. `verify.dumps_circuit` writes the canonical text from a gate list.
+  A family entry has one such file per member instead, `circuit.<member>.txt`. No family is open yet.
 - `submission.json`: the common envelope, with your GitHub handle in `authors` (written with its `@`), the task, the method and the SHA-256 of `circuit.txt`. Only the ids listed under `baselines` in `suite/suite.json` are baselines, and only they may set `"baseline": true`.
 
 The 11 baselines under `submissions/baseline-*` are examples of both files. They are second-order Trotter with gridsynth rotations, tuned against the verifier.
+
+### Clifford+Rz circuits
+
+No open task uses this gate set yet. The verifier supports it for tasks that rank rotations instead of T gates:
+
+- **Header:** the first line is `synthesis-circuit-rz 1`.
+- **Rotations:** a run may hold `R(<angle>)`, which is diag(e^(-iθ/2), e^(iθ/2)). There are no T gates.
+- **Angles:** in radians, each written in the one spelling the parser accepts. NaN, infinity, angles out of range and angles so close to a multiple of π/2 that the gate is a Clifford are refused.
+- **Order:** two-qubit gates come in one fixed order, by layer and then by smallest qubit. Circuits that differ only in the order of two-qubit gates on disjoint qubits therefore share one text.
+- **Ranking:** rotation count, rotation depth and ancillas. They are never compared with T-counts.
 
 ## Check a circuit locally
 

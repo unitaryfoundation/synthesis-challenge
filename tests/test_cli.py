@@ -45,7 +45,7 @@ def test_new_writes_a_valid_canonical_submission(sandbox, gates, capsys):
     assert verify.verify_submission_dir(d)["passed"]
 
 
-def test_training_regime_is_required_by_new_and_warned_about_by_verify(sandbox, gates, capsys):
+def test_training_regime_is_required_by_new_and_warned_about_by_verify(sandbox, gates, monkeypatch, capsys):
     argv = ["new", SMOKE, "no-regime", "--gates", str(gates), "--author", "a", "--method", "m", "--tag", "trotter-product"]
     with pytest.raises(SystemExit):
         synth.main(argv)
@@ -53,7 +53,8 @@ def test_training_regime_is_required_by_new_and_warned_about_by_verify(sandbox, 
     assert synth.main([*argv, "--training-regime", "general"]) == 0
     capsys.readouterr()
     assert synth.main(["verify", "no-regime", "--json"]) == 0
-    assert "warning" not in capsys.readouterr().err
+    out, err = capsys.readouterr()
+    assert "warning" not in err and json.loads(out)["warnings"] == []
     p = sandbox / "submissions" / "no-regime" / "submission.json"
     env = json.loads(p.read_text())
     del env["training_regime"]
@@ -61,6 +62,21 @@ def test_training_regime_is_required_by_new_and_warned_about_by_verify(sandbox, 
     assert synth.main(["verify", "no-regime", "--json"]) == 0
     out, err = capsys.readouterr()
     assert json.loads(out)["passed"] and "does not declare training_regime" in err
+    assert [w for w in json.loads(out)["warnings"] if "training_regime" in w] and "warning" not in out.split("{")[0]
+    # An entry that fails has a bigger problem, so only its reason is reported.
+    real = verify.verify_submission_dir
+    monkeypatch.setattr(verify, "verify_submission_dir", lambda d: {**real(d), "passed": False, "reason": "no"})
+    assert synth.main(["verify", "no-regime", "--json"]) == 1
+    out, err = capsys.readouterr()
+    assert json.loads(out)["warnings"] == [] and "training_regime" not in err
+
+
+def test_a_baseline_gets_no_training_regime_warning(capsys):
+    sid = "baseline-h2-4q-commuting-groups"
+    assert "training_regime" not in json.loads((ROOT / "submissions" / sid / "submission.json").read_text())
+    assert synth.main(["verify", sid, "--json"]) == 0
+    out, err = capsys.readouterr()
+    assert json.loads(out)["warnings"] == [] and "training_regime" not in err
 
 
 def test_new_rejects_bad_attribution_or_failing_circuit_without_writing(sandbox, tmp_path, gates, capsys):

@@ -166,7 +166,8 @@ def _scan_task_entries(root=ROOT, task_id=None):
             "baseline": sid in baseline_ids,
             "passed": True,
             "artifact_sha256": artifact,
-            "resources": verify.count_resources(n_qubits, n_anc, parsed),
+            "resources": verify.count_resources(n_qubits, n_anc, parsed,
+                                                 verify.task_gate_set(tasks_by_id[circuit["task_id"]])),
         })
     return by_task
 
@@ -271,8 +272,9 @@ def _load_gates(path, *, qasm):
 
 
 def _circuit_text(task, gates, qasm_qubits):
-    n_qubits = 1 + max(q for g in gates for q in g[1:]) if gates else task["target_qubits"]
-    return verify.dumps_circuit(task["id"], max(n_qubits, qasm_qubits, task["target_qubits"]), gates)
+    n_qubits = 1 + max(q for g in gates for q in (g[1:2] if g[0] == "RZ" else g[1:])) if gates else task["target_qubits"]
+    return verify.dumps_circuit(task["id"], max(n_qubits, qasm_qubits, task["target_qubits"]), gates,
+                                verify.task_gate_set(task))
 
 
 def _member_paths(family, given):
@@ -349,7 +351,9 @@ def _family_frontier(family_id, as_json):
         print(f"  {e['submission_id']}{' [baseline]' if e['baseline'] else ''}")
         for s in e["sizes"]:
             r = s["resources"]
-            print(f"    {s['size']:>3} qubits  T={r['t_count']:>8,}  D={r['t_depth']:>7,}  anc={r['ancillas']}"
+            count, depth, _ = frontier.objectives(r)
+            print(f"    {s['size']:>3} qubits  {'T' if count == 't_count' else 'R'}={r[count]:>8,}  D={r[depth]:>7,}  "
+                  f"anc={r['ancillas']}"
                   + ("" if s["scored"] else "  (not scored)"))
     return 0
 
@@ -598,9 +602,11 @@ def cmd_new(args):
     return _print_receipt(r, cmp=cmp, as_json=args.json, written=written, dry_run=bool(args.dry_run))
 
 
-def _print_receipt(r, *, cmp=None, as_json=False, written=None, dry_run=False):
+def _print_receipt(r, *, cmp=None, as_json=False, written=None, dry_run=False, warnings=None):
     if as_json:
         payload = {"passed": bool(r["passed"]), "receipt": r}
+        if warnings is not None:
+            payload["warnings"] = warnings
         if cmp is not None:
             payload["frontier"] = cmp
         if written is not None:
@@ -622,12 +628,15 @@ def _print_receipt(r, *, cmp=None, as_json=False, written=None, dry_run=False):
 
 def report(d, *, as_json=False):
     r = verify.verify_submission_dir(d)
+    warnings = []
     if r.get("passed") and not r.get("baseline") and "training_regime" not in json.loads(
             (pathlib.Path(d) / verify.ENVELOPE_FILE).read_text()):
-        print("warning: submission.json does not declare training_regime; the pull-request checks refuse a new "
-              "entry without it", file=sys.stderr)
+        warnings.append("submission.json does not declare training_regime; the pull-request checks refuse a new "
+                        "entry without it")
+    for w in warnings:
+        print(f"warning: {w}", file=sys.stderr)
     cmp = compare_to_frontier(r["task_id"], r, root=ROOT, exclude_id=pathlib.Path(d).name) if r.get("passed") else None
-    return _print_receipt(r, cmp=cmp, as_json=as_json)
+    return _print_receipt(r, cmp=cmp, as_json=as_json, warnings=warnings)
 
 
 def cmd_verify(args):

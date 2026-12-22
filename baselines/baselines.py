@@ -34,7 +34,12 @@ fraction of Hamiltonian terms whose rotations all synthesize to the identity.
 The circuit is committed like any submission; --rebuild checks
 that the recipe still reproduces it byte for byte.
 
+A family (families in suite.json) gets the Suzuki formulas of order 2 and 4 with
+each grouping of FAMILY_GROUPINGS, tuned the same way for every member. Only the
+number of steps and one shared precision per member depend on its error.
+
     python baselines/baselines.py [--task TASK_ID] [--variant NAME]   # tune and write
+    python baselines/baselines.py --family FAMILY_ID [--order 4] [--grouping NAME]
     python baselines/baselines.py --rebuild [SUBMISSION_ID ...]       # rebuild and compare
 """
 
@@ -53,6 +58,7 @@ import numpy as np
 HERE = pathlib.Path(__file__).parent.resolve()
 ROOT = HERE.parent
 sys.path.insert(0, str(ROOT / "verify"))
+import layout  # noqa: E402
 import verify  # noqa: E402
 from hamiltonian import hamiltonian_matrix  # noqa: E402
 
@@ -158,6 +164,23 @@ class GridSynth:
             seq = simplify_1q(tuple(c for c in reversed(word) if c != "W"))
         self._cache[key] = seq
         return seq
+
+
+class ExactRz:
+    """The same interface over Clifford+Rz: an exact rotation, or a Clifford at a multiple of pi/2.
+
+    A rotation is the pair ("RZ", angle); build_suzuki_circuit writes it as the
+    gate ["RZ", q, angle]. The precision is ignored.
+    """
+
+    EXACT = {0: (), 1: ("S",), 2: ("Z",), 3: ("Sdg",)}
+
+    def synthesize_rz(self, theta: float, precision=None):
+        th = math.remainder(theta, 2.0 * math.pi)  # a shift by 2 pi is a global phase
+        k = round(th / (math.pi / 2.0))
+        if abs(math.remainder(th, math.pi / 2.0)) <= verify.CLIFFORD_ANGLE_TOL:
+            return self.EXACT[k % 4]
+        return (("RZ", th),)
 
 
 # --- Pauli-gadget compilation ---
@@ -491,6 +514,86 @@ def build_trotter_circuit(task: dict, synth, *, steps: int, precision: float, va
     return {"submission_id": submission_id, "task_id": task["id"], "n_qubits": n_qubits, "gates": gates}
 
 
+# --- Suzuki formulas for the families ---
+
+# Suzuki's fourth-order step is five second-order steps of lengths p, p, 1 - 4p, p, p.
+SUZUKI_P = 1.0 / (4.0 - 4.0 ** (1.0 / 3.0))
+
+
+def split_terms(terms, grouping):
+    """The terms in mutually commuting groups, by a rule that looks only at the Pauli strings.
+
+    "pauli-type": one group per letter X, Y, Z, single-qubit Z terms with the ZZ
+    couplings. "even-odd": the bonds of a spin chain that start on an even site,
+    those that start on an odd site, then the single-qubit terms.
+    "even-odd-hopping": the same split of the hopping terms of a Hubbard chain
+    with two qubits per site, then the on-site terms.
+    """
+    def key(p):
+        support = [q for q, ch in enumerate(p) if ch != "I"]
+        if grouping == "pauli-type":
+            letters = {ch for ch in p if ch != "I"}
+            if len(letters) != 1:
+                raise ValueError(f"pauli-type grouping needs one kind of letter per term, not {p}")
+            return "XYZ".index(letters.pop())
+        if grouping == "even-odd":
+            return 2 if len(support) == 1 else support[0] % 2
+        if grouping == "even-odd-hopping":
+            return 2 if support[0] // 2 == support[-1] // 2 else (support[0] // 2) % 2
+        raise ValueError(f"unknown grouping {grouping!r}")
+    groups = [[t for t in terms if key(t[0]) == k] for k in range(3)]
+    groups = [g for g in groups if g]
+    for g in groups:
+        if not all(_commute(a, b) for i, (a, _) in enumerate(g) for b, _ in g[i + 1:]):
+            raise ValueError(f"grouping {grouping!r} puts terms that do not commute in one group")
+    return groups
+
+
+def suzuki_schedule(n_groups, t, steps, order):
+    """[group, time] for a symmetric formula of order 2 or 4, with neighbouring factors of one group merged."""
+    dt = t / steps
+    if order == 2:
+        blocks = [dt]
+    elif order == 4:
+        blocks = [SUZUKI_P * dt] * 2 + [(1.0 - 4.0 * SUZUKI_P) * dt] + [SUZUKI_P * dt] * 2
+    else:
+        raise ValueError("order must be 2 or 4")
+    seq = []
+    for s in blocks * steps:
+        for k in [*range(n_groups), *reversed(range(n_groups))]:
+            if seq and seq[-1][0] == k:
+                seq[-1][1] += s / 2.0
+            else:
+                seq.append([k, s / 2.0])
+    return seq
+
+
+def build_suzuki_circuit(task: dict, synth, *, order: int, grouping: str, steps: int, precision=None,
+                         submission_id: str = "baseline"):
+    """A product formula of order 2 or 4 for an uncontrolled task, over Clifford+T or, with ExactRz, Clifford+Rz.
+
+    Conserved single-qubit terms are applied once, and each group is laid out in
+    qubit-disjoint layers. No ancillas are used.
+    """
+    if task["controlled"]:
+        raise ValueError("build_suzuki_circuit is for uncontrolled tasks")
+    terms = [(p, float(c)) for p, c in task["terms"] if set(p) != {"I"}]
+    once = conserved_single_qubit_terms(task)
+    done = {p for p, _ in once}
+    groups = split_terms([x for x in terms if x[0] not in done], grouping)
+    layers = [disjoint_layers(g) for g in groups]
+    gates = []
+    for p, c in once:
+        gates.extend(pauli_gadget(p, 2.0 * c * float(task["t"]), synth, precision))
+    for k, dt in suzuki_schedule(len(groups), float(task["t"]), steps, order):
+        for layer in layers[k]:
+            for p, c in layer:
+                gates.extend(pauli_gadget(p, 2.0 * c * dt, synth, precision, balanced_tree=True))
+    gates = peephole_circuit(task["target_qubits"], gates)
+    gates = [["RZ", g[1], g[0][1]] if isinstance(g[0], tuple) else g for g in gates]
+    return {"submission_id": submission_id, "task_id": task["id"], "n_qubits": task["target_qubits"], "gates": gates}
+
+
 def _attempt_at(task, U_tgt, msha, synth, variant, steps, precision, small_term_threshold=None):
     stats = {"rotations": 0, "identity_rotations": 0, "terms_with_gates": set()}
     circ = build_trotter_circuit(task, synth, steps=steps, precision=precision, variant=variant,
@@ -669,6 +772,188 @@ def run(task_ids=None, variants=None, source_revision="unrecorded"):
                   f"eps_op/eps={params['achieved_over_epsilon']:.3f}", flush=True)
 
 
+# --- families ---
+
+FAMILY_GROUPINGS = {"heisenberg_chain": ("pauli-type", "even-odd"), "hubbard_chain": ("even-odd-hopping",)}
+FAMILY_METHOD = {2: "second-order Suzuki + gridsynth (Ross-Selinger)", 4: "fourth-order Suzuki + gridsynth (Ross-Selinger)"}
+PRECISION_ROUNDS = 5
+
+
+def _least_steps(ok):
+    """The smallest step count that passes, assuming passing is monotone in the steps, or None up to 256."""
+    hi = 1
+    while not ok(hi):
+        hi *= 2
+        if hi > 256:
+            return None
+    lo = hi // 2
+    while hi - lo > 1:
+        mid = (lo + hi) // 2
+        lo, hi = (lo, mid) if ok(mid) else (mid, hi)
+    return hi
+
+
+def _unitary_error(n, gates, U):
+    """The verifier's error for a circuit without ancillas, from the eigenphases of U^dag V.
+
+    Both are unitary, so the phase-invariant distance is 2 sin(w / 4), with w the
+    shortest arc that holds every eigenphase. This is several times faster than
+    the verifier, which checks the chosen circuit in the end.
+    """
+    V, _, _ = verify.simulate_isometry(n, n, gates)
+    ph = np.sort(np.angle(np.linalg.eigvals(U.conj().T @ V)))
+    w = 2.0 * math.pi - float(np.max(np.diff(np.concatenate([ph, [ph[0] + 2.0 * math.pi]]))))
+    return 2.0 * math.sin(w / 4.0)
+
+
+def tune_suzuki(task, synth, order, grouping, log=print):
+    """The cheapest passing (circuit, receipt, steps, precision) of one formula on one member, or None.
+
+    Starts at the fewest steps whose error with exact rotations passes, and adds
+    steps until the T-count has risen by over 10%, or has not fallen twice in a row. For each, a log-space
+    bisection looks for the loosest precision that passes with the usual headroom.
+    """
+    suite, U, n = verify.load_suite(), verify.target_unitary(task), task["target_qubits"]
+    limit = MAX_ERROR_OVER_EPSILON * task["epsilon"]
+    trotter = {}
+
+    def exact(steps):
+        if steps not in trotter:
+            c = build_suzuki_circuit(task, ExactRz(), order=order, grouping=grouping, steps=steps)
+            gates = [(verify.Rz(g[2]), (g[1],)) if g[0] == "RZ" else (g[0], tuple(g[1:])) for g in c["gates"]]
+            trotter[steps] = _unitary_error(n, gates, U), sum(isinstance(g[0], verify.Rz) for g in gates)
+        return trotter[steps][0] <= limit
+
+    best, worse, steps = None, 0, _least_steps(exact)
+    while steps is not None and worse < 2:
+        exact(steps)
+        err, rotations = trotter[steps]
+        # Independent rotation errors add up like a random walk; the bisection corrects the guess.
+        guess = math.log10(math.sqrt(limit ** 2 - err ** 2) / math.sqrt(rotations))
+        lo, hi, found = guess - 0.8, guess + 0.4, None
+        for _ in range(PRECISION_ROUNDS):
+            mid = 0.5 * (lo + hi)
+            c = build_suzuki_circuit(task, synth, order=order, grouping=grouping, steps=steps, precision=10.0 ** mid)
+            try:
+                _, _, gates = verify.validate_circuit_structure(c, task, suite)
+            except ValueError as e:
+                log(f"    steps={steps}: {e}")
+                break
+            if _unitary_error(n, gates, U) <= limit:
+                lo = mid
+                r = verify.count_resources(n, 0, gates)
+                cost = (r["t_count"], r["t_depth"])
+                if found is None or cost < found[0]:
+                    found = (cost, c, steps, 10.0 ** mid)
+            else:
+                hi = mid
+        if found is None:
+            break
+        log(f"    steps={steps}: precision={found[3]:.3e} T={found[0][0]} D={found[0][1]} trotter/eps="
+            f"{err / task['epsilon']:.3f}")
+        if best is None or found[0] < best[0]:
+            best, worse = found, 0
+        else:  # a rise of over 10% is not noise in the gridsynth word lengths: more steps only add rotations
+            worse += 1 if found[0][0] < 1.1 * best[0][0] else 2
+        steps += 1
+    if best is None:
+        return None
+    _, c, steps, precision = best
+    r = verify.verify_circuit(c, task=task, U_tgt=U)
+    if not _tunes(r, task):
+        raise RuntimeError(f"{task['id']}: the verifier disagrees with the tuner: {r['reason']}")
+    return c, r, steps, precision
+
+
+def family_baseline_id(family, order, grouping):
+    return f"baseline-{family['id'].split('.', 1)[1].split('-t')[0]}-suzuki{order}-{grouping}"
+
+
+def _family_circuit(task, synth, recipe, label):
+    m = recipe["members"][label]
+    return build_suzuki_circuit(task, synth, order=recipe["order"], grouping=recipe["grouping"], steps=m["steps"],
+                                precision=m["rotation_precision"])
+
+
+def family_submission(family, suite, recipe, circuits, *, source_repository, source_revision):
+    """{file name: text} of a family baseline."""
+    sid = family_baseline_id(family, recipe["order"], recipe["grouping"])
+    texts = {layout.member_file(m["label"]): verify.dumps_circuit(
+        m["task_id"], circuits[m["label"]]["n_qubits"], circuits[m["label"]]["gates"]) for m in family["members"]}
+    env = {
+        "schema_version": "0.1.0", "challenge_id": verify.CHALLENGE_ID, "challenge_version": suite["version"],
+        "track_id": family["track"], "family_id": family["id"],
+        "task_ids": [f"{m['task_id']}@{suite['version']}" for m in family["members"]],
+        "submission_id": sid, "authors": [BASELINE_AUTHOR], "baseline": True,
+        "method": {"name": FAMILY_METHOD[recipe["order"]],
+                   "tags": ["commuting-groups"] + (["higher-order-product"] if recipe["order"] > 2 else [])},
+        "recipe": recipe,
+        "artifact": verify.family_artifact({n: verify.sha256_bytes(t.encode("ascii")) for n, t in texts.items()}),
+        "provenance": {"source_repository": source_repository, "source_revision": source_revision},
+    }
+    return sid, {**texts, verify.ENVELOPE_FILE: json.dumps(env, indent=1, ensure_ascii=False) + "\n"}
+
+
+def _write_family(family, suite, recipe, circuits, source_revision, out):
+    sid, files = family_submission(family, suite, recipe, circuits, source_revision=source_revision,
+                                   source_repository="https://github.com/unitaryfoundation/synthesis-challenge")
+    (out / sid).mkdir(parents=True, exist_ok=True)
+    for name, text in files.items():
+        (out / sid / name).write_text(text)
+    print(f"  -> {sid}", flush=True)
+
+
+def family_from_recipes(family_id, paths, source_revision, out=SUBMISSIONS):
+    """Write family baselines from the RECIPE lines that `--member` runs printed, one run per member.
+
+    Members tune independently and take minutes each, so they can run at the
+    same time. A formula with a member missing is reported and not written.
+    """
+    suite = verify.load_suite()
+    family, synth, tuned = verify.load_family(suite, family_id), GridSynth(), {}
+    for path in paths:
+        for line in pathlib.Path(path).read_text().splitlines():
+            if line.startswith("RECIPE "):
+                rec = json.loads(line[len("RECIPE "):])
+                if rec.pop("family") == family_id:
+                    tuned.setdefault((rec.pop("order"), rec.pop("grouping")), {}).update(rec)
+    for (order, grouping), members in sorted(tuned.items()):
+        missing = [m["label"] for m in family["members"] if m["label"] not in members]
+        if missing:
+            print(f"  order {order} {grouping}: no recipe for {', '.join(missing)}, not written")
+            continue
+        recipe = {"script": "baselines/baselines.py", "order": order, "grouping": grouping,
+                  "members": {m["label"]: members[m["label"]] for m in family["members"]},
+                  "pygridsynth": version("pygridsynth"), "max_error_over_epsilon": MAX_ERROR_OVER_EPSILON}
+        circuits = {m["label"]: _family_circuit(m["task"], synth, recipe, m["label"]) for m in family["members"]}
+        _write_family(family, suite, recipe, circuits, source_revision, out)
+
+
+def run_family(family_id, orders, groupings, source_revision, members=None, out=SUBMISSIONS):
+    """Tune one family. With `members`, only those are tuned and nothing is written, to try a member on its own."""
+    suite = verify.load_suite()
+    family, synth = verify.load_family(suite, family_id), GridSynth()
+    for order in orders:
+        for grouping in groupings or FAMILY_GROUPINGS[family["model"]]:
+            recipe = {"script": "baselines/baselines.py", "order": order, "grouping": grouping, "members": {},
+                      "pygridsynth": version("pygridsynth"), "max_error_over_epsilon": MAX_ERROR_OVER_EPSILON}
+            circuits = {}
+            for m in family["members"]:
+                if members and m["label"] not in members:
+                    continue
+                print(f"  {family_id} order {order} {grouping} {m['label']}", flush=True)
+                best = tune_suzuki(m["task"], synth, order, grouping, log=lambda s: print(s, flush=True))
+                if best is None:
+                    print(f"  {m['label']}: no passing configuration within the caps, so no baseline of this kind")
+                    break
+                circuits[m["label"]] = best[0]
+                recipe["members"][m["label"]] = {"steps": best[2], "rotation_precision": best[3]}
+            if members:
+                print("RECIPE", json.dumps({"family": family_id, "order": order, "grouping": grouping, **recipe["members"]}), flush=True)
+            elif len(circuits) == len(family["members"]):
+                _write_family(family, suite, recipe, circuits, source_revision, out)
+
+
 def baseline_dirs():
     for d in sorted(SUBMISSIONS.glob("*/")):
         env_path = d / verify.ENVELOPE_FILE
@@ -692,6 +977,18 @@ def rebuild(ids=None, write=False):
         rec = env["recipe"]
         suite = verify.load_suite()
         accepted_versions = verify.accepted_suite_versions(suite)
+        if "family_id" in env:
+            if rec["pygridsynth"] != version("pygridsynth"):
+                raise SystemExit(f"{d.name}: recorded pygridsynth {rec['pygridsynth']!r} is not installed")
+            family = verify.load_family(suite, env["family_id"])
+            _, files = family_submission(
+                family, {**suite, "version": env["challenge_version"]}, rec,
+                {m["label"]: _family_circuit(m["task"], synth, rec, m["label"]) for m in family["members"]},
+                **env["provenance"])
+            same = all((d / name).read_bytes() == text.encode() for name, text in files.items())
+            print(f"{d.name}: {'reproduced' if same else 'DIFFERS'}", flush=True)
+            bad += [] if same else [d.name]
+            continue
         task_id, _, task_version = env["task_ids"][0].partition("@")
         # A rebuild only means something in the environment and a compatible suite version.
         if rec.get("pygridsynth") != version("pygridsynth"):
@@ -728,6 +1025,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--task", action="append", help="task id (repeatable); default all")
     ap.add_argument("--variant", action="append", choices=VARIANTS)
+    ap.add_argument("--family", help="family id: tune its Suzuki baselines instead")
+    ap.add_argument("--order", type=int, action="append", choices=(2, 4))
+    ap.add_argument("--grouping", action="append")
+    ap.add_argument("--member", action="append", help="with --family: tune only this member, and write nothing")
+    ap.add_argument("--recipes", nargs="+", metavar="FILE",
+                    help="with --family: write baselines from the RECIPE lines in these outputs of --member runs")
     ap.add_argument("--source-revision", default="unrecorded",
                     help="commit of this repository the tuning ran at, recorded in each submission.json")
     ap.add_argument("--rebuild", nargs="*", metavar="SUBMISSION_ID",
@@ -737,6 +1040,10 @@ def main():
     args = ap.parse_args()
     if args.rebuild is not None:
         rebuild(args.rebuild, write=args.write)
+    elif args.family and args.recipes:
+        family_from_recipes(args.family, args.recipes, args.source_revision)
+    elif args.family:
+        run_family(args.family, args.order or (2, 4), args.grouping, args.source_revision, args.member)
     else:
         run(args.task, args.variant, args.source_revision)
 

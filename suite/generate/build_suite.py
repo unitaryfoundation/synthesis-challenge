@@ -9,7 +9,8 @@ OpenFermion). For each task it
     (agreement < 1e-12 required);
   - checks that t follows the spectral rule t = pi / (lambda_max - lambda_min),
     rounded to two significant figures, so the eigenphases span half the unit
-    circle;
+    circle. A member of a family follows the family's rule instead: every member
+    has the one t that suite.json gives the family;
   - enforces the non-triviality floor: the identity circuit must
     miss the target by at least identity_floor_factor x epsilon in the
     phase-invariant norm, or the build fails;
@@ -158,6 +159,31 @@ def molecular_data(model):
     }
 
 
+def heisenberg_field(seed, n):
+    """How a family member's Z field was drawn. The committed values are used, never a new draw."""
+    return [round(float(h), 6) for h in np.random.default_rng(seed).uniform(-1, 1, n)]
+
+
+# The Hamiltonian of a family member, from the family's model and the member's entry in suite.json.
+FAMILY_BUILDERS = {
+    "heisenberg_chain": lambda m: heisenberg_1d(m["size"], J=1.0, fields=m["field"]),
+    "hubbard_chain": lambda m: fermi_hubbard_jw(m["size"] // 2, [(i, i + 1) for i in range(m["size"] // 2 - 1)],
+                                                t_hop=1.0, U=2.0),
+}
+FAMILY_SECTORS = {"heisenberg_chain": lambda n: None, "hubbard_chain": lambda n: (n // 2, (n // 2) % 2)}  # half filling
+
+
+def family_tasks(family):
+    """A family's members as task entries, each at the family's own t."""
+    for m in family["members"]:
+        yield {"id": m["task_id"], "track": family["track"], "role": "family", "model": family["model"],
+               "system_qubits": m["size"], "controlled": False, "t": family["t"],
+               "description": f"{family['member_description']} Member {m['label']}.", "scenario": family["scenario"],
+               "suite_version": family["suite_version"],
+               **({"gate_set": family["gate_set"]} if "gate_set" in family else {}),
+               **{k: m[k] for k in ("max_ancillas", "max_gates", "max_dense_ops")}, "member": m}
+
+
 MOLECULAR_MODELS = {"h4_chain_sto3g_jw", "lih_sto3g_fc_2e4o_jw"}
 
 BUILDERS = {
@@ -245,13 +271,16 @@ def main():
     manifest = {"suite_version": suite["version"], "tasks": {}}
     eps = suite["epsilon"]
 
-    for task in suite["tasks"]:
+    for task in [*suite["tasks"], *(t for f in suite.get("families", []) for t in family_tasks(f))]:
         tid = task["id"]
+        member = task.get("member")
         if task["track"] not in suite["tracks"]:
             raise RuntimeError(f"{tid}: unknown track {task['track']!r}")
         source = None
         if task["model"] in MOLECULAR_MODELS:
             terms, source = molecular_data(task["model"])
+        elif member:
+            terms = FAMILY_BUILDERS[task["model"]](member)
         else:
             terms = BUILDERS[task["model"]]()
         n_sys = task["system_qubits"]
@@ -260,7 +289,7 @@ def main():
         t = task["t"]
         U_expm = expm(-1j * H * t)
         evals, evecs = eigh(H)
-        if t != spectral_rule_time(evals):
+        if not member and t != spectral_rule_time(evals):
             raise RuntimeError(f"{tid}: t = {t} does not follow the spectral rule, which gives "
                                f"{spectral_rule_time(evals)}")
         if f"-t{t:g}-" not in tid:
@@ -277,7 +306,7 @@ def main():
             raise RuntimeError(f"{tid}: identity circuit error {id_err:.3e} is below the "
                                f"non-triviality floor {floor:.1e}; raise t or replace the task")
 
-        sector = GROUND_SECTOR[task["model"]]
+        sector = FAMILY_SECTORS[task["model"]](n_sys) if member else GROUND_SECTOR[task["model"]]
         e_ground = sector_ground_energy(n_sys, H, sector)
         sector_label = ("full space" if sector is None
                         else f"{sector[0]} electrons, Sz = {sector[1] / 2:g}")
@@ -286,9 +315,12 @@ def main():
         target_qubits = n_sys + (1 if task["controlled"] else 0)
         if target_qubits + task["max_ancillas"] > suite["max_total_qubits"]:
             raise RuntimeError(f"{tid}: target plus ancilla cap exceeds {suite['max_total_qubits']} qubits")
+        dense = task["max_dense_ops"]
+        if isinstance(dense, list) and len(dense) != task["max_ancillas"] + 1:
+            raise RuntimeError(f"{tid}: a list of dense-op caps needs one for each ancilla count from 0 to the cap")
         bundle = {
             "id": tid,
-            "suite_version": suite["version"],
+            "suite_version": task["suite_version"],  # the version that added the task: a frozen file never changes
             "track": task["track"],
             "role": task["role"],
             "description": task["description"],
@@ -303,6 +335,7 @@ def main():
             "max_dense_ops": task["max_dense_ops"],
             "t": t,
             "epsilon": eps,
+            **({"gate_set": task["gate_set"]} if "gate_set" in task else {}),
             "ground_state_energy": round(e_ground, DERIVED_DECIMALS),
             "ground_state_sector": sector_label,
             "spectral_spread_t": round(float(evals[-1] - evals[0]) * t, DERIVED_DECIMALS),

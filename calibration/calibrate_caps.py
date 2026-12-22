@@ -28,7 +28,12 @@ the runner image and its version, since `ubuntu-24.04` is a moving image.
 The script exits 1, after printing a `::error::` line for each, when a task's
 draft dense-op cap does not fit the budget with its draft gate cap.
 
-    python calibration/calibrate_caps.py [--budget 60] [--out caps.json]
+Members of a family are measured like tasks. A family entry is verified one
+member after another within one 10-minute pull-request check, so the script also
+adds up each family's worst case at its draft caps, and fails if that is over
+--family-budget. For a task over Clifford+Rz the gate streams use RZ instead of T.
+
+    python calibration/calibrate_caps.py [--budget 60] [--family-budget 480] [--only TEXT] [--out caps.json]
 """
 
 import argparse
@@ -49,7 +54,7 @@ HERE = pathlib.Path(__file__).parent.resolve()
 
 
 def _sim_seconds(n, n_tgt, circ):
-    gates = [(g[0], tuple(g[1:])) for g in circ["gates"]]
+    gates = [(verify.Rz(g[2]), (g[1],)) if g[0] == "RZ" else (g[0], tuple(g[1:])) for g in circ["gates"]]
     t0 = time.perf_counter()
     _, _, cost = verify.simulate_isometry(n, n_tgt, gates)
     return time.perf_counter() - t0, cost
@@ -66,11 +71,16 @@ def _error_seconds(task, U, n):
     return time.perf_counter() - t0
 
 
+def _rotation(task, q):
+    """One non-Clifford gate of the task's gate set on qubit q."""
+    return ["RZ", q, 0.3] if verify.task_gate_set(task) == verify.CLIFFORD_RZ else ["T", q]
+
+
 def monomial_stream(task, n, n_gates):
     gates, k = [], 0
     while len(gates) < n_gates:
         a, b = k % n, (k + 1) % n
-        gates += [["CNOT", a, b], ["T", b], ["CZ", b, a]]
+        gates += [["CNOT", a, b], _rotation(task, b), ["CZ", b, a]]
         k += 1
     return {"submission_id": "cal-monomial", "task_id": task["id"], "n_qubits": n, "gates": gates[:n_gates]}
 
@@ -79,7 +89,7 @@ def dense_stream(task, n, n_dense):
     gates = []
     for k in range(n_dense):
         a, b = k % n, (k + 1) % n
-        gates += [["H", a], ["CNOT", a, b], ["T", b]]
+        gates += [["H", a], ["CNOT", a, b], _rotation(task, b)]
     return {"submission_id": "cal-dense", "task_id": task["id"], "n_qubits": n, "gates": gates}
 
 
@@ -140,57 +150,79 @@ def main(argv=None):
     ap.add_argument("--budget", type=float, default=60.0)
     ap.add_argument("--monomial-sample", type=int, default=30000)
     ap.add_argument("--dense-sample", type=int, default=300)
+    ap.add_argument("--family-budget", type=float, default=480.0,
+                    help="seconds for all members of a family together; the pull-request check stops at 600")
+    ap.add_argument("--only", default="", help="measure only the tasks and members whose id contains this text")
     ap.add_argument("--out", help="write the measurements as JSON")
     args = ap.parse_args(argv)
 
     suite = verify.load_suite()
-    rows = []
-    for tmeta in suite["tasks"]:
-        task, _ = verify.load_task(tmeta["id"])
+    rows, totals = [], {}
+    families = {m["task_id"]: f["id"] for f in suite.get("families", []) for m in f["members"]}
+    for tid in [*(t["id"] for t in suite["tasks"]), *families]:
+        if args.only not in tid:
+            continue
+        task, _ = verify.load_task(tid)
         U = verify.target_unitary(task)
-        n = task["target_qubits"] + task["max_ancillas"]
+        caps = task["max_dense_ops"]
+        # One dense-op cap is measured at full width; a list has one cap per ancilla count.
+        widths = [(task["max_ancillas"], caps)] if isinstance(caps, int) else list(enumerate(caps))
+        worst = 0.0
+        for n_anc, draft in widths:
+            n = task["target_qubits"] + n_anc
+            t_base = _error_seconds(task, U, n)
+            t_mono, c_mono = _sim_seconds(n, task["target_qubits"], monomial_stream(task, n, args.monomial_sample))
+            assert c_mono["dense_ops"] == 0
+            t_dense, c_dense = _sim_seconds(n, task["target_qubits"], dense_stream(task, n, args.dense_sample))
+            assert c_dense["dense_ops"] == args.dense_sample
 
-        t_base = _error_seconds(task, U, n)
-        t_mono, c_mono = _sim_seconds(n, task["target_qubits"], monomial_stream(task, n, args.monomial_sample))
-        assert c_mono["dense_ops"] == 0
-        t_dense, c_dense = _sim_seconds(n, task["target_qubits"], dense_stream(task, n, args.dense_sample))
-        assert c_dense["dense_ops"] == args.dense_sample
-
-        per_mono = t_mono / args.monomial_sample
-        per_dense = max(t_dense - 2 * args.dense_sample * per_mono, 0.0) / args.dense_sample
-        spare = args.budget - t_base
-        gate_cap_alone = gate_cap_without_dense_cap(spare, per_dense, per_mono, n)
-        dense_cap = int((spare - task["max_gates"] * per_mono) / per_dense)
-        rows.append({
-            "task": task["id"], "total_qubits": n,
-            "error_computation_worst_s": round(t_base, 3),
-            "per_monomial_gate_us": round(per_mono * 1e6, 2),
-            "per_dense_op_ms": round(per_dense * 1e3, 3),
-            "draft_gate_cap": task["max_gates"],
-            "gate_cap_without_dense_cap": gate_cap_alone,
-            "dense_op_cap_with_draft_gate_cap": dense_cap,
-            "draft_dense_op_cap": task["max_dense_ops"],
-            "draft_dense_op_cap_fits": task["max_dense_ops"] <= dense_cap,
-        })
-        print(f"{task['id']}: {n} qubits | error computation (worst) {t_base:.2f} s | "
-              f"{per_mono * 1e6:.1f} us/monomial gate | {per_dense * 1e3:.2f} ms/dense op | "
-              f"gate cap alone {gate_cap_alone} | dense-op cap with {task['max_gates']} gates: {dense_cap} "
-              f"(draft {task['max_dense_ops']}: {'fits' if task['max_dense_ops'] <= dense_cap else 'DOES NOT FIT'})",
-              flush=True)
+            per_mono = t_mono / args.monomial_sample
+            per_dense = max(t_dense - 2 * args.dense_sample * per_mono, 0.0) / args.dense_sample
+            spare = args.budget - t_base
+            gate_cap_alone = gate_cap_without_dense_cap(spare, per_dense, per_mono, n)
+            dense_cap = int((spare - task["max_gates"] * per_mono) / per_dense)
+            seconds = t_base + task["max_gates"] * per_mono + draft * per_dense
+            worst = max(worst, seconds)
+            rows.append({
+                "task": task["id"], "family": families.get(tid), "ancillas": n_anc, "total_qubits": n,
+                "error_computation_worst_s": round(t_base, 3),
+                "per_monomial_gate_us": round(per_mono * 1e6, 2),
+                "per_dense_op_ms": round(per_dense * 1e3, 3),
+                "draft_gate_cap": task["max_gates"],
+                "gate_cap_without_dense_cap": gate_cap_alone,
+                "dense_op_cap_with_draft_gate_cap": dense_cap,
+                "draft_dense_op_cap": draft,
+                "draft_dense_op_cap_fits": draft <= dense_cap,
+                "worst_case_s_at_draft_caps": round(seconds, 1),
+            })
+            print(f"{task['id']}: {n} qubits | error computation (worst) {t_base:.2f} s | "
+                  f"{per_mono * 1e6:.1f} us/monomial gate | {per_dense * 1e3:.2f} ms/dense op | "
+                  f"gate cap alone {gate_cap_alone} | dense-op cap with {task['max_gates']} gates: {dense_cap} "
+                  f"(draft {draft}: {'fits' if draft <= dense_cap else 'DOES NOT FIT'})",
+                  flush=True)
+        if tid in families:
+            totals[families[tid]] = totals.get(families[tid], 0.0) + worst
+    for fid, total in totals.items():
+        print(f"{fid}: {total:.0f} s in the worst case for all measured members, "
+              f"{'within' if total <= args.family_budget else 'OVER'} the {args.family_budget:g} s family budget", flush=True)
     runner = runner_details()
     if args.out:
         pathlib.Path(args.out).write_text(json.dumps({
             "budget_seconds": args.budget,
             "machine": platform.machine(), "processor": platform.processor(),
             "python": platform.python_version(), "pinned_runner": is_pinned_runner(runner),
-            "runner": runner,
+            "runner": runner, "family_budget_seconds": args.family_budget, "family_worst_case_s": totals,
             "rows": rows}, indent=1) + "\n")
     misfits = [r for r in rows if not r["draft_dense_op_cap_fits"]]
     for r in misfits:
         print(f"::error::{r['task']}: draft dense-op cap {r['draft_dense_op_cap']} does not fit the "
               f"{args.budget:g} s budget with the draft gate cap {r['draft_gate_cap']} "
               f"(at most {r['dense_op_cap_with_draft_gate_cap']})", flush=True)
-    return 1 if misfits else 0
+    over = [f for f, total in totals.items() if total > args.family_budget]
+    for fid in over:
+        print(f"::error::{fid}: the members together take {totals[fid]:.0f} s in the worst case, over the "
+              f"{args.family_budget:g} s family budget", flush=True)
+    return 1 if misfits or over else 0
 
 
 if __name__ == "__main__":

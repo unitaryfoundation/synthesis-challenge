@@ -1071,6 +1071,12 @@ dl.facts dt{{font-weight:700}}
 .chart .pt{{fill:{ACCENT}}}
 .chart .pt.sig{{fill:{HILITE};stroke:{DARK}}}
 .chart text{{font-size:11px;fill:#555}}
+.chart .grid{{stroke:#e5e5e5;stroke-width:1}}
+.chart .series{{fill:none;stroke-width:2;stroke-linejoin:round}}
+.sizechart circle{{stroke-width:2}}
+.sizekey{{display:flex;flex-wrap:wrap;gap:6px 18px;list-style:none;margin:10px 0;padding:0;font-size:13px}}
+.sizekey svg{{width:26px;height:10px;vertical-align:middle;margin-right:6px}}
+.lead{{font-weight:700}}
 .selfrep{{color:#777;font-style:italic}}
 .badge{{display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:600;
  background:#eef7f2;color:{EXACT};border:1px solid #b8e3cd;white-space:nowrap;margin:1px 2px 1px 0}}

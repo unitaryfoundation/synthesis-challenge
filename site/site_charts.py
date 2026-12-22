@@ -1,6 +1,60 @@
-"""Running-best chart: a task's best T-count after each merge, as a small inline SVG."""
+"""Inline SVG charts: a task's best T-count after each merge, and a family's cost against size."""
 
 import html
+import math
+
+# Series colours of the size chart, in fixed order; entries past the last share the grey of "other".
+SERIES = ("#2a78d6", "#eb6834", "#1baa7a", "#8a4fd0")
+OTHER = "#8a8a8a"
+
+
+def _ceiling(v):
+    """The smallest of 1, 1.5, 2, 3, 4, 5, 6 or 8 times a power of ten that is at least v, for a round axis."""
+    if v <= 0:
+        return 1
+    p = 10 ** math.floor(math.log10(v))
+    return next(int(m * p) if m * p >= 1 else 1 for m in (1, 1.5, 2, 3, 4, 5, 6, 8, 10) if m * p >= v)
+
+
+def size_chart_svg(series, axis, label, scored, width=640, height=260):
+    """One ranked axis against system size, a line per entry.
+
+    `series` is [{"id", "colour", "baseline", "points": [(size, value)]}] in
+    drawing order, and `scored` maps each size to whether it counts. Sizes that
+    do not count have hollow markers. The value axis starts at zero.
+    """
+    sizes = sorted(scored)
+    top = _ceiling(max((v for s in series for _, v in s["points"]), default=0))
+    pad_l, pad_r, pad_t, pad_b = 64, 20, 14, 40
+    w, h = width - pad_l - pad_r, height - pad_t - pad_b
+    span = max(sizes[-1] - sizes[0], 1)
+
+    def sx(n):
+        return pad_l + 16 + (w - 32) * (n - sizes[0]) / span
+
+    def sy(v):
+        return pad_t + h * (1 - v / top)
+
+    out = [f'<svg class="chart sizechart" viewBox="0 0 {width} {height}" role=img '
+           f'aria-label="{html.escape(label)} against number of qubits">']
+    for tick in sorted({0, top // 2, top}):
+        out.append(f'<line class={"ax" if not tick else "grid"} x1={pad_l} y1={sy(tick):.1f} x2={pad_l + w} y2={sy(tick):.1f} />'
+                   f'<text x={pad_l - 8} y={sy(tick) + 4:.1f} text-anchor=end>{tick:,}</text>')
+    for n in sizes:
+        out.append(f'<text x={sx(n):.1f} y={pad_t + h + 16} text-anchor=middle>{n} qubits</text>')
+        if not scored[n]:
+            out.append(f'<text x={sx(n):.1f} y={pad_t + h + 30} text-anchor=middle>not scored</text>')
+    for s in series:
+        pts = sorted(s["points"])
+        dash = ' stroke-dasharray="6 4"' if s["baseline"] else ""
+        path = " ".join(f"{'L' if i else 'M'}{sx(n):.1f},{sy(v):.1f}" for i, (n, v) in enumerate(pts))
+        out.append(f'<path class=series d="{path}" stroke="{s["colour"]}"{dash} />')
+        for n, v in pts:
+            out.append(f'<circle cx={sx(n):.1f} cy={sy(v):.1f} r=4.5 stroke="{s["colour"]}" '
+                       f'fill="{s["colour"] if scored[n] else "#fff"}"><title>{html.escape(s["id"])}: {html.escape(label)} '
+                       f"{v:,} at {n} qubits{'' if scored[n] else ' (not scored)'}</title></circle>")
+    out.append("</svg>")
+    return "".join(out)
 
 
 def running_best_svg(task_board, width=640, height=220, axis="t_count"):

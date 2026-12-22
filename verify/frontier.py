@@ -1,6 +1,9 @@
 """Result levels for the Synthesis Challenge.
 
-Every comparison is exact integer arithmetic on (t_count, t_depth, ancillas).
+Every comparison is exact integer arithmetic on (t_count, t_depth, ancillas), or
+on (rotation_count, rotation_depth, ancillas) for a task over Clifford+Rz. Below,
+T-count and T-depth stand for the first two in either case. Entries over
+different gate sets are never compared.
 
 - A **valid entry** passed the verifier.
 - A **record** is a valid entry on its task's Pareto frontier: no other listed
@@ -47,10 +50,31 @@ A significant record records every axis on which it clears the bar
 from fractions import Fraction
 
 OBJECTIVES = ("t_count", "t_depth", "ancillas")
+AXES = {"clifford+t": OBJECTIVES, "clifford+rz": ("rotation_count", "rotation_depth", "ancillas")}
+AXIS_NAME = {"t_count": "T-count", "t_depth": "T-depth", "ancillas": "ancillas",
+             "rotation_count": "rotation count", "rotation_depth": "rotation depth"}
+
+
+def objectives(resources: dict):
+    """The ranked axes of a circuit, from the figures its receipt has: T gates or rotations, never both."""
+    return next((axes for axes in AXES.values() if axes[0] in resources), OBJECTIVES)
+
+
+def axes_of(entry: dict):
+    """The ranked axes of an entry, for one task or for a family."""
+    return objectives(entry["resources"] if "sizes" not in entry else entry["sizes"][0]["resources"])
+
+
+def _same_axes(entries):
+    """The one set of axes `entries` are ranked on, or ValueError if they mix gate sets."""
+    found = {axes_of(e) for e in entries}
+    if len(found) > 1:
+        raise ValueError("entries over different gate sets cannot be compared")
+    return found.pop() if found else OBJECTIVES
 
 
 def _exact(resources: dict):
-    v = tuple(resources[k] for k in OBJECTIVES)
+    v = tuple(resources[k] for k in objectives(resources))
     if not all(isinstance(x, int) and not isinstance(x, bool) and x >= 0 for x in v):
         raise ValueError(f"resources must be non-negative integers, got {v!r}")
     return v
@@ -95,6 +119,7 @@ def weakly_dominates(a, b) -> bool:
 
 def dominates(a: dict, b: dict) -> bool:
     """Strict Pareto dominance between entries: <= everywhere, < somewhere."""
+    _same_axes((a, b))
     va, vb = vector(a), vector(b)
     return weakly_dominates(va, vb) and va != vb
 
@@ -120,15 +145,13 @@ def fits_budget(new, old) -> bool:
     return old[2] <= new[2]
 
 
-def _cleared_axes(new, old, bar: Fraction):
+def _cleared_axes(new, old, bar: Fraction, names):
     """Axes on which `new` clears the significance bar against `old` (a point that fits its budget)."""
-    t_new, d_new, _ = new
-    t_old, d_old, _ = old
     axes = []
-    if _cuts_by_bar(t_new, t_old, bar) and _within_bar(d_new, d_old, bar):
-        axes.append(("t_count", f"T-count {t_new} <= {1 - bar} x {t_old} with T-depth {d_new} <= {1 + bar} x {d_old}"))
-    if _cuts_by_bar(d_new, d_old, bar) and _within_bar(t_new, t_old, bar):
-        axes.append(("t_depth", f"T-depth {d_new} <= {1 - bar} x {d_old} with T-count {t_new} <= {1 + bar} x {t_old}"))
+    for cut, kept in ((0, 1), (1, 0)):
+        if _cuts_by_bar(new[cut], old[cut], bar) and _within_bar(new[kept], old[kept], bar):
+            axes.append((names[cut], f"{AXIS_NAME[names[cut]]} {new[cut]} <= {1 - bar} x {old[cut]} with "
+                                     f"{AXIS_NAME[names[kept]]} {new[kept]} <= {1 + bar} x {old[kept]}"))
     return axes
 
 
@@ -141,7 +164,7 @@ def significance_verdict(candidate: dict, significance_frontier, bar: Fraction):
     Returns {"is_significant", "witness", "reason", "advances_by", "witnesses"}.
     For a family, `advances_at` maps each of those axes to the sizes where it
     clears the bar, against any point.
-    `advances_by` lists, in OBJECTIVES order, every axis on which the candidate
+    `advances_by` lists, in the order of the ranked axes, every axis on which the candidate
     clears the bar against some significance frontier point that fits its budget;
     `witnesses` maps each of those axes to the first such point, so every listed
     axis has its own supporting point. `witness` is the point that clears the
@@ -150,6 +173,7 @@ def significance_verdict(candidate: dict, significance_frontier, bar: Fraction):
     bar = exact_bar(bar)
     if not candidate.get("passed"):
         return {"is_significant": False, "witness": None, "reason": "not a valid entry", "advances_by": []}
+    names = _same_axes([candidate, *significance_frontier])
     new = scored_points(candidate)
     witness, reason, best, witnesses, sizes = None, None, 0, {}, {}
     for point in significance_frontier:
@@ -162,7 +186,7 @@ def significance_verdict(candidate: dict, significance_frontier, bar: Fraction):
         if not all(_within_bar(new[s][i], old[s][i], bar) for s in new for i in (0, 1)):
             continue
         axes = [(a, why if s is None else f"at {s} qubits: {why}", s)
-                for s in new for a, why in _cleared_axes(new[s], old[s], bar)]
+                for s in new for a, why in _cleared_axes(new[s], old[s], bar, names)]
         pid = point.get("submission_id", "unknown")
         if len(axes) > best:
             witness, reason, best = pid, axes[0][1], len(axes)
@@ -175,10 +199,10 @@ def significance_verdict(candidate: dict, significance_frontier, bar: Fraction):
                 "reason": "does not clear the significance bar against any significance frontier point "
                           "that fits its ancilla budget"}
     verdict = {"is_significant": True, "witness": witness, "reason": reason,
-               "advances_by": [a for a in OBJECTIVES if a in witnesses],
-               "witnesses": {a: witnesses[a] for a in OBJECTIVES if a in witnesses}}
+               "advances_by": [a for a in names if a in witnesses],
+               "witnesses": {a: witnesses[a] for a in names if a in witnesses}}
     if sizes:
-        verdict["advances_at"] = {a: sorted(sizes[a]) for a in OBJECTIVES if a in sizes}
+        verdict["advances_at"] = {a: sorted(sizes[a]) for a in names if a in sizes}
     return verdict
 
 
@@ -239,6 +263,7 @@ def replay(baselines, merged, bar):
         raise ValueError(f"duplicate submission_id in replay: {dups}")
     bar = exact_bar(bar)
     base_ok = [b for b in baselines if b.get("passed")]
+    _same_axes(base_ok + [e for e in merged if e.get("passed")])
     accepted = []  # significant records, in merge order
     listed_so_far = list(base_ok)
     levels = {}

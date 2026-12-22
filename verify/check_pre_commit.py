@@ -20,6 +20,7 @@ merge commits (a merge of main brings in other entries by design).
 """
 
 import argparse
+import math
 import os
 import re
 import subprocess
@@ -36,12 +37,17 @@ import layout  # noqa: E402
 
 # Kept in sync with verify/verify.py so this hook stays stdlib-only and fast.
 CIRCUIT_MAGIC = "synthesis-circuit 2"
+RZ_MAGIC = "synthesis-circuit-rz 1"
 MAX_CIRCUIT_BYTES = 8 * 1024 * 1024
 MAX_PARSED_GATES = 1_000_000
 TASK_ID_RE = re.compile(r"[a-z0-9][a-z0-9.-]{0,199}")
 _INDEX = r"(0|[1-9][0-9]{0,2})"
 QUBITS_RE = re.compile(r"qubits " + _INDEX)
 RUN_RE = re.compile(_INDEX + r" ([HSsXYZTt]+)")
+RZ_TOKEN_RE = re.compile(r"[HSsXYZ]|R\([^()]{0,64}\)")
+RZ_RUN_RE = re.compile(_INDEX + r" ((?:[HSsXYZ]|R\([^()]{0,64}\))+)")
+ANGLE_RE = re.compile(r"-?[0-9]+(?:\.[0-9]+)?(?:e-?[0-9]+)?")
+CLIFFORD_ANGLE_TOL = 1e-12
 GATE_2Q_RE = re.compile(r"(CNOT|CZ) " + _INDEX + " " + _INDEX)
 GATE_LETTER = {"H": "H", "S": "S", "Sdg": "s", "X": "X", "Y": "Y", "Z": "Z", "T": "T", "Tdg": "t"}
 LETTER_GATE = {v: k for k, v in GATE_LETTER.items()}
@@ -98,9 +104,22 @@ def staged_blob(root, rel):
         return None
 
 
-def _dumps_canonical(task_id, n_qubits, gates):
+def _angle_problem(text):
+    """None if `text` is a canonical RZ angle, else a reason (verify.parse_angle, without the hint)."""
+    if not ANGLE_RE.fullmatch(text):
+        return f"angle {text!r} is not a plain decimal number"
+    theta = float(text)
+    if not -math.pi < theta <= math.pi:
+        return f"angle {text} is outside (-pi, pi]"
+    if abs(math.remainder(theta, math.pi / 2)) <= CLIFFORD_ANGLE_TOL:
+        return f"angle {text} is a multiple of pi/2 to within 1e-12: write it as a Clifford gate"
+    return None if repr(theta) == text else f"angle {text} must be written {theta!r}"
+
+
+def _dumps_canonical(magic, task_id, n_qubits, gates):
     pending = {}
-    out = []
+    out = []  # (layer, smallest qubit, text), as in verify.dumps_circuit
+    layer = [0] * n_qubits
     for g in gates:
         if len(g) == 2:
             pending.setdefault(g[1], []).append(g[0])
@@ -108,19 +127,18 @@ def _dumps_canonical(task_id, n_qubits, gates):
         name, a, b = g
         if name == "CZ" and a > b:
             a, b = b, a
-        for q in (a, b):
-            if pending.get(q):
-                out.append(f"{q} {''.join(pending.pop(q))}")
-        out.append(f"{name} {a} {b}")
-    for q in sorted(pending):
-        if pending[q]:
-            out.append(f"{q} {''.join(pending[q])}")
-    body = "".join(line + "\n" for line in out)
-    return f"{CIRCUIT_MAGIC}\ntask {task_id}\nqubits {n_qubits}\n{body}"
+        runs = "".join(f"{q} {''.join(pending.pop(q))}\n" for q in (a, b) if pending.get(q))
+        layer[a] = layer[b] = max(layer[a], layer[b]) + 1
+        out.append((layer[a], min(a, b), f"{runs}{name} {a} {b}\n"))
+    if magic == RZ_MAGIC:
+        out.sort(key=lambda block: block[:2])
+    body = "".join(text for _, _, text in out)
+    body += "".join(f"{q} {''.join(pending[q])}\n" for q in sorted(pending) if pending[q])
+    return f"{magic}\ntask {task_id}\nqubits {n_qubits}\n{body}"
 
 
 def check_circuit_bytes(raw: bytes):
-    """Return None if `raw` is a canonical synthesis-circuit 2 file, else a reason string."""
+    """Return None if `raw` is a canonical file in either circuit format, else a reason string."""
     if len(raw) > MAX_CIRCUIT_BYTES:
         return f"the file is {len(raw)} bytes, over the {MAX_CIRCUIT_BYTES}-byte cap"
     if not raw.isascii():
@@ -133,8 +151,9 @@ def check_circuit_bytes(raw: bytes):
     lines = text[:-1].split("\n")
     if len(lines) < 3:
         return "the file needs the three header lines"
-    if lines[0] != CIRCUIT_MAGIC:
-        return f"line 1: expected {CIRCUIT_MAGIC!r}"
+    rz = lines[0] == RZ_MAGIC
+    if lines[0] != CIRCUIT_MAGIC and not rz:
+        return f"line 1: expected {CIRCUIT_MAGIC!r}, or {RZ_MAGIC!r} for a Clifford+Rz task"
     task_id = lines[1][5:] if lines[1].startswith("task ") else ""
     if not lines[1].startswith("task ") or not TASK_ID_RE.fullmatch(task_id):
         return "line 2: expected 'task <task id>'"
@@ -144,14 +163,17 @@ def check_circuit_bytes(raw: bytes):
     n_qubits = int(m.group(1))
     gates = []
     for i, line in enumerate(lines[3:], start=4):
-        g = RUN_RE.fullmatch(line)
+        g = (RZ_RUN_RE if rz else RUN_RE).fullmatch(line)
         if g:
             q = int(g.group(1))
             if q >= n_qubits:
                 return f"line {i}: qubit {q} is not below the qubit count {n_qubits}"
-            letters = g.group(2)
+            letters = RZ_TOKEN_RE.findall(g.group(2)) if rz else g.group(2)
             if len(gates) + len(letters) > MAX_PARSED_GATES:
                 return f"line {i}: more than {MAX_PARSED_GATES} gates"
+            why = next(filter(None, (_angle_problem(c[2:-1]) for c in letters if len(c) > 1)), None)
+            if why:
+                return f"line {i}: {why}"
             gates.extend((c, q) for c in letters)
             continue
         g = GATE_2Q_RE.fullmatch(line)
@@ -164,7 +186,7 @@ def check_circuit_bytes(raw: bytes):
             gates.append((g.group(1), a, b))
             continue
         return f"line {i}: neither a run of pinned single-qubit gates nor a two-qubit gate: {line[:40]!r}"
-    canonical = _dumps_canonical(task_id, n_qubits, gates)
+    canonical = _dumps_canonical(lines[0], task_id, n_qubits, gates)
     if canonical != text:
         want = canonical.split("\n")
         i = next(k for k, (x, y) in enumerate(zip(lines + [""], want)) if x != y) + 1

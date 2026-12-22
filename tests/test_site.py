@@ -703,3 +703,19 @@ def test_a_fieldnote_links_each_of_its_tasks():
     page = site_pages.fieldnotes_page(board)
     assert "<a href='tasks/t.one.html'><code>t.one</code></a>" in page
     assert "<code>&lt;b&gt;</code>" in page and "tasks/<b>" not in page
+
+
+def test_the_regime_bar_needs_two_kinds_of_entry(built):
+    _, board = built
+    tb = board["tasks"][SMOKE]
+    ours = [e for e in tb["submissions"] if e["receipt"]["passed"]][:1]
+    base = [{**ours[0], "id": "baseline-x", "baseline": True}]
+    entry = {**ours[0], "envelope": {**ours[0]["envelope"], "training_regime": "general"}}
+
+    def page(baselines_, submissions):
+        tasks = {**board["tasks"], SMOKE: {**tb, "baselines": baselines_, "submissions": submissions,
+                                           "frontier": [], "cells": {}}}
+        return site_pages.task_page({**board, "tasks": tasks}, SMOKE)
+    assert "data-attr='data-regime'" not in page(base, [])
+    bar = page(base, [entry]).split("data-attr='data-regime'", 1)[1].split("</div>", 1)[0]
+    assert "data-tag='baseline'" in bar and "data-tag='general'" in bar

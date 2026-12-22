@@ -52,13 +52,26 @@ A merged entry that is not a baseline stays immutable, and cannot be relabelled 
 
 ### Adding a family
 
-A family is an entry of `families` in `suite/suite.json`, with an `id`, `track`, `role`, `description` and `members`. Each member has:
+A family is an entry of `families` in `suite/suite.json`. It has an `id`, `track`, `role`, `description`, `status`, `suite_version` (the version that adds it), `model`, the evolution time `t` that all members share, and `members`. Each member has:
 
 - `label`, which names its circuit file: `8q` for `circuit.8q.txt`;
 - `task_id`, a pinned task file under `suite/tasks/` listed in `suite/tasks/MANIFEST.json`. It is not listed under `tasks`, so nobody can enter it on its own;
-- `size`, its number of system qubits, and `scored`, the same for every member of one size.
+- `size`, its number of system qubits, and `scored`, the same for every member of one size;
+- `max_ancillas`, `max_gates` and `max_dense_ops`. The dense-op cap may be a list with one cap for each ancilla count from 0 to `max_ancillas`, because each ancilla doubles the cost of a dense op;
+- `field` and `field_seed`, for a model with a random field. The numbers are committed, and the seed only records where they came from.
 
-Give a size several members, such as different random fields, and an entry's figure there is the worst of them. `verify.load_family` refuses a malformed family. A family entry is verified one member after another, and the pull-request check stops after 10 minutes, so the members' caps must fit that together. `suite/generate/build_suite.py` and `calibration/calibrate_caps.py` do not build families yet.
+The status is `draft` or `open`:
+
+- **Draft:** members, fields, time and caps can still change. The verifier accepts only baselines.
+- **Open:** the members never change. Adding, removing or altering one would change what every merged entry was compared on, so a changed family is a new family with a new id, and the old one stays on the board. Adding a 12-qubit member later works the same way.
+
+All members share one `t`, chosen for the family. The rule that sets `t` for a single task gives a different time at each size, and then the figures would mix the effect of size with the effect of time.
+
+Give a size several members, such as different random fields, and an entry's figure there is the worst of them. `verify.load_family` refuses a malformed family. A family entry is verified one member after another, and the pull-request check stops after 10 minutes, so the members' caps must fit that together. `suite/generate/build_suite.py` writes the members' task files, and `calibration/calibrate_caps.py` measures each member and the family's total.
+
+`python baselines/baselines.py --family <family id>` tunes the family baselines: Suzuki formulas of order 2 and 4 with each grouping of the model. Add `--member 8q` to tune one member and print its recipe without writing anything. Members can be tuned at the same time this way, and `--recipes <output files>` then writes the baselines.
+
+A task or family may set `gate_set` to `clifford+rz`. Its circuits then use `RZ` with an angle in place of T gates, in the format [`README.md`](README.md#clifford-rz-circuits) describes, and are ranked on rotation count, rotation depth and ancillas. All members of a family use one gate set, and the two gate sets are never ranked together.
 
 ## Regenerating the baselines
 

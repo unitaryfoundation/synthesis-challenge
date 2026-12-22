@@ -118,13 +118,14 @@ Gates are H, S, Sdg, X, Y, Z, T, Tdg, CNOT and CZ. Qubits 0 to `target_qubits âˆ
 - `training_regime` is required for a new entry. It says what you chose by looking at this task's own unitary or error, including by running the verifier:
   - `"general"`: nothing, or only the number of steps and one rotation precision shared by the whole circuit. Everything else follows from a rule that applies unchanged to other Hamiltonians. Example: a standard fourth-order Suzuki formula, with the precision loosened until the circuit only just passes.
   - `"instance_specific"`: anything else. Example: a term order found by annealing against the exact Trotter error. Fitted splitting coefficients, separate precisions for different rotations and searched gate words count too.
+  - **Trying a few variants of a method** is `"instance_specific"` when the verifier, or this task's own unitary or error, decided which one you kept, however short the list was. Examples: the formula order, the order of the groups, or a threshold picked from a grid of three. It is `"general"` when the choice was fixed in advance, or follows from a rule that looks only at the Hamiltonian's terms, such as "group by Pauli type" or "apply terms below 1% of the largest once".
   - Merged entries keep what they declared before this rule, so some that would now be `"general"` say `"instance_specific"`.
   - The board shows the value as self-reported, filters on it and exports it in `leaderboard.json`; it never affects the ranking.
 - The method, any self-reported numbers and the provenance are shown on the board as declared by you. Everything ranked is recomputed by the verifier.
 
 ### Family entries
 
-No family is open yet. A family is one model at several sizes, listed under `families` in `suite/suite.json`, and an entry for it holds one circuit for every member:
+No family is open yet. Two are listed as drafts in `suite/suite.json`: their members and caps can still change, and the verifier refuses entries for them until their status is `open`. A family is one model at several sizes, listed under `families`, and an entry for it holds one circuit for every member:
 
 - **Files:** `submission.json` and one `circuit.<member>.txt` per member, such as `circuit.8q.txt`, each in the format of section 2 and naming that member's task. A missing or extra file is refused.
 - **Envelope:** `family_id` names the family, `task_ids` lists every member's task in the order of `suite/suite.json`, and `artifact` has kind `synthesis-circuit-family` with the SHA-256 of each circuit file.

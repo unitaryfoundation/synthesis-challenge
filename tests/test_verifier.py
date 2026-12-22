@@ -90,7 +90,8 @@ def test_suite_matches_adr_0009():
 
 def test_manifest_integrity_reference_check_and_identity_floor():
     manifest = json.loads((SUITE_DIR / "tasks" / "MANIFEST.json").read_text())
-    assert set(manifest["tasks"]) == {t["id"] for t in SUITE["tasks"]}
+    members = {m["task_id"] for f in SUITE.get("families", []) for m in f["members"]}
+    assert set(manifest["tasks"]) == {t["id"] for t in SUITE["tasks"]} | members
     floor = SUITE["identity_floor_factor"] * SUITE["epsilon"]
     for tid, meta in manifest["tasks"].items():
         task, _ = verify.load_task(tid)
@@ -98,7 +99,9 @@ def test_manifest_integrity_reference_check_and_identity_floor():
         assert meta["expm_vs_eigh_below"] == 1e-12
         assert task["identity_circuit_error"] >= floor
         assert task["target_qubits"] + task["max_ancillas"] <= SUITE["max_total_qubits"]
-        assert 0 < task["max_dense_ops"] <= task["max_gates"]
+        caps = [verify.dense_op_cap(task, a) for a in range(task["max_ancillas"] + 1)]
+        assert all(0 < c <= task["max_gates"] for c in caps)
+        assert caps == sorted(caps, reverse=True)  # a wider state never gets more dense ops
 
 
 def test_build_suite_reproduces_the_committed_suite(tmp_path, monkeypatch, capsys):
@@ -474,7 +477,8 @@ def test_circuit_text_round_trips_with_one_spelling(valid_h2_circuit):
     c = valid_h2_circuit
     text = verify.dumps_circuit(c["task_id"], c["n_qubits"], c["gates"])
     parsed = verify.parse_circuit_text(text.encode("ascii"))
-    assert parsed == {"task_id": c["task_id"], "n_qubits": c["n_qubits"], "gates": [list(g) for g in c["gates"]]}
+    assert parsed == {"task_id": c["task_id"], "n_qubits": c["n_qubits"], "gates": [list(g) for g in c["gates"]],
+                      "gate_set": verify.CLIFFORD_T}
     assert verify.dumps_circuit(parsed["task_id"], parsed["n_qubits"], parsed["gates"]) == text
     for d in BASELINE_DIRS:
         raw = (d / "circuit.txt").read_bytes()
@@ -977,7 +981,7 @@ def test_baseline_submissions_verify_and_fit_their_caps(baseline_receipts):
         assert r["task_sha256"] == verify.task_sha256(r["task_id"])
         assert r["artifact_sha256"] == env["artifact"]["sha256"]
         task, _ = verify.load_task(r["task_id"])
-        assert r["dense_ops"] <= task["max_dense_ops"], d.name
+        assert r["dense_ops"] <= verify.dense_op_cap(task, r["resources"]["ancillas"]), d.name
         assert d.name == baselines.baseline_id(task["id"], env["recipe"]["variant"])
         assert env["recipe"]["max_error_over_epsilon"] == baselines.MAX_ERROR_OVER_EPSILON
         assert r["error"]["achieved_error"] <= baselines.MAX_ERROR_OVER_EPSILON * task["epsilon"], d.name
@@ -1166,7 +1170,7 @@ def test_calibration_exits_nonzero_when_a_cap_does_not_fit(tmp_path, monkeypatch
         task, _ = verify.load_task(tmeta["id"])
         return task["target_qubits"] + task["max_ancillas"]
     smallest = min(SUITE["tasks"], key=width)
-    monkeypatch.setattr(verify, "load_suite", lambda: {**SUITE, "tasks": [smallest]})
+    monkeypatch.setattr(verify, "load_suite", lambda: {**SUITE, "tasks": [smallest], "families": []})
     # This tests the verdict, not the timing: charge a fixed cost per dense op and skip the slow error search.
     real_sim = cc._sim_seconds
 

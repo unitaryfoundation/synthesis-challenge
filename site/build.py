@@ -55,6 +55,8 @@ def build(out, root=ROOT, *, cache_dir=None, jobs=None):
     write(out, "404.html", site_pages.not_found_page(status), pages)
     for tid in board["tasks"]:
         write(out, f"tasks/{tid}.html", site_pages.task_page(board, tid), pages)
+    for fid in board["families"]:
+        write(out, f"families/{fid}.html", site_pages.family_page(board, fid), pages)
     for sid, e in board["entries"].items():
         write(out, f"entries/{sid}.html", site_pages.entry_page(board, sid), pages)
         write(out, f"receipts/{sid}.json", json.dumps(e["receipt"], indent=1, sort_keys=True) + "\n", pages)

@@ -10,8 +10,8 @@ import html
 import json
 from fractions import Fraction
 
-from site_charts import running_best_svg
-from site_data import BADGE_INFO, best, frontmatter, layout
+from site_charts import OTHER, SERIES, running_best_svg, size_chart_svg
+from site_data import BADGE_INFO, best, frontier, frontmatter, layout, leading_sizes
 from site_render import REPO, SITE_NAME, SITE_URL, authors_compact, authors_html, draft_banner, head, json_for_html, \
     md_to_html, page_footer, page_hero, safe_url
 
@@ -63,8 +63,18 @@ def task_href(tid, rel=""):
     return f"{rel}tasks/{esc(tid)}.html"
 
 
+def family_href(fid, rel=""):
+    return f"{rel}families/{esc(fid)}.html"
+
+
 def entry_href(sid, rel=""):
     return f"{rel}entries/{esc(sid)}.html"
+
+
+def dense_cap_text(task):
+    """The dense-op cap, or the caps for 0, 1, ... ancillas."""
+    cap = task["max_dense_ops"]
+    return f"{cap:,}" if isinstance(cap, int) else " / ".join(f"{c:,}" for c in cap)
 
 
 def _shell(title, path, lead, status, rel, description=None):
@@ -129,7 +139,8 @@ TAG_FILTER_SCRIPT = (
 REGIMES = {
     "general": "declared by the submitter: at most the number of steps and one shared rotation precision were "
                "tuned on this task",
-    "instance_specific": "declared by the submitter: something else was chosen using this task's own unitary or error",
+    "instance_specific": "declared by the submitter: more than the number of steps and one shared rotation precision "
+                         "was chosen using this task's own unitary or error",
     "baseline": "a pinned baseline, which declares no regime",
 }
 
@@ -197,6 +208,20 @@ def home_page(board):
                      f"<dt>Entries</dt><dd>{len(tb['submissions'])} submitted, {len(tb['baselines'])} baselines</dd>"
                      f"<dt>Significant records</dt><dd>{n_sig}</dd>"
                      "</dl></div>")
+        for fid, fb in board["families"].items():
+            if fb["family"]["track"] != track:
+                continue
+            fam, sizes = fb["family"], {m["size"]: m["scored"] for m in fb["family"]["members"]}
+            of = lambda want: ", ".join(str(n) for n in sorted(sizes) if sizes[n] is want)  # noqa: E731
+            P.append("<div class=taskcard>"
+                     f"<h3><a href='{family_href(fid)}'>{esc(fid.split('.', 1)[1])}</a></h3>"
+                     f"<p>{esc(fam['description'])}</p>"
+                     "<dl class=facts>"
+                     f"<dt>Role</dt><dd>family{', draft: takes no entries yet' if fam['status'] == 'draft' else ''}</dd>"
+                     f"<dt>Scored sizes</dt><dd>{of(True)} qubits</dd>"
+                     + (f"<dt>Shown only</dt><dd>{of(False)} qubits</dd>" if of(False) else "")
+                     + f"<dt>Entries</dt><dd>{len(fb['submissions'])} submitted, {len(fb['baselines'])} baselines</dd>"
+                     "</dl></div>")
         P.append("</div>")
     recent = [board["entries"][s] for s in reversed(board["merged_order"])][:8]
     P.append("<h2>Recently added</h2>")
@@ -226,7 +251,7 @@ def task_page(board, tid):
              f"t = {esc(task['t'])}, &epsilon; = {esc(task['epsilon'])}</dd>"
              f"<dt>Target qubits</dt><dd>{task['target_qubits']}</dd>"
              f"<dt>Caps</dt><dd>{task['max_ancillas']} ancillas, {task['max_gates']:,} gates, "
-             f"{task['max_dense_ops']:,} dense ops</dd>"
+             f"{dense_cap_text(task)} dense ops</dd>"
              f"<dt>Ground state</dt><dd>{esc(task['ground_state_energy'])} ({esc(task.get('ground_state_sector', 'lowest over the full space'))})</dd>"
              f"<dt>Scenario</dt><dd>{esc(task.get('scenario') or 'none stated')}</dd>"
              f"<dt>Task file</dt><dd><a href='{REPO}/suite/tasks/{esc(tid)}.json'>suite/tasks/{esc(tid)}.json</a>"
@@ -266,10 +291,112 @@ def _advances_at(sig):
     return "; ".join(f"{axis} at {', '.join(map(str, sizes))} qubits" for axis, sizes in sig["advances_at"].items())
 
 
+def _axis_label(axis):
+    name = frontier.AXIS_NAME[axis]
+    return name[0].upper() + name[1:]
+
+
+def _family_axes(family):
+    return frontier.AXES[family["members"][0]["task"].get("gate_set", "clifford+t")]
+
+
+def family_page(board, fid):
+    """A family: its members, cost against size on each ranked axis, and every entry's figures at every size."""
+    fb = board["families"][fid]
+    family = fb["family"]
+    rel = "../"
+    axes = _family_axes(family)
+    scored = {m["size"]: m["scored"] for m in family["members"]}
+    sizes = sorted(scored)
+    P = _shell(fid.split(".", 1)[1], f"families/{fid}.html", esc(family["description"]), board["suite"].get("status"), rel)
+    P.append("<main class=wrap>")
+    if family["status"] == "draft":
+        P.append("<p><b>Draft family:</b> its members and caps can still change, and it takes no entries yet. Only the "
+                 "baselines are listed.</p>")
+    first = family["members"][0]["task"]
+    times = sorted({m["task"]["t"] for m in family["members"]})
+    P.append("<h2>Family</h2><dl class=facts>"
+             f"<dt>Family id</dt><dd><code>{esc(fid)}</code></dd>"
+             f"<dt>Track</dt><dd>{esc(family['track'])}</dd>"
+             f"<dt>Operation</dt><dd>{'controlled ' if first['controlled'] else ''}e<sup>&minus;iHt</sup>, "
+             f"t = {esc(', '.join(map(str, times)))}, &epsilon; = {esc(first['epsilon'])}</dd></dl>")
+    P.append("<table class=board><thead><tr><th>Member</th><th class=num>Qubits</th><th>Scored</th>"
+             "<th class=num>Ancilla cap</th><th class=num>Dense-op cap</th><th>Task file</th></tr></thead><tbody>"
+             + "".join(f"<tr><td>{esc(m['label'])}</td><td class=num>{m['size']}</td>"
+                       f"<td>{'yes' if m['scored'] else 'no, shown only'}</td><td class=num>{m['task']['max_ancillas']}</td>"
+                       f"<td class=num>{dense_cap_text(m['task'])}</td>"
+                       f"<td><a href='{REPO}/suite/tasks/{esc(m['task_id'])}.json'>{esc(m['task_id'])}</a></td></tr>"
+                       for m in family["members"]) + "</tbody></table>")
+    if any(isinstance(m["task"]["max_dense_ops"], list) for m in family["members"]):
+        P.append("<p>Several dense-op caps are for circuits with 0, 1, ... ancillas: each ancilla doubles what a dense op "
+                 "costs the verifier.</p>")
+
+    entries = [e for e in fb["baselines"] + fb["submissions"] if e["receipt"].get("sizes")]
+    figures = {e["id"]: {s["size"]: s["resources"] for s in e["receipt"]["sizes"]} for e in entries}
+    P.append("<h2>Cost against size</h2>")
+    if not entries:
+        P.append("<p>No valid entries yet.</p>")
+    else:
+        several = [n for n in sizes if sum(m["size"] == n for m in family["members"]) > 1]
+        if several:
+            P.append(f"<p>At {' and '.join(map(str, several))} qubits the family has several members, and the worst of them "
+                     "is plotted on each axis. Each entry's page lists them one by one.</p>")
+        P.append(f"<p>Sizes up to {sizes[-1]} qubits can expose a method that does not scale, but they cannot prove that "
+                 "one does.</p>")
+        # The frontier's entries get the colours, in merge order, so that a new entry repaints as few as possible.
+        named = [e["id"] for e in entries if e["id"] in fb["frontier"]][:len(SERIES)]
+        colour = dict(zip(named, SERIES))
+        series = [{"id": e["id"], "colour": colour.get(e["id"], OTHER), "baseline": e["baseline"],
+                   "points": [(n, 0) for n in sizes]} for e in sorted(entries, key=lambda e: e["id"] in colour)]
+        key = [(s, s["id"]) for s in sorted(series, key=lambda s: s["id"] not in colour) if s["id"] in colour]
+        rest = [s for s in series if s["id"] not in colour]
+        if rest:
+            key.append(({"colour": OTHER, "baseline": all(s["baseline"] for s in rest)},
+                        f"{len(rest)} other {'entry' if len(rest) == 1 else 'entries'}"))
+        dashed = " stroke-dasharray='6 4'"
+        P.append("<ul class=sizekey>" + "".join(
+            f"<li><svg viewBox='0 0 26 10' aria-hidden=true><path d='M0,5H26' stroke='{s['colour']}' stroke-width=2"
+            f"{dashed if s['baseline'] else ''} /></svg>{esc(name)}</li>" for s, name in key)
+                 + "</ul><p>Dashed lines are baselines. Hollow points are sizes that are not scored.</p>")
+        for axis in axes:
+            for s in series:
+                s["points"] = [(n, figures[s["id"]][n][axis]) for n in sizes]
+            P.append(f"<h3>{_axis_label(axis)}</h3>" + size_chart_svg(series, axis, _axis_label(axis), scored))
+
+    P.append("<h2>Entries</h2>")
+    everyone = fb["baselines"] + list(reversed(fb["submissions"]))
+    if not everyone:
+        P.append("<p>No entries yet.</p>")
+    else:
+        short = " / ".join(_axis_label(a) for a in axes)
+        P.append(f"<p>Each cell gives {short}. An entry is a record when no other entry is at least as good on every axis "
+                 "at every scored size and better on one, so it can be a record by leading at one size only. A size is in "
+                 "bold where the entry is on that size's own frontier.</p>")
+        P.append("<table class=board><thead><tr><th>Entry</th><th>Level</th><th>Leads at</th>"
+                 + "".join(f"<th class=num>{n} qubits{'' if scored[n] else ' (not scored)'}</th>" for n in sizes)
+                 + "<th>Authors</th></tr></thead><tbody>")
+        lead = leading_sizes(fb)
+        for e in everyone:
+            at = lead.get(e["id"], [])
+            authors = e["envelope"].get("authors") if isinstance(e["envelope"].get("authors"), list) else []
+            cells = "".join(
+                f"<td class='num{' lead' if n in at else ''}'>"
+                + (" / ".join(num(figures[e["id"]][n][a]) for a in axes) if e["id"] in figures else "-") + "</td>"
+                for n in sizes)
+            P.append(f"<tr><td><a href='{entry_href(e['id'], rel)}'>{esc(e['id'])}</a></td><td>{level_chip(e)}</td>"
+                     f"<td>{', '.join(map(str, at)) + ' qubits' if at else '-'}</td>{cells}"
+                     f"<td>{authors_compact([str(a) for a in authors]) if authors else '-'}</td></tr>")
+        P.append("</tbody></table>")
+    P.append(_close(rel))
+    return "\n".join(P)
+
+
 def _family_figures(receipt):
     """A family entry's ranked figures at each size, then each member's circuit."""
-    axes = ("t_count", "t_depth", "ancillas")
-    head = "<th class=num>T-count</th><th class=num>T-depth</th><th class=num>Ancillas</th>"
+    some = next((r["resources"] for r in [*receipt.get("sizes", []), *(receipt.get("members") or {}).values()]
+                 if r.get("resources")), {})
+    axes = frontier.objectives(some)
+    head = "".join(f"<th class=num>{_axis_label(a)}</th>" for a in axes)
     P = []
     if receipt.get("sizes"):
         P.append("<h2>Ranked figures</h2><p>The worst of each size's members, on each axis.</p>"
@@ -301,7 +428,7 @@ def entry_page(board, sid):
     if e["task_id"] in board["tasks"]:
         lead = f"Entry for <a href='{task_href(e['task_id'], rel)}'>{esc(e['task_id'])}</a>"
     elif e.get("family_id"):
-        lead = f"Entry for the family {esc(e['family_id'])}"
+        lead = f"Entry for the family <a href='{family_href(e['family_id'], rel)}'>{esc(e['family_id'])}</a>"
     P = _shell(sid, f"entries/{sid}.html", lead, status, rel)
     P.append("<main class=wrap>")
     badges = badge_chips(e)
@@ -439,7 +566,7 @@ def significant_records_page(board):
             s = e["significance"]
             P.append(f"<tr><td><a href='{entry_href(e['id'])}'>{esc(e['id'])}</a></td>"
                      + (f"<td><a href='{task_href(e['task_id'])}'>{esc(e['task_id'].split('.', 1)[1])}</a></td>"
-                        if e["task_id"] else f"<td>{esc(e['family_id'].split('.', 1)[1])}</td>") +
+                        if e["task_id"] else f"<td><a href='{family_href(e['family_id'])}'>{esc(e['family_id'].split('.', 1)[1])}</a></td>") +
                      f"<td>{esc(', '.join(s['advances_by']))}</td><td>{esc(s['significance_witness'])}</td>"
                      f"<td class=num>{e['merge_index'] + 1}</td></tr>")
         P.append("</tbody></table>")

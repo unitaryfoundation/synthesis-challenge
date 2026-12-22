@@ -33,6 +33,14 @@ one gate per line). The verifier:
      empirical unitarity drift ||V^dag V - I||_2, and awards
      `numerically_checked` iff eps_op + m <= epsilon.
 
+A task whose gate_set is "clifford+rz" is checked the same way over Clifford
+gates and arbitrary RZ rotations, written in the "synthesis-circuit-rz 1" format
+(see parse_circuit). There RZ(q, theta) = diag(e^{-i theta/2}, e^{i theta/2}) takes
+the place of T: the ranked figures are the rotation count, the rotation depth
+by the same counter rule, and the ancillas. An RZ is diagonal, so its angle is
+carried as a phase next to the exact ones and folded in with them. No T-count is
+reported, and the two gate sets are never ranked against each other.
+
 A family entry holds one circuit per member of a family listed in suite.json,
 each checked exactly as above. It passes only if every member does, and its
 receipt gives the worst figure on each axis at each size.
@@ -55,6 +63,7 @@ import platform
 import re
 import stat
 import time
+from collections import namedtuple
 from importlib.metadata import version
 
 import numpy as np
@@ -62,6 +71,7 @@ from scipy.linalg import expm
 from scipy.optimize import minimize_scalar
 
 import envelope_schema
+import frontier
 import layout
 from hamiltonian import hamiltonian_matrix
 
@@ -74,12 +84,27 @@ CIRCUIT_FILE = layout.CIRCUIT_FILE
 ENVELOPE_FILE = layout.ENVELOPE_FILE
 CIRCUIT_KIND = "synthesis-circuit"
 FAMILY_KIND = "synthesis-circuit-family"
-RANKED_AXES = ("t_count", "t_depth", "ancillas")
+CLIFFORD_T = "clifford+t"  # a task without a gate_set uses this one
+CLIFFORD_RZ = "clifford+rz"
+RANKED_AXES = frontier.OBJECTIVES
 CIRCUIT_MAGIC = "synthesis-circuit 2"
 ALLOWED_1Q = {"H", "S", "Sdg", "X", "Y", "Z", "T", "Tdg"}
 ALLOWED_2Q = {"CNOT", "CZ"}
 ALLOWED_GATES = ALLOWED_1Q | ALLOWED_2Q
 T_GATES = {"T", "Tdg"}
+
+
+class Rz(float):
+    """The name of an RZ gate in a parsed circuit: its angle, which is never equal to a gate's string name."""
+
+    __slots__ = ()
+
+    def __repr__(self):
+        return f"RZ({float(self)!r})"
+
+
+# An angle this close to a multiple of pi/2 is a Clifford gate and must be written as one.
+CLIFFORD_ANGLE_TOL = 1e-12
 
 # A circuit at the 400k gate cap takes about 4.5 MB in circuit.txt.
 MAX_CIRCUIT_BYTES = 8 * 1024 * 1024
@@ -100,6 +125,49 @@ GATE_2Q_RE = re.compile(r"(CNOT|CZ) " + _INDEX + " " + _INDEX)
 # millions of gate objects.
 MAX_PARSED_GATES = 1_000_000
 QUBITS_RE = re.compile(r"qubits " + _INDEX)
+RZ_TOKEN_RE = re.compile(r"[HSsXYZ]|R\([^()]{0,64}\)")
+RZ_RUN_RE = re.compile(_INDEX + r" ((?:[HSsXYZ]|R\([^()]{0,64}\))+)")
+ANGLE_RE = re.compile(r"-?[0-9]+(?:\.[0-9]+)?(?:e-?[0-9]+)?")
+
+
+def angle_problem(theta):
+    """Why a float is not an allowed RZ angle, or None. Angles lie in (-pi, pi], away from multiples of pi/2."""
+    if not isinstance(theta, float) or not math.isfinite(theta):
+        return "is not a finite float"
+    if not -math.pi < theta <= math.pi:
+        return "is outside (-pi, pi]"
+    if abs(math.remainder(theta, math.pi / 2)) <= CLIFFORD_ANGLE_TOL:
+        return "is a multiple of pi/2 to within 1e-12: write it as a Clifford gate, or leave it out if it is 0"
+    return None
+
+
+def parse_angle(text):
+    """The angle of an RZ token, accepting only the shortest decimal that gives back the same double."""
+    if not ANGLE_RE.fullmatch(text):
+        raise ValueError(f"angle {text!r} is not a plain decimal number")
+    theta = float(text)
+    why = angle_problem(theta)
+    if why:
+        raise ValueError(f"angle {text} {why}")
+    if repr(theta) != text:
+        raise ValueError(f"angle {text} must be written {theta!r}, the shortest decimal for the same double")
+    return theta
+
+
+# One circuit format per gate set: its first line, run lines, tokens, and whether
+# two-qubit gates on disjoint qubits have one fixed order.
+Format = namedtuple("Format", "magic run_re tokens gates_1q fixed_order")
+FORMATS = {
+    CLIFFORD_T: Format(CIRCUIT_MAGIC, RUN_RE, None, ALLOWED_1Q, False),
+    CLIFFORD_RZ: Format("synthesis-circuit-rz 1", RZ_RUN_RE, RZ_TOKEN_RE, ALLOWED_1Q - T_GATES, True),
+}
+
+
+def task_gate_set(task: dict) -> str:
+    gate_set = task.get("gate_set", CLIFFORD_T)
+    if gate_set not in FORMATS:
+        raise RuntimeError(f"{task.get('id')}: unknown gate set {gate_set!r}")
+    return gate_set
 
 INV_S2 = 1.0 / math.sqrt(2.0)
 G1Q = {
@@ -171,6 +239,12 @@ def load_family(suite: dict, family_id):
     Each member of the result adds "task", the pinned task, to the label, size
     and scored flag suite.json gives it. A malformed family is a fault in
     trusted files and raises RuntimeError.
+
+    A family's status is "draft" or "open", and "open" if it gives none. A draft
+    takes no entries except baselines. Once a family is open its members never
+    change: an entry holds one circuit per member, so any change would make every
+    earlier entry invalid. A changed family is a new family with a new id, and
+    the old one stays for as long as an entry names it.
     """
     meta = next((f for f in suite.get("families", []) if f["id"] == family_id), None)
     if meta is None:
@@ -179,7 +253,7 @@ def load_family(suite: dict, family_id):
     def fault(why):
         return RuntimeError(f"suite.json: family {family_id}: {why}")
 
-    members, scored_at = [], {}
+    members, scored_at, gate_sets = [], {}, set()
     for m in meta["members"]:
         if not layout.LABEL_RE.fullmatch(m["label"]):
             raise fault(f"bad member label {m['label']!r}")
@@ -190,14 +264,20 @@ def load_family(suite: dict, family_id):
             raise fault(f"member {m['label']} has {task['system_qubits']} system qubits, not {m['size']}")
         if task["track"] != meta["track"]:
             raise fault(f"member {m['label']} is on track {task['track']}")
+        gate_sets.add(task_gate_set(task))
         members.append({**m, "task": task})
+    if len(gate_sets) > 1:
+        raise fault("its members use different gate sets")
     singles = {t["id"] for t in suite.get("tasks", [])}
     ids, labels = [m["task_id"] for m in members], [m["label"] for m in members]
     if len(members) < 2 or len(set(ids)) != len(ids) or len(set(labels)) != len(labels) or singles & set(ids):
         raise fault("needs at least two members, with distinct labels and tasks that are not tasks of their own")
     if not any(scored_at.values()):
         raise fault("no size is scored")
-    return {**meta, "members": members}
+    status = meta.get("status", "open")
+    if status not in ("draft", "open"):
+        raise fault(f"status must be draft or open, not {status!r}")
+    return {**meta, "status": status, "members": members}
 
 
 def family_sizes(family: dict, resources: dict):
@@ -207,10 +287,11 @@ def family_sizes(family: dict, resources: dict):
     cannot win on one lucky member.
     """
     out = []
+    axes = frontier.objectives(next(iter(resources.values())))
     for size in sorted({m["size"] for m in family["members"]}):
         here = [m for m in family["members"] if m["size"] == size]
         out.append({"size": size, "scored": here[0]["scored"], "members": [m["label"] for m in here],
-                    "resources": {a: max(resources[m["label"]][a] for m in here) for a in RANKED_AXES}})
+                    "resources": {a: max(resources[m["label"]][a] for m in here) for a in axes}})
     return out
 
 
@@ -269,13 +350,24 @@ def parse_circuit_text(raw: bytes, what: str = CIRCUIT_FILE):
     count and every other resource figure depend only on each qubit's own gate
     sequence and the order of the two-qubit gates. So the canonical placement
     loses nothing, and circuits that differ only in how those gates interleave
-    have the same text. A file is accepted only if writing back what was
+    have the same text.
+
+    The first line may instead be "synthesis-circuit-rz 1", the format of tasks
+    over Clifford+Rz. There a run has no T, and holds rotations written
+    R(<angle>), such as "3 HR(0.25)H". The angle obeys angle_problem and is the
+    shortest decimal that gives back the same double. Two-qubit gates on
+    disjoint qubits commute too, so this format also fixes their order: by layer
+    (one more than the last layer that touches either qubit), then by smallest
+    qubit. Every figure depends only on the order of gates that share a qubit,
+    so this loses nothing either.
+
+    A file is accepted only if writing back what was
     parsed reproduces it byte for byte, so no second spelling can exist.
 
-    Returns {"task_id", "n_qubits", "gates"} with gates as [name, q] or
-    [name, q0, q1]. Raises ValueError naming the first offending line, or `what` when
-    the file as a whole is at fault. The gate cap and the dense-op cap are
-    checked later, against the task.
+    Returns {"task_id", "n_qubits", "gates", "gate_set"} with gates as [name, q],
+    [name, q0, q1] or ["RZ", q, angle]. Raises ValueError naming the first
+    offending line, or `what` when the file as a whole is at fault. The gate cap
+    and the dense-op cap are checked later, against the task.
     """
     if len(raw) > MAX_CIRCUIT_BYTES:
         raise ValueError(f"{what} is {len(raw)} bytes, over the {MAX_CIRCUIT_BYTES}-byte cap")
@@ -289,8 +381,10 @@ def parse_circuit_text(raw: bytes, what: str = CIRCUIT_FILE):
     lines = text[:-1].split("\n")
     if len(lines) < 3:
         raise ValueError(f"{what} needs the three header lines")
-    if lines[0] != CIRCUIT_MAGIC:
-        raise ValueError(f"line 1: expected {CIRCUIT_MAGIC!r}")
+    gate_set = next((k for k, f in FORMATS.items() if f.magic == lines[0]), None)
+    if gate_set is None:
+        raise ValueError(f"line 1: expected {CIRCUIT_MAGIC!r}, or {FORMATS[CLIFFORD_RZ].magic!r} for a Clifford+Rz task")
+    fmt = FORMATS[gate_set]
     if not lines[1].startswith("task ") or not TASK_ID_RE.fullmatch(lines[1][5:]):
         raise ValueError("line 2: expected 'task <task id>'")
     m = QUBITS_RE.fullmatch(lines[2])
@@ -299,14 +393,18 @@ def parse_circuit_text(raw: bytes, what: str = CIRCUIT_FILE):
     n_qubits = int(m.group(1))
     gates = []
     for i, line in enumerate(lines[3:], start=4):
-        g = RUN_RE.fullmatch(line)
+        g = fmt.run_re.fullmatch(line)
         if g:
             q = int(g.group(1))
             if q >= n_qubits:
                 raise ValueError(f"line {i}: qubit {q} is not below the qubit count {n_qubits}")
-            if len(gates) + len(g.group(2)) > MAX_PARSED_GATES:
+            run = fmt.tokens.findall(g.group(2)) if fmt.tokens else g.group(2)
+            if len(gates) + len(run) > MAX_PARSED_GATES:
                 raise ValueError(f"line {i}: more than {MAX_PARSED_GATES} gates")
-            gates.extend([LETTER_GATE[c], q] for c in g.group(2))
+            try:
+                gates.extend([LETTER_GATE[c], q] if len(c) == 1 else ["RZ", q, parse_angle(c[2:-1])] for c in run)
+            except ValueError as e:
+                raise ValueError(f"line {i}: {e}") from None
             continue
         g = GATE_2Q_RE.fullmatch(line)
         if g:
@@ -318,33 +416,43 @@ def parse_circuit_text(raw: bytes, what: str = CIRCUIT_FILE):
             gates.append([g.group(1), a, b])
             continue
         raise ValueError(f"line {i}: neither a run of pinned single-qubit gates nor a two-qubit gate: {line[:40]!r}")
-    canonical = dumps_circuit(lines[1][5:], n_qubits, gates)
+    canonical = dumps_circuit(lines[1][5:], n_qubits, gates, gate_set)
     if canonical != text:
         want = canonical.split("\n")
         i = next(k for k, (x, y) in enumerate(zip(lines + [""], want)) if x != y) + 1
         raise ValueError(f"line {i}: not in canonical form (each run is maximal and sits directly before the next "
                          "two-qubit gate on its qubit, in operand order, with the rest last by qubit; CZ lists the "
-                         f"smaller qubit first); expected {want[i - 1][:40]!r}")
-    return {"task_id": lines[1][5:], "n_qubits": n_qubits, "gates": gates}
+                         "smaller qubit first" + ("; two-qubit gates are ordered by layer, then by smallest qubit"
+                                                  if fmt.fixed_order else "")
+                         + f"); expected {want[i - 1][:40]!r}")
+    return {"task_id": lines[1][5:], "n_qubits": n_qubits, "gates": gates, "gate_set": gate_set}
 
 
 def _is_index(x):
     return isinstance(x, int) and not isinstance(x, bool) and x >= 0
 
 
-def dumps_circuit(task_id: str, n_qubits: int, gates) -> str:
+def dumps_circuit(task_id: str, n_qubits: int, gates, gate_set: str = CLIFFORD_T) -> str:
     """The canonical circuit.txt for a gate list. Raises ValueError on a malformed gate.
 
-    The text may order single-qubit gates differently from `gates` (see
+    The text may order commuting gates differently from `gates` (see
     parse_circuit_text); the unitary and every resource figure are the same.
     """
+    fmt = FORMATS[gate_set]
     if not (isinstance(task_id, str) and TASK_ID_RE.fullmatch(task_id)) or not _is_index(n_qubits):
         raise ValueError("dumps_circuit: malformed task id or qubit count")
     pending = {}
-    out = []
+    out = []  # (layer, smallest qubit, lines) for each two-qubit gate and the runs before it
+    layer = [0] * n_qubits
     for g in gates:
+        if g[0] == "RZ" and gate_set == CLIFFORD_RZ:
+            if len(g) != 3 or not _is_index(g[1]) or g[1] >= n_qubits or angle_problem(g[2]):
+                raise ValueError(f"dumps_circuit: malformed gate {g!r}"
+                                 + (f": the angle {angle_problem(g[2])}" if len(g) == 3 and angle_problem(g[2]) else ""))
+            pending.setdefault(g[1], []).append(f"R({float(g[2])!r})")
+            continue
         name, qs = g[0], list(g[1:])
-        arity = 1 if name in ALLOWED_1Q else 2 if name in ALLOWED_2Q else 0
+        arity = 1 if name in fmt.gates_1q else 2 if name in ALLOWED_2Q else 0
         if len(qs) != arity or not all(_is_index(q) and q < n_qubits for q in qs) or len(set(qs)) != len(qs):
             raise ValueError(f"dumps_circuit: malformed gate {g!r}")
         if arity == 1:
@@ -353,15 +461,14 @@ def dumps_circuit(task_id: str, n_qubits: int, gates) -> str:
         a, b = qs
         if name == "CZ" and a > b:
             a, b = b, a
-        for q in (a, b):
-            if pending.get(q):
-                out.append(f"{q} {''.join(pending.pop(q))}")
-        out.append(f"{name} {a} {b}")
-    for q in sorted(pending):
-        if pending[q]:
-            out.append(f"{q} {''.join(pending[q])}")
-    body = "".join(line + "\n" for line in out)
-    return f"{CIRCUIT_MAGIC}\ntask {task_id}\nqubits {n_qubits}\n{body}"
+        lines = [f"{q} {''.join(pending.pop(q))}\n" for q in (a, b) if pending.get(q)]
+        layer[a] = layer[b] = max(layer[a], layer[b]) + 1
+        out.append((layer[a], min(a, b), "".join(lines) + f"{name} {a} {b}\n"))
+    if fmt.fixed_order:
+        out.sort(key=lambda block: block[:2])  # gates of one layer are disjoint, so this order is unique
+    body = "".join(text for _, _, text in out)
+    body += "".join(f"{q} {''.join(pending[q])}\n" for q in sorted(pending) if pending[q])
+    return f"{fmt.magic}\ntask {task_id}\nqubits {n_qubits}\n{body}"
 
 
 def task_sha256(tid: str) -> str:
@@ -377,6 +484,11 @@ def validate_circuit_structure(circuit: dict, task: dict, suite: dict):
             raise ValueError(f"missing required field: {req}")
     if circuit["task_id"] != task["id"]:
         raise ValueError(f"task_id mismatch: got {circuit['task_id']!r}, want {task['id']!r}")
+    gate_set = task_gate_set(task)
+    if circuit.get("gate_set", gate_set) != gate_set:
+        raise ValueError(f"the circuit is written over {circuit['gate_set']}, but the task is over {gate_set}")
+    allowed_1q = FORMATS[gate_set].gates_1q
+    allowed = sorted(allowed_1q | ALLOWED_2Q) + (["RZ"] if gate_set == CLIFFORD_RZ else [])
     n_qubits = circuit["n_qubits"]
     if not isinstance(n_qubits, int) or isinstance(n_qubits, bool):
         raise ValueError("n_qubits must be an integer")
@@ -401,9 +513,15 @@ def validate_circuit_structure(circuit: dict, task: dict, suite: dict):
         if not isinstance(g, (list, tuple)) or len(g) not in (2, 3):
             raise ValueError(f"gate[{idx}]: expected [name, q] or [name, q0, q1]")
         name = g[0]
-        if not isinstance(name, str) or name not in ALLOWED_GATES:
-            raise ValueError(f"gate[{idx}]: forbidden gate {name!r} (allowed: {sorted(ALLOWED_GATES)})")
-        if name in ALLOWED_1Q:
+        if not isinstance(name, str) or name not in allowed:
+            raise ValueError(f"gate[{idx}]: forbidden gate {name!r} (allowed: {allowed})")
+        if name == "RZ":
+            if len(g) != 3 or not _is_index(g[1]) or g[1] >= n_qubits:
+                raise ValueError(f"gate[{idx}]: expected [\"RZ\", q, angle]")
+            if angle_problem(g[2]):
+                raise ValueError(f"gate[{idx}]: angle {g[2]!r} {angle_problem(g[2])}")
+            parsed.append((Rz(g[2]), (g[1],)))
+        elif name in allowed_1q:
             if len(g) != 2:
                 raise ValueError(f"gate[{idx}]: 1q gate {name} takes 1 qubit")
             q = g[1]
@@ -420,9 +538,22 @@ def validate_circuit_structure(circuit: dict, task: dict, suite: dict):
                 raise ValueError(f"gate[{idx}]: invalid 2q targets ({q0!r}, {q1!r})")
             parsed.append((name, (q0, q1)))
     dense_ops = count_dense_ops(n_qubits, parsed)
-    if dense_ops > task["max_dense_ops"]:
-        raise ValueError(f"dense-op count {dense_ops} exceeds the task's dense-op cap {task['max_dense_ops']}")
+    cap = dense_op_cap(task, n_anc)
+    if dense_ops > cap:
+        with_anc = f" with {n_anc} ancillas" if isinstance(task["max_dense_ops"], list) else ""
+        raise ValueError(f"dense-op count {dense_ops} exceeds the task's dense-op cap {cap}{with_anc}")
     return n_qubits, n_anc, parsed
+
+
+def dense_op_cap(task: dict, n_anc: int) -> int:
+    """The task's cap on dense ops for a circuit with `n_anc` ancillas.
+
+    max_dense_ops is one number, or a list with a cap for 0, 1, ... up to
+    max_ancillas ancillas: a dense op costs twice as much with each ancilla, so
+    one number would have to assume that every circuit uses them all.
+    """
+    cap = task["max_dense_ops"]
+    return cap[n_anc] if isinstance(cap, list) else cap
 
 
 def count_dense_ops(n_qubits: int, gates) -> int:
@@ -442,10 +573,10 @@ def count_dense_ops(n_qubits: int, gates) -> int:
 
 
 def pauli_layers(n_qubits: int, gates) -> int:
-    """Layers of mutually commuting pi/8 rotations in the Pauli-based form of the circuit (arXiv:1808.02892).
+    """Layers of mutually commuting rotations in the Pauli-based form of the circuit (arXiv:1808.02892).
 
     Pulling every Clifford to the end turns each T into a pi/8 rotation about a
-    Pauli. In submitted order, each rotation goes one layer after the last
+    Pauli, and each RZ into a rotation by its own angle. In submitted order, each rotation goes one layer after the last
     earlier one it anticommutes with. Unranked: it assumes measurement and
     feed-forward, which the gate set does not have.
 
@@ -464,7 +595,7 @@ def pauli_layers(n_qubits: int, gates) -> int:
     layers = 0
     for name, qs in gates:
         q = qs[0]
-        if name in T_GATES:
+        if name in T_GATES or isinstance(name, Rz):
             v = Z[q]
             layer = 1 + max((b[0] for b in basis if b and (v & b[2]).bit_count() & 1), default=0)
             layers = max(layers, layer)
@@ -491,8 +622,8 @@ def pauli_layers(n_qubits: int, gates) -> int:
     return layers
 
 
-def count_resources(n_qubits: int, n_ancillas: int, gates):
-    """Exact integer resource counts, pinned-definition T-depth and total depth."""
+def count_resources(n_qubits: int, n_ancillas: int, gates, gate_set: str = CLIFFORD_T):
+    """Exact integer resource counts, pinned-definition T-depth (or rotation depth) and total depth."""
     t_count = 0
     clifford_1q = 0
     cnot_count = 0
@@ -506,7 +637,7 @@ def count_resources(n_qubits: int, n_ancillas: int, gates):
         if len(qs) == 1:
             q = qs[0]
             depth_q[q] += 1
-            if name in T_GATES:
+            if name in T_GATES or isinstance(name, Rz):
                 t_count += 1
                 t_depth_q[q] += 1
             else:
@@ -523,9 +654,10 @@ def count_resources(n_qubits: int, n_ancillas: int, gates):
             else:
                 cz_count += 1
 
-    return {
-        "t_count": t_count,
-        "t_depth": max(t_depth_q, default=0),
+    count, depth, _ = frontier.AXES[gate_set]
+    res = {
+        count: t_count,
+        depth: max(t_depth_q, default=0),
         "ancillas": n_ancillas,
         "logical_qubits": n_qubits,
         "clifford_count": clifford_1q + cnot_count + cz_count,
@@ -537,14 +669,16 @@ def count_resources(n_qubits: int, n_ancillas: int, gates):
         "pauli_layers": pauli_layers(n_qubits, gates),
         "total_gates": len(gates),
         "circuit_depth": max(depth_q, default=0),
+    }
+    if gate_set == CLIFFORD_T:
         # Reported in resource-estimation units, never ranked. Four T gates
         # count as one Toffoli: the measurement-assisted cost, although this
         # gate set is unitary only (a unitary Toffoli costs 7 T). The
-        # "space-time volume" is total qubits x T-count / 4, not qubits x depth. Both values are multiples of 0.25 well below 2**53,
-        # so the float is exact.
-        "toffoli_equivalents": t_count / 4,
-        "logical_spacetime_volume": n_qubits * t_count / 4,
-    }
+        # "space-time volume" is total qubits x T-count / 4, not qubits x depth.
+        # Both values are multiples of 0.25 well below 2**53, so the float is exact.
+        res["toffoli_equivalents"] = t_count / 4
+        res["logical_spacetime_volume"] = n_qubits * t_count / 4
+    return res
 
 
 # Monomial gates map each basis state to one basis state times a power of
@@ -589,7 +723,8 @@ def simulate_isometry(n_qubits: int, n_tgt: int, gates):
 
     The logical state is L = M S, where S is the dense (2^n x 2^n_tgt) array and
     M is a pending monomial operator M|r> = w^{k[r]} |perm[r]>, kept exactly in
-    integers. CNOT, CZ and 1-qubit runs without H only update (perm, k). A run
+    integers. CNOT, CZ and 1-qubit runs without H only update (perm, k). An RZ
+    adds to a second phase per row, `angle`, a float in radians. A run
     containing H first folds M into S with one gather pass, then applies its
     fused 2x2 matrix with one batched matmul. The number of such dense ops is
     the cost that matters at 12 qubits; it is returned with the fused-op count.
@@ -606,26 +741,31 @@ def simulate_isometry(n_qubits: int, n_tgt: int, gates):
     rows = np.arange(dim_tot, dtype=np.int64)
     perm = rows.copy()
     k = np.zeros(dim_tot, dtype=np.int64)
-    perm_dirty = phase_dirty = False
+    angle = np.zeros(dim_tot)
+    perm_dirty = phase_dirty = angle_dirty = False
     shift = [n_qubits - 1 - q for q in range(n_qubits)]
     row = np.dtype((np.void, dim_tgt * 16))  # one row of S as a single item, for fast row gathers
 
     def flush():
         """Fold the pending monomial into S: S'[perm[r]] = w^{k[r]} S[r]."""
-        nonlocal S, buf, perm, k, perm_dirty, phase_dirty
+        nonlocal S, buf, perm, k, angle, perm_dirty, phase_dirty, angle_dirty
         if perm_dirty:
             inv = np.empty_like(perm)
             inv[perm] = rows
             np.take(S.view(row).reshape(-1), inv, out=buf.view(row).reshape(-1))
             S, buf = buf, S
             kk = k[inv] & 7
+            angle = angle[inv]
         else:
             kk = k & 7
         if phase_dirty and kk.any():
             S *= OMEGA[kk][:, None]
+        if angle_dirty:
+            S *= np.exp(1j * angle)[:, None]
+            angle = np.zeros(dim_tot)
         perm = rows.copy()
         k = np.zeros(dim_tot, dtype=np.int64)
-        perm_dirty = phase_dirty = False
+        perm_dirty = phase_dirty = angle_dirty = False
 
     ops = fuse_1q_runs(n_qubits, gates)
     dense_ops = 0
@@ -636,6 +776,10 @@ def simulate_isometry(n_qubits: int, n_tgt: int, gates):
             s = shift[q]
             if "H" not in names:
                 for name in names:
+                    if isinstance(name, Rz):
+                        angle += name * (((perm >> s) & 1) - 0.5)
+                        angle_dirty = True
+                        continue
                     flip, h0, h1 = MONOMIAL_1Q[name]
                     if h0 or h1:
                         k += h0 + (h1 - h0) * ((perm >> s) & 1)
@@ -647,7 +791,7 @@ def simulate_isometry(n_qubits: int, n_tgt: int, gates):
             flush()
             U = np.eye(2, dtype=np.complex128)
             for name in names:
-                U = G1Q[name] @ U
+                U = (np.diag(np.exp([-0.5j * name, 0.5j * name])) if isinstance(name, Rz) else G1Q[name]) @ U
             # Explicit two-term combination into preallocated arrays: numpy's batched
             # matmul has shapes here that are 10-100x slower than this.
             view = S.reshape(1 << q, 2, (dim_tot >> (q + 1)) * dim_tgt)
@@ -821,6 +965,13 @@ def phase_invariant_isometry_error(V_mat: np.ndarray, idx: np.ndarray, U_tgt: np
     }
 
 
+GATE_SET_NAME = {CLIFFORD_T: "Clifford+T", CLIFFORD_RZ: "Clifford+Rz"}
+
+
+def method_text(gate_set):
+    return f"exact {GATE_SET_NAME[gate_set]} dense clean-ancilla isometry spectral norm"
+
+
 def _rejection(reason, t0, *, task=None, submission_id=None, manifest_sha256=None, artifact_sha256=None):
     """Receipt for a submission rejected before simulation."""
     suite = load_suite()
@@ -836,7 +987,7 @@ def _rejection(reason, t0, *, task=None, submission_id=None, manifest_sha256=Non
         "manifest_sha256": manifest_sha256,
         "task_sha256": task_sha256(task["id"]) if task and (TASKS_DIR / f"{task['id']}.json").exists() else None,
         "evaluator_sha256": verifier_hashes(),
-        "verification": {"tier": "static", "method": "exact Clifford+T dense clean-ancilla isometry spectral norm"},
+        "verification": {"tier": "static", "method": method_text(task_gate_set(task) if task else CLIFFORD_T)},
         "passed": False,
         "evidence": [],
         "reason": reason,
@@ -1006,6 +1157,8 @@ def read_family_entry(path, sub_id: str, env: dict, suite: dict, *, require_curr
     """
     path = pathlib.Path(path)
     family = load_family(suite, env.get("family_id"))
+    if require_current_version and family["status"] == "draft" and sub_id not in suite.get("baselines", []):
+        raise ValueError(f"{family['id']} is a draft: its members and caps can still change, so it takes no entries yet")
     want = {layout.member_file(m["label"]) for m in family["members"]}
     held = {p.name for p in path.iterdir()} - {ENVELOPE_FILE}
     if held != want:
@@ -1043,7 +1196,8 @@ def structural_family_entry(path, suite: dict):
         return None
     try:
         family, circuits, hashes = read_family_entry(path, path.name, parse_strict_json(raw_env), suite)
-        resources = {m["label"]: count_resources(*validate_circuit_structure(circuits[m["label"]], m["task"], suite))
+        resources = {m["label"]: count_resources(*validate_circuit_structure(circuits[m["label"]], m["task"], suite),
+                                                   task_gate_set(m["task"]))
                      for m in family["members"]}
     except (OSError, ValueError):
         return None
@@ -1091,7 +1245,8 @@ def _verify_family_dir(path, sub_id, env, t0, require_current_version):
 
 def figures(receipt: dict) -> str:
     """The ranked figures and the error of a passed receipt, on one line."""
-    line = "T-count {t_count}, T-depth {t_depth}, ancillas {ancillas}"
+    res = receipt["resources"] if "sizes" not in receipt else receipt["sizes"][0]["resources"]
+    line = ", ".join(f"{frontier.AXIS_NAME[a]} {{{a}}}" for a in frontier.objectives(res))
     if "sizes" not in receipt:
         return (line.format(**receipt["resources"])
                 + f", error {receipt['error']['achieved_error']:.3e} on {receipt['task_id']}")
@@ -1185,7 +1340,8 @@ def verify_circuit(circuit: dict, *, submission_id=None, task=None, U_tgt=None, 
     except ValueError as e:
         return reject(str(e), task=task, submission_id=submission_id, manifest_sha256=manifest_sha256)
 
-    resources = count_resources(n_qubits, n_anc, gates)
+    gate_set = task_gate_set(task)
+    resources = count_resources(n_qubits, n_anc, gates, gate_set)
     V_mat, idx, sim_cost = simulate_isometry(n_qubits, task["target_qubits"], gates)
     if U_tgt is None:
         U_tgt = target_unitary(task)
@@ -1228,9 +1384,9 @@ def verify_circuit(circuit: dict, *, submission_id=None, task=None, U_tgt=None, 
         "evaluator_sha256": verifier_hashes(),
         "verification": {
             "tier": "static",
-            "method": "exact Clifford+T dense clean-ancilla isometry spectral norm",
+            "method": method_text(gate_set),
             "statement": (
-                "circuit over the pinned Clifford+T gate set implements the pinned target unitary "
+                f"circuit over the pinned {GATE_SET_NAME[gate_set]} gate set implements the pinned target unitary "
                 "within epsilon in the phase-invariant clean-ancilla isometry norm, computed in "
                 "complex128 with an empirical numerical margin (not a proven rounding bound)"
                 if passed else None

@@ -1,11 +1,12 @@
 """Family entries: one circuit per member, from `synth new` through the pull-request checks to the board.
 
-The suite has no family yet, so these tests add a small one to a copy of it: a
+These tests put a small family of their own in a copy of the suite: a
 Heisenberg chain with one 2-qubit member that is not scored, two 3-qubit
 members and one 4-qubit member.
 """
 
 import copy
+import csv
 import hashlib
 import json
 import pathlib
@@ -27,6 +28,7 @@ import check_submission_tree
 import check_submissions_format
 import frontier
 import layout
+import site_charts
 import site_data
 import verify
 import verify_changed
@@ -180,7 +182,7 @@ def test_a_family_entry_goes_from_new_to_the_board(entry, repo, tmp_path, gate_l
     assert [e["id"] for e in fam["submissions"]] == ["chain-a", "chain-b"]
     page = (tmp_path / "site" / "entries" / "chain-a.html").read_text()
     assert FAMILY in page and "circuit.3q-f2.txt" in page and f"{by_size[4]['resources']['t_count']:,}" in page
-    assert json.loads((tmp_path / "site" / "leaderboard.json").read_text())["entries"] == []
+    check_family_page_and_exports(tmp_path / "site", board, r, by_size)
 
     assert "<h2>Families</h2>" in (tmp_path / "site" / "rules.html").read_text()
 
@@ -191,6 +193,67 @@ def test_a_family_entry_goes_from_new_to_the_board(entry, repo, tmp_path, gate_l
     monkeypatch.undo()
     (entry / "stray.txt").write_text("x\n")
     assert site_data._receipt_cache_key(entry, "chain-a", {}, {}) is None
+
+
+def check_family_page_and_exports(site, board, receipt, by_size):
+    page = (site / "families" / f"{FAMILY}.html").read_text()
+    assert page.count("<svg class=\"chart sizechart\"") == 3 and "T-count against number of qubits" in page
+    assert "stroke-dasharray=&quot;" not in page  # a quoting slip would draw the key's dashes solid
+    assert "cannot prove" in page and "2 qubits (not scored)" in page and "At 3 qubits the family has several" in page
+    # The chart and the table carry the worst member at each size, and the unscored size is hollow.
+    for size, s in by_size.items():
+        t = s["resources"]["t_count"]
+        hollow = "" if s["scored"] else " (not scored)"
+        assert f"chain-a: T-count {t:,} at {size} qubits{hollow}</title>" in page
+        assert f"{t:,} / {s['resources']['t_depth']:,} / 0</td>" in page
+    row = {sid: page.split("<h2>Entries</h2>")[1].split(f">{sid}</a>")[1].split("</tr>")[0] for sid in ("chain-a", "chain-b")}
+    assert "record" in row["chain-b"] and "<td>3, 4 qubits</td>" in row["chain-b"] and "class='num lead'" in row["chain-b"]
+    assert "record" not in row["chain-a"] and "<td>-</td>" in row["chain-a"]
+    assert f"families/{FAMILY}.html" in (site / "index.html").read_text()
+    assert f"families/{FAMILY}.html" in (site / "entries" / "chain-a.html").read_text()
+    assert f"families/{FAMILY}.html" in (site / "sitemap.xml").read_text()
+
+    rows = [x for x in json.loads((site / "leaderboard.json").read_text())["entries"] if x["submission_id"] == "chain-a"]
+    assert [x["member"] for x in rows] == list(MEMBERS) and {x["family_id"] for x in rows} == {FAMILY}
+    for x in rows:
+        m = receipt["members"][x["member"]]
+        assert (x["task_id"], x["size"], x["scored"]) == (m["task_id"], m["size"], m["scored"])
+        assert all(x[k] == m["resources"][k] for k in ("t_count", "t_depth", "ancillas", "two_qubit_count"))
+        assert x["achieved_error"] == pytest.approx(m["error"]["achieved_error"])
+        assert x["rotation_count"] is None and x["on_frontier"] is False
+    assert {x["member"] for x in rows if x["size"] == 3 and "t_count" in x["worst_at_size"]} == {
+        k for k in ("3q-f1", "3q-f2") if receipt["members"][k]["resources"]["t_count"] == by_size[3]["resources"]["t_count"]}
+    csv_rows = [x for x in csv.DictReader((site / "leaderboard.csv").open()) if x["submission_id"] == "chain-a"]
+    assert [(x["member"], x["t_count"], x["worst_at_size"]) for x in csv_rows] == [
+        (x["member"], str(x["t_count"]), " ".join(x["worst_at_size"])) for x in rows]
+    assert json.loads((site / "stats.json").read_text())["families"] == 1
+
+
+def test_a_record_at_one_size_only_says_where_it_leads():
+    e = lambda sid, *v: {"id": sid, "receipt": result(sid, *v)}  # noqa: E731
+    board = {"baselines": [e("base", (1000, 1000, 1), (2000, 2000, 1))],
+             "submissions": [e("small", (900, 1000, 1), (3000, 2000, 1)), e("tie", (1000, 1000, 1), (2000, 2000, 1))]}
+    assert site_data.leading_sizes(board) == {"base": [10], "small": [8], "tie": [10]}
+    board["submissions"].append(e("beaten", (1000, 1000, 1), (2001, 2000, 1)))
+    assert "beaten" not in site_data.leading_sizes(board)
+
+
+def test_the_size_chart_plots_from_zero_and_survives_all_zero_values():
+    line = {"id": "<x>", "colour": "#000000", "baseline": True, "points": [(4, 0), (8, 0)]}
+    svg = site_charts.size_chart_svg([line], "ancillas", "Ancillas", {4: False, 8: True})
+    assert "&lt;x&gt;: Ancillas 0 at 4 qubits (not scored)" in svg and "<x>" not in svg and "nan" not in svg
+    assert [site_charts._ceiling(v) for v in (0, 1, 3, 11, 26, 5001)] == [1, 1, 3, 15, 30, 6000]
+
+
+def test_a_draft_family_takes_baselines_only(entry, family_suite, suite_dir, monkeypatch):
+    draft = copy.deepcopy(family_suite)
+    draft["families"][0]["status"] = "draft"
+    monkeypatch.setattr(verify, "load_suite", lambda: draft)
+    assert "is a draft" in reason(entry)
+    assert verify.verify_submission_dir(entry)["passed"]  # what the board would say of a committed one
+    draft["baselines"] = ["chain-a"]
+    edit_envelope(entry, lambda e: e.update(baseline=True))
+    assert verify.verify_submission_dir(entry, require_current_version=True)["passed"]
 
 
 def test_new_needs_one_circuit_for_every_member(family_suite, repo, tmp_path, gate_lists):
@@ -314,6 +377,7 @@ def test_a_member_is_not_a_task_of_its_own(entry, family_suite, tmp_path):
     lambda f: [m.update(scored=False) for m in f["members"]],
     lambda f: f.update(members=f["members"][-1:]),
     lambda f: f.update(track="molecular-evolution"),
+    lambda f: f.update(status="closed"),
 ])
 def test_a_malformed_family_in_the_suite_is_a_fault(family_suite, change):
     suite = copy.deepcopy(family_suite)

@@ -107,7 +107,8 @@ def matched_or_beaten_by(receipt, submissions_dir):
             circuit = verify.parse_circuit_text(path.read_bytes())
             if circuit["task_id"] != task["id"]:
                 continue
-            resources = verify.count_resources(*verify.validate_circuit_structure(circuit, task, suite))
+            resources = verify.count_resources(*verify.validate_circuit_structure(circuit, task, suite),
+                                               verify.task_gate_set(task))
         except (OSError, ValueError):
             continue  # not an entry this verifier accepts, so nothing to compare with
         if frontier.weakly_dominates(frontier.vector({"resources": resources}), mine):
