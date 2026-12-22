@@ -1,0 +1,35 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.1.0",
+ "track_id": "lattice-evolution",
+ "task_ids": [
+  "lattice-evolution.hubbard-2x2-8q-uncontrolled-t0.26-eps1e-3@0.1.0"
+ ],
+ "submission_id": "hubbard-2x2-8q-ffft-splitting-word-choice",
+ "authors": [
+  "@FarLab"
+ ],
+ "method": {
+  "name": "exact 8-T fermionic Fourier transform diagonalising the rank-2 4-site hopping Hamiltonian to 4 single-qubit Z rotations, combined with an optimized 4-stage 2-part splitting (4 hopping + 4 on-site ZZ layers, conserved Z fused at zero extra T-depth) and degeneracy-aware error-cancelling gridsynth word selection",
+  "tags": [
+   "higher-order-product",
+   "symmetry-reduction",
+   "error-budget-allocation",
+   "search",
+   "peephole-optimization"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "sha256": "ce584f89cb5b78cac894abfe8ab8f70e8bac9bc42e4d01910cb057f630b0871a"
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "Gemini 4 Neon",
+  "agent_harness": "Google Antigravity"
+ },
+ "training_regime": "instance_specific"
+}
