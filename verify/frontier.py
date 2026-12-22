@@ -26,6 +26,16 @@ changed exists (a PR branch's commit dates are the contributor's to set), so
 merge order is the only fair clock. A significant record label computed at PR
 time is provisional.
 
+**Families.** A family entry has one circuit per member of a family, and its
+receipt lists `sizes`: for each size, the worst value over that size's members
+on each axis. The definitions above carry over with every scored size as three
+more axes: one entry dominates another when it is at least as good on every
+axis at every scored size and better on one. Nothing is summed, and unscored
+sizes never count. A significant record clears the bar at one scored size or
+more, while at every other scored size T-count and T-depth each rise by at most
+the bar, all against the same point, which may use no more ancillas at any
+scored size.
+
 Board structure: within a task, the boards are nested cells
 `ancillas <= k`, one for each k from 0 to the task's ancilla cap. Each cell
 shows the Pareto frontier of its entries, sorted by T-count. Since ancillas are
@@ -39,13 +49,34 @@ from fractions import Fraction
 OBJECTIVES = ("t_count", "t_depth", "ancillas")
 
 
-def vector(entry: dict):
-    """(t_count, t_depth, ancillas) as exact integers. Anything else is refused, never coerced."""
-    r = entry["resources"]
-    v = tuple(r[k] for k in OBJECTIVES)
+def _exact(resources: dict):
+    v = tuple(resources[k] for k in OBJECTIVES)
     if not all(isinstance(x, int) and not isinstance(x, bool) and x >= 0 for x in v):
         raise ValueError(f"resources must be non-negative integers, got {v!r}")
     return v
+
+
+def scored_points(entry: dict):
+    """{size: (t_count, t_depth, ancillas)} for each scored size; one point under None for a single-task entry.
+
+    The figures are exact integers. Anything else is refused, never coerced.
+    """
+    if "sizes" not in entry:
+        return {None: _exact(entry["resources"])}
+    points = {s["size"]: _exact(s["resources"]) for s in entry["sizes"] if s["scored"]}
+    if not points:
+        raise ValueError("a family entry needs at least one scored size")
+    return dict(sorted(points.items()))
+
+
+def vector(entry: dict):
+    """(t_count, t_depth, ancillas), repeated for each scored size of a family in ascending order."""
+    return tuple(x for point in scored_points(entry).values() for x in point)
+
+
+def ancilla_budget(entry: dict) -> int:
+    """The most ancillas the entry uses at any scored size."""
+    return max(point[2] for point in scored_points(entry).values())
 
 
 def exact_bar(bar):
@@ -56,7 +87,9 @@ def exact_bar(bar):
 
 
 def weakly_dominates(a, b) -> bool:
-    """a <= b on every objective (vectors)."""
+    """a <= b on every objective (vectors of the same task or family)."""
+    if len(a) != len(b):
+        raise ValueError("entries with different scored sizes cannot be compared")
     return all(x <= y for x, y in zip(a, b))
 
 
@@ -106,6 +139,8 @@ def significance_verdict(candidate: dict, significance_frontier, bar: Fraction):
     board-advancing when it merges.
 
     Returns {"is_significant", "witness", "reason", "advances_by", "witnesses"}.
+    For a family, `advances_at` maps each of those axes to the sizes where it
+    clears the bar, against any point.
     `advances_by` lists, in OBJECTIVES order, every axis on which the candidate
     clears the bar against some significance frontier point that fits its budget;
     `witnesses` maps each of those axes to the first such point, so every listed
@@ -115,25 +150,36 @@ def significance_verdict(candidate: dict, significance_frontier, bar: Fraction):
     bar = exact_bar(bar)
     if not candidate.get("passed"):
         return {"is_significant": False, "witness": None, "reason": "not a valid entry", "advances_by": []}
-    new = vector(candidate)
-    witness, reason, best, witnesses = None, None, 0, {}
+    new = scored_points(candidate)
+    witness, reason, best, witnesses, sizes = None, None, 0, {}, {}
     for point in significance_frontier:
-        old = vector(point)
-        if not fits_budget(new, old):
+        old = scored_points(point)
+        if set(old) != set(new):
+            raise ValueError("entries with different scored sizes cannot be compared")
+        if not all(fits_budget(new[s], old[s]) for s in new):
             continue
-        axes = _cleared_axes(new, old, bar)
+        # Clearing the bar at a size keeps both axes within it there, so this only constrains the other sizes.
+        if not all(_within_bar(new[s][i], old[s][i], bar) for s in new for i in (0, 1)):
+            continue
+        axes = [(a, why if s is None else f"at {s} qubits: {why}", s)
+                for s in new for a, why in _cleared_axes(new[s], old[s], bar)]
         pid = point.get("submission_id", "unknown")
         if len(axes) > best:
             witness, reason, best = pid, axes[0][1], len(axes)
-        for a, _ in axes:
+        for a, _, s in axes:
             witnesses.setdefault(a, pid)
+            if s is not None:
+                sizes.setdefault(a, set()).add(s)
     if witness is None:
         return {"is_significant": False, "witness": None, "advances_by": [], "witnesses": {},
                 "reason": "does not clear the significance bar against any significance frontier point "
                           "that fits its ancilla budget"}
-    return {"is_significant": True, "witness": witness, "reason": reason,
-            "advances_by": [a for a in OBJECTIVES if a in witnesses],
-            "witnesses": {a: witnesses[a] for a in OBJECTIVES if a in witnesses}}
+    verdict = {"is_significant": True, "witness": witness, "reason": reason,
+               "advances_by": [a for a in OBJECTIVES if a in witnesses],
+               "witnesses": {a: witnesses[a] for a in OBJECTIVES if a in witnesses}}
+    if sizes:
+        verdict["advances_at"] = {a: sorted(sizes[a]) for a in OBJECTIVES if a in sizes}
+    return verdict
 
 
 def significance_witness(candidate: dict, significance_frontier, bar: Fraction):
@@ -148,13 +194,13 @@ def board_order(entries):
 
 
 def cell_frontiers(entries, max_ancillas: int):
-    """Nested ancilla cells of one task: {k: frontier of passed entries with ancillas <= k}.
+    """Nested ancilla cells of one task or family: {k: frontier of passed entries with ancillas <= k}.
 
     An entry competes in every cell whose budget it meets. Each frontier is in
     board order.
     """
     valid = [e for e in entries if e.get("passed")]
-    return {k: board_order(pareto_frontier([e for e in valid if vector(e)[2] <= k]))
+    return {k: board_order(pareto_frontier([e for e in valid if ancilla_budget(e) <= k]))
             for k in range(max_ancillas + 1)}
 
 
@@ -169,7 +215,7 @@ def board_advancing(entry, listed):
 
 
 def replay(baselines, merged, bar):
-    """Judge merged submissions for one task in merge order.
+    """Judge merged submissions for one task or family in merge order.
 
     `baselines` are the pinned baseline receipts. `merged` are submission
     receipts in merge order. Each entry's significance frontier is the
@@ -219,6 +265,8 @@ def replay(baselines, merged, bar):
                        "board_advancing": advancing, "significance_witness": v["witness"] if significant else None,
                        "reason": reason, "advances_by": v["advances_by"] if significant else [],
                        "witnesses": v["witnesses"] if significant else {}}
+        if significant and "advances_at" in v:
+            levels[sid]["advances_at"] = v["advances_at"]
 
     listed = base_ok + [e for e in merged if e.get("passed")]
     on_frontier = {id(e) for e in pareto_frontier(listed)}

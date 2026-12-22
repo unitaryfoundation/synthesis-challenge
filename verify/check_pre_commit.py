@@ -6,10 +6,10 @@ no network) on every commit when `.githooks/` is installed via
 
 For staged files under `submissions/`, checks:
   1. Only one `submissions/<id>/` directory is touched and paths are well-placed
-     (`submissions/<id>/{circuit.txt,submission.json}`).
+     (`submission.json` and circuit files, see `layout.py`).
   2. Staged `submission.json` is valid UTF-8 and in canonical JSON format, with
      a pointer to `python cli/synth.py format`.
-  3. Staged `circuit.txt` satisfies the strict canonical `synthesis-circuit 2`
+  3. Each staged circuit satisfies the strict canonical `synthesis-circuit 2`
      grammar.
 
   4. No staged change deletes or edits a file that already exists on the base
@@ -32,6 +32,7 @@ if HERE not in sys.path:
 
 import check_submission_scope as scope  # noqa: E402
 import check_submissions_format as fmt  # noqa: E402
+import layout  # noqa: E402
 
 # Kept in sync with verify/verify.py so this hook stays stdlib-only and fast.
 CIRCUIT_MAGIC = "synthesis-circuit 2"
@@ -193,7 +194,7 @@ def main(argv=None):
     if bad:
         for p in bad:
             problems.append(f"{p}: must be submissions/<id>/submission.json or submissions/<id>/circuit.txt "
-                            "with lowercase [a-z0-9-] id")
+                            "(circuit.<member>.txt for a family) with lowercase [a-z0-9-] id")
 
     ids = sorted({scope.submission_id(p) for p in all_subs if scope.submission_id(p)})
     if len(ids) > 1:
@@ -208,7 +209,7 @@ def main(argv=None):
 
     for rel in live_subs:
         name = os.path.basename(rel)
-        if name not in (scope.ENVELOPE_FILE, scope.CIRCUIT_FILE):
+        if name != scope.ENVELOPE_FILE and not layout.is_circuit(name):
             continue
         raw = staged_blob(root, rel)
         if raw is None:
@@ -223,7 +224,7 @@ def main(argv=None):
             why = fmt.check_text(text)
             if why:
                 problems.append(f"{rel}: {why} — run `python cli/synth.py format` and re-stage")
-        elif name == scope.CIRCUIT_FILE:
+        else:
             why = check_circuit_bytes(raw)
             if why:
                 problems.append(f"{rel}: {why}")

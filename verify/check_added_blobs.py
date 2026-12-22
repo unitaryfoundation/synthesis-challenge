@@ -20,7 +20,7 @@ file that grew past the cap counts; a deletion never does):
   2. No file contains a NUL byte or is not valid UTF-8.
   3. No file is larger than its cap, unless its path matches an ``--allow``
      glob: ``--circuit-max-bytes`` (default MAX_CIRCUIT_BYTES, the verifier's
-     cap) for ``submissions/<id>/circuit.txt``, ``--envelope-max-bytes``
+     cap) for a circuit file in ``submissions/<id>/``, ``--envelope-max-bytes``
      (default MAX_ENVELOPE_BYTES, the verifier's cap) for
      ``submissions/<id>/submission.json``, and ``--max-bytes`` (default
      MAX_BLOB_BYTES) for every other file. An ``--allow`` glob never exempts
@@ -48,6 +48,8 @@ import re
 import subprocess
 import sys
 
+import layout
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAX_BLOB_BYTES = 2_000_000
 # Keep in sync with verify/verify.py::MAX_CIRCUIT_BYTES and MAX_ENVELOPE_BYTES.
@@ -55,7 +57,6 @@ MAX_BLOB_BYTES = 2_000_000
 MAX_CIRCUIT_BYTES = 8 * 1024 * 1024
 MAX_ENVELOPE_BYTES = 256 * 1024
 MAX_NOTE_BYTES = 32 * 1024
-CIRCUIT_PATH = re.compile(r"submissions/[^/]+/circuit\.txt")
 ENVELOPE_PATH = re.compile(r"submissions/[^/]+/submission\.json")
 NOTE_PATH = re.compile(r"(notes|fieldnotes)/[^/]+\.md")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -161,8 +162,9 @@ def non_regular_problems(paths, root):
 
 def size_cap(rel, max_bytes, circuit_max_bytes, envelope_max_bytes):
     """Return the size cap for ``rel`` and a short name for it."""
-    if CIRCUIT_PATH.fullmatch(rel):
-        return circuit_max_bytes, "circuit.txt"
+    parts = rel.split("/")
+    if len(parts) == 3 and parts[0] == "submissions" and layout.is_circuit(parts[2]):
+        return circuit_max_bytes, parts[2]
     if ENVELOPE_PATH.fullmatch(rel):
         return envelope_max_bytes, "submission.json"
     if NOTE_PATH.fullmatch(rel):

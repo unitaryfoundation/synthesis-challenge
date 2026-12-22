@@ -32,6 +32,8 @@ def leaderboard_rows(board):
     rows = []
     frontier_of = {tid: set(tb["frontier"]) for tid, tb in board["tasks"].items()}
     for e in board["entries"].values():
+        if e.get("family_id"):
+            continue  # a family entry has figures at each size, not one row's worth
         tid = e["task_id"]
         r = e["receipt"]
         res = r.get("resources") or {}

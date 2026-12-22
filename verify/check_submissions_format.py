@@ -10,7 +10,7 @@ followed by one newline, exactly. A one-line or re-indented envelope still
 parses and verifies, but every later revision of it then diffs as one changed
 line and cannot be reviewed.
 
-A circuit.txt needs no reformatting check: the verifier's grammar admits one
+A circuit needs no reformatting check: the verifier's grammar admits one
 spelling per circuit. This check only confirms it uses LF line endings and
 ends with a newline, so the failure is named before the verifier runs.
 ``--fix`` never rewrites a circuit, since that would change the SHA-256 the
@@ -34,11 +34,17 @@ import re
 import subprocess
 import sys
 
+import layout
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-ENVELOPE_FILE = "submission.json"
-CIRCUIT_FILE = "circuit.txt"
-_SUBMISSION_FILE = re.compile(r"submissions/[^/]+/(submission\.json|circuit\.txt)")
+ENVELOPE_FILE = layout.ENVELOPE_FILE
+
+
+def _is_submission_file(path):
+    parts = path.split("/")
+    return (len(parts) == 3 and parts[0] == "submissions"
+            and (parts[2] == ENVELOPE_FILE or layout.is_circuit(parts[2])))
 
 
 def canonical(doc):
@@ -47,7 +53,7 @@ def canonical(doc):
 
 
 def changed_submissions(base, root):
-    """submissions/<id>/{submission.json,circuit.txt} added, modified, or renamed since ``base``; None if git failed."""
+    """The envelopes and circuits under submissions/<id>/ added, modified, or renamed since ``base``; None if git failed."""
     try:
         out = subprocess.check_output(
             ["git", "diff", "-z", "--name-only", "--diff-filter=AMR", f"{base}...HEAD", "--", "submissions"],
@@ -57,7 +63,7 @@ def changed_submissions(base, root):
     except Exception as e:
         print(f"could not diff vs {base}: {e}; failing closed")
         return None
-    return [f for f in out.split("\0") if _SUBMISSION_FILE.fullmatch(f)]
+    return [f for f in out.split("\0") if _is_submission_file(f)]
 
 
 def check_text(text):
@@ -93,7 +99,7 @@ def check_circuit_bytes(data):
 
 
 def check_file(path):
-    if os.path.basename(path) == CIRCUIT_FILE:
+    if layout.is_circuit(os.path.basename(path)):
         with open(path, "rb") as f:
             return check_circuit_bytes(f.read())
     try:
@@ -130,7 +136,7 @@ def main(argv):
         path = rel if os.path.isabs(rel) else os.path.join(root, rel)
         if not os.path.exists(path):
             continue
-        is_circuit = os.path.basename(path) == CIRCUIT_FILE
+        is_circuit = layout.is_circuit(os.path.basename(path))
         if args.fix and not is_circuit:
             try:
                 fix_file(path)
@@ -154,13 +160,13 @@ def main(argv):
     )
     for rel, why in bad:
         print(f"  {rel}: {why}")
-    fixable = [rel for rel, why in bad if os.path.basename(rel) != CIRCUIT_FILE and not why.startswith("not valid")]
+    fixable = [rel for rel, why in bad if not layout.is_circuit(os.path.basename(rel)) and not why.startswith("not valid")]
     if fixable:
         print(
             "\nFix the formatting in place with\n\n  python3 verify/check_submissions_format.py --fix --files "
             + " ".join(fixable)
         )
-    if any(os.path.basename(rel) == CIRCUIT_FILE for rel, _ in bad):
+    if any(layout.is_circuit(os.path.basename(rel)) for rel, _ in bad):
         print("\nA circuit.txt is fixed by regenerating it; --fix does not rewrite a circuit,")
         print("since its SHA-256 is recorded in submission.json.")
     return 1

@@ -122,6 +122,21 @@ Gates are H, S, Sdg, X, Y, Z, T, Tdg, CNOT and CZ. Qubits 0 to `target_qubits âˆ
   - The board shows the value as self-reported, filters on it and exports it in `leaderboard.json`; it never affects the ranking.
 - The method, any self-reported numbers and the provenance are shown on the board as declared by you. Everything ranked is recomputed by the verifier.
 
+### Family entries
+
+No family is open yet. A family is one model at several sizes, listed under `families` in `suite/suite.json`, and an entry for it holds one circuit for every member:
+
+- **Files:** `submission.json` and one `circuit.<member>.txt` per member, such as `circuit.8q.txt`, each in the format of section 2 and naming that member's task. A missing or extra file is refused.
+- **Envelope:** `family_id` names the family, `task_ids` lists every member's task in the order of `suite/suite.json`, and `artifact` has kind `synthesis-circuit-family` with the SHA-256 of each circuit file.
+- **Command:** `synth.py new` writes all of it from one gate list or OpenQASM file per member:
+
+```sh
+uv run --frozen python cli/synth.py new <family id> <id> --member 8q=8q.json --member 10q=10q.qasm \
+  --author @your-github-handle --method "<what you did>" --tag <tag> --training-regime general
+```
+
+The entry passes only if every member does. [How it is ranked](#how-it-is-ranked) covers family records.
+
 ## 4. Check it locally
 
 ```sh
@@ -170,6 +185,10 @@ The rules are on the board's Rules page and in the [README](README.md#what-count
 - **Record:** your entry is on its task's Pareto frontier of T-count, T-depth and ancillas.
 - **Board-advancing:** it moved that frontier when it merged.
 - **Significant record:** it cleared the 5% bar against a frontier point that uses no more ancillas than it does.
+
+A [family entry](#family-entries) has a figure on each axis at each size, the worst of that size's members, and nothing is summed across sizes. Sizes marked unscored are verified and shown, but never count.
+- **Record:** no other entry is at least as good on every axis at every scored size and better on one.
+- **Significant record:** against one frontier point, it clears the 5% bar at one scored size or more, and at every other scored size T-count and T-depth are each at most 5% worse. It uses no more ancillas than that point at any scored size.
 
 **T-depth** is counted on the raw circuit in submitted gate order (no commutation or simplification): each qubit carries a counter starting at 0, `T` and `Tdg` increment it by 1, single-qubit Cliffords leave it unchanged, and every `CNOT`/`CZ` sets both qubits' counters to their maximum. T-depth is the largest final counter.
 

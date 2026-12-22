@@ -13,7 +13,7 @@ board fills.
     python3 verify/check_size_budget.py --quiet      # counts only
 
 Checks:
-  1. No submissions/<id>/circuit.txt exceeds MAX_CIRCUIT_FILE_BYTES, no
+  1. No circuit file in submissions/<id>/ exceeds MAX_CIRCUIT_FILE_BYTES, no
      submissions/<id>/submission.json exceeds MAX_ENVELOPE_FILE_BYTES, and no
      other file under submissions/ exceeds MAX_OTHER_FILE_BYTES.
   2. Total size of submissions/ does not exceed SUBMISSIONS_BUDGET_BYTES.
@@ -40,13 +40,15 @@ import stat
 import subprocess
 import sys
 
+import layout
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # Keep in sync with verify/verify.py::MAX_CIRCUIT_BYTES and MAX_ENVELOPE_BYTES.
 # This script runs before any environment is installed, so it does not import verify.py.
 MAX_CIRCUIT_FILE_BYTES = 8 * 1024 * 1024
 MAX_ENVELOPE_FILE_BYTES = 256 * 1024
-# The verifier reads only the two files above; anything else under submissions/ stays small.
+# The verifier reads only the files above; anything else under submissions/ stays small.
 MAX_OTHER_FILE_BYTES = 2_000_000
 # Generous today (about 25 times the baselines); tighten as the board fills.
 SUBMISSIONS_BUDGET_BYTES = 100_000_000
@@ -81,7 +83,7 @@ def tracked_files(root):
 
 def file_cap(fn):
     """Return the per-file cap for a file named ``fn`` under submissions/."""
-    if fn == "circuit.txt":
+    if layout.is_circuit(fn):
         return MAX_CIRCUIT_FILE_BYTES
     if fn == "submission.json":
         return MAX_ENVELOPE_FILE_BYTES

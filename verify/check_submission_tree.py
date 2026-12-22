@@ -1,4 +1,4 @@
-"""Sweep submissions/ for stray files: every entry is a directory holding exactly circuit.txt and submission.json.
+"""Sweep submissions/ for stray files: every entry is a directory holding submission.json and its circuit files.
 
     python3 verify/check_submission_tree.py [--root .]
 
@@ -13,8 +13,9 @@ import pathlib
 import re
 import sys
 
+import layout
+
 ID_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,127}")
-FILES = {"circuit.txt", "submission.json"}
 
 
 def problems(root: pathlib.Path):
@@ -34,20 +35,25 @@ def problems(root: pathlib.Path):
         else:
             children = sorted(p.iterdir())
             names = {q.name for q in children}
-            if names != FILES:
-                extra, missing = sorted(names - FILES), sorted(FILES - names)
-                out.append(f"{rel}: " + "; ".join(x for x in (f"unexpected {extra}" if extra else "",
-                                                              f"missing {missing}" if missing else "") if x))
+            why = layout.problem(names)
+            if why:
+                files = {layout.CIRCUIT_FILE, layout.ENVELOPE_FILE}
+                if any(layout.is_member_file(n) for n in names):
+                    out.append(f"{rel}: {why}; it holds {sorted(names)}")
+                else:
+                    extra, missing = sorted(names - files), sorted(files - names)
+                    out.append(f"{rel}: " + "; ".join(x for x in (f"unexpected {extra}" if extra else "",
+                                                                  f"missing {missing}" if missing else "") if x))
             for q in children:
                 qrel = q.relative_to(root).as_posix()
                 if q.is_symlink():
                     out.append(f"{qrel}: a symlink")
                 elif not q.is_file():
                     out.append(f"{qrel}: not a regular file")
-            circuit = p / "circuit.txt"
-            if circuit.is_file() and not circuit.is_symlink():
-                fp = hashlib.sha256(circuit.read_bytes()).hexdigest()
-                crel = circuit.relative_to(root).as_posix()
+            circuits = [q for q in children if layout.is_circuit(q.name) and q.is_file() and not q.is_symlink()]
+            if circuits:
+                fp = layout.fingerprint({q.name: hashlib.sha256(q.read_bytes()).hexdigest() for q in circuits})
+                crel = circuits[0].relative_to(root).as_posix() if len(circuits) == 1 else rel
                 if fp in seen_circuits:
                     out.append(f"{crel}: byte-identical duplicate of {seen_circuits[fp]} (same SHA-256)")
                 else:

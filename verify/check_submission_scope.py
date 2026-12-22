@@ -10,8 +10,9 @@ that changes both could otherwise submit a circuit and weaken the code that
 checks it in the same diff, so a PR may change one or the other, never both.
 
 A submission PR touches only submissions/<id>/. It adds exactly one new
-submission directory, holding exactly submission.json and circuit.txt, and it
-never modifies or deletes an existing submission: entries are immutable once
+submission directory, holding exactly submission.json and circuit.txt, or for a
+family submission.json and one circuit.<member>.txt per member (see
+layout.py; the verifier checks that the members are the family's), and it never modifies or deletes an existing submission: entries are immutable once
 merged, and a correction is a new submission with a new id. <id> is 1-128
 characters of lowercase [a-z0-9-], starting with a letter or digit, so it is
 also a safe directory name.
@@ -49,14 +50,15 @@ import re
 import subprocess
 import sys
 
+import layout
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 SUBMISSIONS_DIR = "submissions/"
 NOTES_DIR = "notes/"
-CIRCUIT_FILE = "circuit.txt"
-ENVELOPE_FILE = "submission.json"
+CIRCUIT_FILE = layout.CIRCUIT_FILE
+ENVELOPE_FILE = layout.ENVELOPE_FILE
 SUITE_FILE = "suite/suite.json"
-SUBMISSION_FILES = frozenset({CIRCUIT_FILE, ENVELOPE_FILE})
 # Copied from verify.SUBMISSION_ID_RE rather than imported: verify.py needs
 # numpy and scipy, and this check must run before they are installed.
 SUBMISSION_ID_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,127}")
@@ -188,8 +190,7 @@ def classify(files):
 def outside_surface(files):
     """Return the changed paths a submission PR may not carry.
 
-    A submission PR carries submissions/<id>/{circuit.txt,submission.json} and,
-    optionally, a matching notes/<id>.md. Any other path (including a note for
+    A submission PR carries submissions/<id>/ and, optionally, a matching notes/<id>.md. Any other path (including a note for
     a different id) is outside the submission surface.
     """
     sub_ids = {submission_id(f) for f in files if is_submission(f)}
@@ -199,7 +200,7 @@ def outside_surface(files):
 
 
 def misplaced(files):
-    """Return the submission paths not of the form submissions/<id>/{submission.json,circuit.txt}."""
+    """Return the submission paths that are not submission.json or a circuit file in submissions/<id>/."""
     bad = []
     for f in files:
         parts = f.split("/")
@@ -207,7 +208,7 @@ def misplaced(files):
             len(parts) != 3
             or parts[0] != SUBMISSIONS_DIR.rstrip("/")
             or not SUBMISSION_ID_RE.fullmatch(parts[1])
-            or parts[2] not in SUBMISSION_FILES
+            or not (parts[2] == ENVELOPE_FILE or layout.is_circuit(parts[2]))
         ):
             bad.append(f)
     return bad
@@ -228,9 +229,9 @@ def _baseline_ids(ref, root):
 
 def _layout_problems(sub, held):
     """Why `held` ({name: mode}) is not a well-formed submission directory: a list of lines, empty if it is."""
-    if set(held) != SUBMISSION_FILES:
-        return [f"{sub}/ must hold exactly {ENVELOPE_FILE} and {CIRCUIT_FILE}; it holds "
-                f"{', '.join(sorted(held)) or 'nothing'}"]
+    why = layout.problem(held)
+    if why:
+        return [f"{sub}/ {why}; it holds {', '.join(sorted(held)) or 'nothing'}"]
     # A symlink or submodule could point the verifier outside the directory.
     return [f"{sub}/{n} must be a regular, non-executable file (mode {REGULAR_MODE}), got {mode}"
             for n, mode in sorted(held.items()) if mode != REGULAR_MODE]
@@ -370,6 +371,7 @@ def main(argv):
     bad = misplaced(submissions)
     if bad:
         print("Submission paths must be submissions/<id>/submission.json and submissions/<id>/circuit.txt,")
+        print("or circuit.<member>.txt for each member of a family,")
         print("with <id> 1-128 characters of lowercase [a-z0-9-], starting with a letter or digit.")
         _print_list("Misplaced paths:", bad)
         return 1
@@ -393,8 +395,9 @@ def main(argv):
     held = _tree_entries("HEAD", sub, root)
     if held is None:
         return 1
-    if set(held) != SUBMISSION_FILES:
-        print(f"{sub}/ must hold exactly {ENVELOPE_FILE} and {CIRCUIT_FILE}.")
+    why = layout.problem(held)
+    if why:
+        print(f"{sub}/ {why}.")
         _print_list("It holds:", [f"{sub}/{n}" for n in sorted(held)] or ["(nothing)"])
         return 1
     # A symlink or submodule could point the verifier outside the directory.

@@ -7,10 +7,12 @@
 The circuit grammar is strict (ASCII, LF line endings, one space between
 fields, no blank lines or comments), so each circuit has exactly one valid
 spelling and the SHA-256 of circuit.txt's bytes is its fingerprint. Two
-submissions with the same fingerprint are one circuit filed twice.
+submissions with the same fingerprint are one circuit filed twice. A family
+entry has one fingerprint for all its circuits (layout.fingerprint), so it is a
+duplicate only if every member's circuit is the same.
 
-This runs on a submission PR and compares the fingerprint of every
-submissions/<id>/circuit.txt the PR adds or changes with:
+This runs on a submission PR and compares the fingerprint of every submission
+whose circuits the PR adds or changes with:
 
 - every circuit on the base branch. A match is always refused: the circuit
   is already on the board.
@@ -55,12 +57,13 @@ import subprocess
 import sys
 import tempfile
 
+import layout
+
 _HERE = os.path.dirname(os.path.abspath(__file__))
 
-CIRCUIT_FILE = "circuit.txt"
 # Copied from verify.SUBMISSION_ID_RE rather than imported: verify.py needs
 # numpy and scipy, and this check must run before they are installed.
-_CIRCUIT_PATH = re.compile(r"submissions/[a-z0-9][a-z0-9-]{0,127}/" + re.escape(CIRCUIT_FILE))
+_SUBMISSION_PATH = re.compile(r"submissions/[a-z0-9][a-z0-9-]{0,127}/([^/]+)")
 
 # Where the other PRs' heads are fetched to, inside a throwaway bare
 # repository that is deleted again before exit.
@@ -92,11 +95,27 @@ def fingerprint(data):
 
 def is_circuit(path):
     """Return whether a changed path is a submission's circuit."""
-    return _CIRCUIT_PATH.fullmatch(path) is not None
+    m = _SUBMISSION_PATH.fullmatch(path)
+    return m is not None and layout.is_circuit(m.group(1))
+
+
+def fingerprints(blobs):
+    """{path: fingerprint} for the submissions in {circuit path: bytes}.
+
+    A single circuit is named by its path, a family entry by its directory.
+    """
+    entries = {}
+    for path, data in blobs.items():
+        directory, name = path.rsplit("/", 1)
+        if name == layout.CIRCUIT_FILE:
+            entries[path] = {name: fingerprint(data)}
+        else:
+            entries.setdefault(directory + "/", {})[name] = fingerprint(data)
+    return {where: layout.fingerprint(hashes) for where, hashes in entries.items()}
 
 
 def changed_circuits(root, base):
-    """Return the submissions/<id>/circuit.txt paths the PR adds or modifies relative to `base`.
+    """Return the paths of the submission circuits the PR adds or modifies relative to `base`.
 
     Three-dot, so only the PR's own side of the diff counts; a deletion carries
     no circuit to compare.
@@ -139,8 +158,9 @@ def base_circuits(root, base):
     out = _run_text(["git", "ls-tree", "-z", "-r", "--name-only", base, "--", "submissions/"], cwd=root)
     paths = [f for f in out.split("\0") if is_circuit(f)]
     found = {}
-    for path, data in zip(paths, _read_blobs(root, [f"{base}:{p}" for p in paths])):
-        found.setdefault(fingerprint(data), []).append(path)
+    blobs = dict(zip(paths, _read_blobs(root, [f"{base}:{p}" for p in paths])))
+    for where, fp in fingerprints(blobs).items():
+        found.setdefault(fp, []).append(where)
     return found
 
 
@@ -167,7 +187,7 @@ def open_prs(repo, exclude):
 
 
 def pr_circuits(repo, number):
-    """Return the submissions/<id>/circuit.txt paths PR `number` adds or modifies."""
+    """Return the paths of the submission circuits PR `number` adds or modifies."""
     out = _run_text(
         [
             "gh",
@@ -371,10 +391,11 @@ def main(argv=None):
     for path in changed:
         try:
             with open(os.path.join(args.root, path), "rb") as f:
-                mine[path] = fingerprint(f.read())
+                mine[path] = f.read()
         except OSError as e:
             print(f"could not read {path} ({e}); failing closed")
             return 1
+    mine = fingerprints(mine)
 
     try:
         on_base = base_collisions(mine, base_circuits(args.root, args.base))
@@ -413,13 +434,15 @@ def main(argv=None):
             return 1
         try:
             for number in sorted(files):
+                blobs = {}
                 for path in files[number]:
                     try:
-                        others.append((number, path, fingerprint(pr_circuit(store, number, path))))
+                        blobs[path] = pr_circuit(store, number, path)
                     except Exception as e:
                         print(f"::error::could not read {path} in #{number} ({type(e).__name__}: {e}); "
                               "failing closed")
                         return 1
+                others += [(number, where, fp) for where, fp in fingerprints(blobs).items()]
         finally:
             drop_heads(store, sorted(files))
 

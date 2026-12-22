@@ -50,6 +50,16 @@ The scope check accepts submission changes next to a change of `suite/suite.json
 
 A merged entry that is not a baseline stays immutable, and cannot be relabelled as one. The `checks` job runs `main`'s verifier. It verifies a new baseline's circuit if `main` already has the task, and otherwise reports the baseline as deferred. The required `tests` job verifies every entry in full, under the pull request's own suite.
 
+### Adding a family
+
+A family is an entry of `families` in `suite/suite.json`, with an `id`, `track`, `role`, `description` and `members`. Each member has:
+
+- `label`, which names its circuit file: `8q` for `circuit.8q.txt`;
+- `task_id`, a pinned task file under `suite/tasks/` listed in `suite/tasks/MANIFEST.json`. It is not listed under `tasks`, so nobody can enter it on its own;
+- `size`, its number of system qubits, and `scored`, the same for every member of one size.
+
+Give a size several members, such as different random fields, and an entry's figure there is the worst of them. `verify.load_family` refuses a malformed family. A family entry is verified one member after another, and the pull-request check stops after 10 minutes, so the members' caps must fit that together. `suite/generate/build_suite.py` and `calibration/calibrate_caps.py` do not build families yet.
+
 ## Regenerating the baselines
 
 `baselines/baselines.py` tunes each variant against the verifier, with a verified error of at most 0.98 ε. It skips a variant that another variant of the same task matches or beats. `--rebuild` checks that every committed baseline still rebuilds byte for byte from its recipe; the tests run it.

@@ -33,6 +33,10 @@ one gate per line). The verifier:
      empirical unitarity drift ||V^dag V - I||_2, and awards
      `numerically_checked` iff eps_op + m <= epsilon.
 
+A family entry holds one circuit per member of a family listed in suite.json,
+each checked exactly as above. It passes only if every member does, and its
+receipt gives the worst figure on each axis at each size.
+
 The margin m = max(floor, drift_factor * drift + per_gate * gates), pinned in
 suite.json, is an empirical allowance for complex128 rounding, not a proven
 bound on it. The reference unitary expm(-iHt) is cross-checked against an
@@ -58,6 +62,7 @@ from scipy.linalg import expm
 from scipy.optimize import minimize_scalar
 
 import envelope_schema
+import layout
 from hamiltonian import hamiltonian_matrix
 
 HERE = pathlib.Path(__file__).parent.resolve()
@@ -65,8 +70,11 @@ ROOT = HERE.parent
 SUITE_DIR = ROOT / "suite"
 TASKS_DIR = SUITE_DIR / "tasks"
 CHALLENGE_ID = "ft.block-synthesis"
-CIRCUIT_FILE = "circuit.txt"
-ENVELOPE_FILE = "submission.json"
+CIRCUIT_FILE = layout.CIRCUIT_FILE
+ENVELOPE_FILE = layout.ENVELOPE_FILE
+CIRCUIT_KIND = "synthesis-circuit"
+FAMILY_KIND = "synthesis-circuit-family"
+RANKED_AXES = ("t_count", "t_depth", "ancillas")
 CIRCUIT_MAGIC = "synthesis-circuit 2"
 ALLOWED_1Q = {"H", "S", "Sdg", "X", "Y", "Z", "T", "Tdg"}
 ALLOWED_2Q = {"CNOT", "CZ"}
@@ -118,6 +126,7 @@ VERIFIER_FILES = (
     "verify/verify.py",
     "verify/hamiltonian.py",
     "verify/frontier.py",
+    "verify/layout.py",
     "verify/envelope_schema.py",
     "schemas/submission.schema.json",
     "schemas/PINS.json",
@@ -154,6 +163,55 @@ def load_task(tid: str):
     if sha256_file(tpath) != manifest["tasks"][tid]["sha256"]:
         raise RuntimeError(f"{tid}.json: digest does not match MANIFEST.json")
     return json.loads(tpath.read_text()), manifest_digest
+
+
+def load_family(suite: dict, family_id):
+    """A family from suite.json with its member tasks loaded, or ValueError if there is none of that id.
+
+    Each member of the result adds "task", the pinned task, to the label, size
+    and scored flag suite.json gives it. A malformed family is a fault in
+    trusted files and raises RuntimeError.
+    """
+    meta = next((f for f in suite.get("families", []) if f["id"] == family_id), None)
+    if meta is None:
+        raise ValueError(f"unknown family id: {family_id!r}")
+
+    def fault(why):
+        return RuntimeError(f"suite.json: family {family_id}: {why}")
+
+    members, scored_at = [], {}
+    for m in meta["members"]:
+        if not layout.LABEL_RE.fullmatch(m["label"]):
+            raise fault(f"bad member label {m['label']!r}")
+        if not isinstance(m["scored"], bool) or scored_at.setdefault(m["size"], m["scored"]) != m["scored"]:
+            raise fault(f"scored must be true or false, and the same for every member of size {m['size']}")
+        task, _ = load_task(m["task_id"])
+        if task["system_qubits"] != m["size"]:
+            raise fault(f"member {m['label']} has {task['system_qubits']} system qubits, not {m['size']}")
+        if task["track"] != meta["track"]:
+            raise fault(f"member {m['label']} is on track {task['track']}")
+        members.append({**m, "task": task})
+    singles = {t["id"] for t in suite.get("tasks", [])}
+    ids, labels = [m["task_id"] for m in members], [m["label"] for m in members]
+    if len(members) < 2 or len(set(ids)) != len(ids) or len(set(labels)) != len(labels) or singles & set(ids):
+        raise fault("needs at least two members, with distinct labels and tasks that are not tasks of their own")
+    if not any(scored_at.values()):
+        raise fault("no size is scored")
+    return {**meta, "members": members}
+
+
+def family_sizes(family: dict, resources: dict):
+    """The figures a family entry is ranked on, from {member label: resources}, in ascending size.
+
+    At each size every axis is the worst over that size's members, so a circuit
+    cannot win on one lucky member.
+    """
+    out = []
+    for size in sorted({m["size"] for m in family["members"]}):
+        here = [m for m in family["members"] if m["size"] == size]
+        out.append({"size": size, "scored": here[0]["scored"], "members": [m["label"] for m in here],
+                    "resources": {a: max(resources[m["label"]][a] for m in here) for a in RANKED_AXES}})
+    return out
 
 
 def _reject_duplicate_keys(pairs):
@@ -850,7 +908,33 @@ def accepted_suite_versions(suite: dict, *, require_current: bool = False):
 
 def check_envelope(env: dict, sub_id: str, circuit: dict, artifact_sha256: str, suite: dict, *,
                    require_current_version: bool = False):
-    """Cross-check the fields of submission.json the verdict relies on. Returns a reason or None.
+    """Cross-check the submission.json of a single-task entry. Returns a reason or None."""
+    task_id = circuit["task_id"]
+    meta = next((t for t in suite.get("tasks", []) if t.get("id") == task_id), None)
+    return _envelope_problem(env, sub_id, suite, [task_id], "the task this circuit names", meta,
+                             {"kind": CIRCUIT_KIND, "path": CIRCUIT_FILE, "sha256": artifact_sha256},
+                             require_current_version)
+
+
+def check_family_envelope(env: dict, sub_id: str, family: dict, hashes: dict, suite: dict, *,
+                          require_current_version: bool = False):
+    """Cross-check the submission.json of a family entry. Returns a reason or None.
+
+    `hashes` maps each member's circuit file to its SHA-256.
+    """
+    return _envelope_problem(env, sub_id, suite, [m["task_id"] for m in family["members"]],
+                             "the family's members in order", family, family_artifact(hashes),
+                             require_current_version)
+
+
+def family_artifact(hashes: dict):
+    """The artifact field of a family entry: every circuit file's SHA-256, and one fingerprint for them all."""
+    return {"kind": FAMILY_KIND, "path": ".", "sha256": layout.fingerprint(hashes),
+            "files": {name: hashes[name] for name in sorted(hashes)}}
+
+
+def _envelope_problem(env, sub_id, suite, task_ids, task_ids_are, meta, artifact, require_current_version):
+    """The checks both kinds of entry share. `meta` is the task or family in suite.json, or None if unknown.
 
     The whole envelope is first validated against the vendored common schema
     (schemas/submission.schema.json, pinned in schemas/PINS.json); these checks
@@ -875,13 +959,12 @@ def check_envelope(env: dict, sub_id: str, circuit: dict, artifact_sha256: str, 
         if len(allowed_versions) == 1:
             return f"challenge_version must be {allowed_versions[0]!r}"
         return f"challenge_version must be one of {list(allowed_versions)!r}"
-    want_task = f"{circuit['task_id']}@{env_version}"
-    if env.get("task_ids") != [want_task]:
-        return f"task_ids must be [{want_task!r}], the task this circuit names at suite version {env_version!r}"
-    suite_task = next((t for t in suite.get("tasks", []) if t.get("id") == circuit["task_id"]), None)
-    if suite_task is None:
-        return f"unknown task {circuit['task_id']!r}"
-    want_track = suite_task["track"]
+    want_tasks = [f"{tid}@{env_version}" for tid in task_ids]
+    if env.get("task_ids") != want_tasks:
+        return f"task_ids must be {want_tasks!r}, {task_ids_are} at suite version {env_version!r}"
+    if meta is None:
+        return f"unknown task {task_ids[0]!r}"
+    want_track = meta["track"]
     if env.get("track_id") != want_track:
         return f"track_id {env.get('track_id')!r} must match the task's track {want_track!r}"
     method = env.get("method")
@@ -892,10 +975,12 @@ def check_envelope(env: dict, sub_id: str, circuit: dict, artifact_sha256: str, 
     if not isinstance(tags, list) or not all(isinstance(x, str) and x in vocab for x in tags):
         return f"method.tags must be a list of tags from method_tags in suite.json: {sorted(vocab)}"
     art = env.get("artifact")
-    if not isinstance(art, dict) or art.get("path") != CIRCUIT_FILE or art.get("kind") != "synthesis-circuit":
-        return f"artifact must be {{'kind': 'synthesis-circuit', 'path': {CIRCUIT_FILE!r}, ...}}"
-    if art.get("sha256") != artifact_sha256:
-        return f"artifact.sha256 does not match {CIRCUIT_FILE}"
+    if not isinstance(art, dict) or art.get("path") != artifact["path"] or art.get("kind") != artifact["kind"]:
+        return f"artifact must be {{'kind': {artifact['kind']!r}, 'path': {artifact['path']!r}, ...}}"
+    if art.get("files") != artifact.get("files") and "files" in artifact:
+        return "artifact.files must give the SHA-256 of each member's circuit file, and nothing else"
+    if art.get("sha256") != artifact["sha256"]:
+        return "artifact.sha256 does not match " + ("the circuit files" if "files" in artifact else CIRCUIT_FILE)
     # A rule for new entries only, like the current version: committed entries are immutable.
     if require_current_version and env.get("baseline") is not True and "training_regime" not in env:
         return ("training_regime is required: \"instance_specific\" when anything beyond the number of steps and one "
@@ -903,8 +988,128 @@ def check_envelope(env: dict, sub_id: str, circuit: dict, artifact_sha256: str, 
     return None
 
 
+def is_family_envelope(raw_env: bytes) -> bool:
+    """Whether submission.json says the entry is for a family. Unreadable JSON does not."""
+    try:
+        art = parse_strict_json(raw_env).get("artifact")
+    except ValueError:
+        return False
+    return isinstance(art, dict) and art.get("kind") == FAMILY_KIND
+
+
+def read_family_entry(path, sub_id: str, env: dict, suite: dict, *, require_current_version: bool = False):
+    """Read a family entry and check everything short of its circuits' caps and error.
+
+    Returns (family, {member label: circuit}, {circuit file: SHA-256}). Raises
+    ValueError with the reason if the entry is refused.
+    """
+    path = pathlib.Path(path)
+    family = load_family(suite, env.get("family_id"))
+    want = {layout.member_file(m["label"]) for m in family["members"]}
+    held = {p.name for p in path.iterdir()} - {ENVELOPE_FILE}
+    if held != want:
+        raise ValueError(f"a {family['id']} entry has one circuit file per member; "
+                         f"missing {sorted(want - held)}, unexpected {sorted(held - want)}")
+    circuits, hashes = {}, {}
+    for m in family["members"]:
+        name = layout.member_file(m["label"])
+        raw = _read_regular(path / name, MAX_CIRCUIT_BYTES, name)
+        if isinstance(raw, str):
+            raise ValueError(raw)
+        try:
+            circuit = parse_circuit_text(raw)
+        except ValueError as e:
+            raise ValueError(f"{name}: {e}") from None
+        if circuit["task_id"] != m["task_id"]:
+            raise ValueError(f"{name}: the circuit names task {circuit['task_id']!r}, "
+                             f"but member {m['label']} is {m['task_id']!r}")
+        circuits[m["label"]], hashes[name] = circuit, sha256_bytes(raw)
+    reason = check_family_envelope(env, sub_id, family, hashes, suite,
+                                   require_current_version=require_current_version)
+    if reason:
+        raise ValueError(reason)
+    return family, circuits, hashes
+
+
+def structural_family_entry(path, suite: dict):
+    """A family entry's ranked figures without simulating it, or None if it is not a well-formed family entry.
+
+    The caps and the envelope are checked, the error is not.
+    """
+    path = pathlib.Path(path)
+    raw_env = _read_regular(path / ENVELOPE_FILE, MAX_ENVELOPE_BYTES, ENVELOPE_FILE)
+    if isinstance(raw_env, str) or not is_family_envelope(raw_env):
+        return None
+    try:
+        family, circuits, hashes = read_family_entry(path, path.name, parse_strict_json(raw_env), suite)
+        resources = {m["label"]: count_resources(*validate_circuit_structure(circuits[m["label"]], m["task"], suite))
+                     for m in family["members"]}
+    except (OSError, ValueError):
+        return None
+    return {"submission_id": path.name, "family_id": family["id"], "task_role": family["role"], "passed": True,
+            "baseline": path.name in suite.get("baselines", []), "artifact_sha256": layout.fingerprint(hashes),
+            "sizes": family_sizes(family, resources)}
+
+
+def _verify_family_dir(path, sub_id, env, t0, require_current_version):
+    """Verify a family entry. Every member is checked, so the receipt names each one that fails."""
+    suite = load_suite()
+    try:
+        family, circuits, hashes = read_family_entry(path, sub_id, env, suite,
+                                                     require_current_version=require_current_version)
+    except ValueError as e:
+        fid = env.get("family_id")
+        return {**_rejection(str(e), t0, submission_id=sub_id), "family_id": fid if isinstance(fid, str) else None}
+    members = {}
+    for m in family["members"]:
+        r = verify_circuit(circuits[m["label"]], submission_id=sub_id,
+                           artifact_sha256=hashes[layout.member_file(m["label"])])
+        members[m["label"]] = {"size": m["size"], "scored": m["scored"],
+                               **{k: r.get(k) for k in ("task_id", "task_sha256", "artifact_sha256", "passed", "reason",
+                                                        "evidence", "resources", "error", "fused_ops", "dense_ops",
+                                                        "verify_seconds")}}
+    failed = [f"member {label}: {r['reason']}" for label, r in members.items() if not r["passed"]]
+    res = _rejection("; ".join(failed) or None, t0, submission_id=sub_id, artifact_sha256=layout.fingerprint(hashes),
+                     manifest_sha256=sha256_file(TASKS_DIR / "MANIFEST.json"))
+    res.update({
+        "track_id": family["track"],
+        "task_role": family["role"],
+        "family_id": family["id"],
+        "environment": _environment(),
+        "passed": not failed,
+        # Only what every member earned.
+        "evidence": [x for x in next(iter(members.values()))["evidence"]
+                     if all(x in r["evidence"] for r in members.values())],
+        "members": members,
+        "baseline": sub_id in suite.get("baselines", []),
+    })
+    if not failed:
+        res["sizes"] = family_sizes(family, {label: r["resources"] for label, r in members.items()})
+    return res
+
+
+def figures(receipt: dict) -> str:
+    """The ranked figures and the error of a passed receipt, on one line."""
+    line = "T-count {t_count}, T-depth {t_depth}, ancillas {ancillas}"
+    if "sizes" not in receipt:
+        return (line.format(**receipt["resources"])
+                + f", error {receipt['error']['achieved_error']:.3e} on {receipt['task_id']}")
+    worst = max(m["error"]["achieved_error"] for m in receipt["members"].values())
+    return ("; ".join(f"{s['size']} qubits{'' if s['scored'] else ' (not scored)'}: " + line.format(**s["resources"])
+                      for s in receipt["sizes"]) + f"; largest error {worst:.3e} on {receipt['family_id']}")
+
+
+def _environment():
+    return {
+        "python": platform.python_version(),
+        "machine": platform.machine(),
+        "numpy": version("numpy"),
+        "scipy": version("scipy"),
+    }
+
+
 def verify_submission_dir(path, *, require_current_version: bool = False):
-    """Verify submissions/<id>/: the envelope, the circuit, and that they agree."""
+    """Verify submissions/<id>/: the envelope, the circuit or circuits, and that they agree."""
     t0 = time.perf_counter()
     path = pathlib.Path(path)
     try:
@@ -923,6 +1128,8 @@ def verify_submission_dir(path, *, require_current_version: bool = False):
     raw_env = _read_regular(path / ENVELOPE_FILE, MAX_ENVELOPE_BYTES, ENVELOPE_FILE)
     if isinstance(raw_env, str):
         return _rejection(raw_env, t0, submission_id=sub_id)
+    if is_family_envelope(raw_env):
+        return _verify_family_dir(path, sub_id, parse_strict_json(raw_env), t0, require_current_version)
     raw = _read_regular(path / CIRCUIT_FILE, MAX_CIRCUIT_BYTES, CIRCUIT_FILE)
     if isinstance(raw, str):
         return _rejection(raw, t0, submission_id=sub_id)
@@ -1028,12 +1235,7 @@ def verify_circuit(circuit: dict, *, submission_id=None, task=None, U_tgt=None, 
                 if passed else None
             ),
         },
-        "environment": {
-            "python": platform.python_version(),
-            "machine": platform.machine(),
-            "numpy": version("numpy"),
-            "scipy": version("scipy"),
-        },
+        "environment": _environment(),
         "passed": passed,
         "reason": reason,
         "evidence": evidence,

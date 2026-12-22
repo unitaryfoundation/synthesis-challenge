@@ -6,7 +6,8 @@
     python cli/synth.py import-qasm <file.qasm> [--out gates.json]
     python cli/synth.py new <task-id> <id> (--gates gates.json | --qasm circuit.qasm)
         --author @you --method "what you did" [--tag T ...]
-        [--training-regime general|instance_specific] [--dry-run] [--json]
+        --training-regime general|instance_specific [--dry-run] [--json]
+    python cli/synth.py new <family-id> <id> --member 8q=a.json --member 10q=b.qasm ...
     python cli/synth.py verify <id> [--json]
     python cli/synth.py format
     python cli/synth.py preflight --author <github-login>
@@ -15,7 +16,7 @@
 `new` writes submissions/<id>/circuit.txt from a JSON gate list or OpenQASM 2.0
 Clifford+T file using the verifier's own writer, writes the envelope in
 canonical form, verifies the result, and compares it against the task's local
-Pareto frontier. `preflight` runs exactly the checks CI runs on a pull request
+Pareto frontier. For a family it takes one circuit per member. `preflight` runs exactly the checks CI runs on a pull request
 and then the verifier on every added submission. `hooks` points git at
 `.githooks/`, installing both `.githooks/pre-commit` (fast staged submission
 check) and `.githooks/pre-push` (offline preflight).
@@ -34,6 +35,7 @@ ROOT = HERE.parent
 sys.path.insert(0, str(ROOT / "verify"))
 sys.path.insert(0, str(HERE))
 import frontier  # noqa: E402
+import layout  # noqa: E402
 import qasm_import  # noqa: E402
 import verify  # noqa: E402
 
@@ -169,8 +171,24 @@ def _scan_task_entries(root=ROOT, task_id=None):
     return by_task
 
 
+def _family_ids():
+    return [f["id"] for f in verify.load_suite().get("families", [])]
+
+
+def _scan_family_entries(root, family_id):
+    """The committed entries of one family, on the terms of _scan_task_entries."""
+    subs_dir = pathlib.Path(root) / "submissions"
+    if not subs_dir.is_dir():
+        return []
+    suite, tracked = verify.load_suite(), _tracked_submission_ids(root)
+    entries = [verify.structural_family_entry(d, suite) for d in sorted(subs_dir.iterdir())
+               if verify.SUBMISSION_ID_RE.fullmatch(d.name) and d.is_dir() and not d.is_symlink()
+               and (tracked is None or d.name in tracked)]
+    return [e for e in entries if e and e["family_id"] == family_id]
+
+
 def compare_to_frontier(task_id: str, receipt: dict, *, root=ROOT, exclude_id=None):
-    """Compare a passing receipt against existing local entries on `task_id`."""
+    """Compare a passing receipt against existing local entries on its task, or on its family."""
     if not receipt.get("passed"):
         return {
             "status": "invalid",
@@ -180,8 +198,9 @@ def compare_to_frontier(task_id: str, receipt: dict, *, root=ROOT, exclude_id=No
             "beats": [],
             "summary": "not valid",
         }
-    existing = [e for e in _scan_task_entries(root, task_id=task_id).get(task_id, [])
-                if e["submission_id"] != exclude_id]
+    found = (_scan_family_entries(root, receipt["family_id"]) if "sizes" in receipt
+             else _scan_task_entries(root, task_id=task_id).get(task_id, []))
+    existing = [e for e in found if e["submission_id"] != exclude_id]
     duplicates = sorted(e["submission_id"] for e in existing
                         if receipt.get("artifact_sha256") and e.get("artifact_sha256") == receipt["artifact_sha256"])
     if duplicates:
@@ -237,18 +256,39 @@ def _read_input(path):
         sys.exit(f"cannot read {path}: {e}")
 
 
-def _load_gates_from_args(args):
-    if args.qasm:
-        raw = _read_input(args.qasm)
+def _load_gates(path, *, qasm):
+    raw = _read_input(path)
+    if qasm:
         try:
             qasm_qubits, gates = qasm_import.parse_qasm2(raw)
         except ValueError as e:
-            sys.exit(f"OpenQASM import error in {args.qasm}: {e}")
+            sys.exit(f"OpenQASM import error in {path}: {e}")
         return gates, qasm_qubits
     try:
-        return json.loads(_read_input(args.gates)), 0
+        return json.loads(raw), 0
     except ValueError as e:
-        sys.exit(f"{args.gates} is not valid JSON: {e}")
+        sys.exit(f"{path} is not valid JSON: {e}")
+
+
+def _circuit_text(task, gates, qasm_qubits):
+    n_qubits = 1 + max(q for g in gates for q in g[1:]) if gates else task["target_qubits"]
+    return verify.dumps_circuit(task["id"], max(n_qubits, qasm_qubits, task["target_qubits"]), gates)
+
+
+def _member_paths(family, given):
+    """{label: path} from the --member LABEL=PATH options, one for every member of the family."""
+    paths = {}
+    for item in given:
+        label, sep, path = item.partition("=")
+        if not sep or not path:
+            sys.exit(f"--member {item!r}: write it as LABEL=PATH")
+        if label in paths:
+            sys.exit(f"--member {label} is given twice")
+        paths[label] = path
+    want = [m["label"] for m in family["members"]]
+    if set(paths) != set(want):
+        sys.exit(f"{family['id']} needs one --member LABEL=PATH for each of: {', '.join(want)}")
+    return paths
 
 
 def cmd_tasks(args):
@@ -273,8 +313,12 @@ def cmd_tasks(args):
             "best_t_depth": min((e["resources"]["t_depth"] for e in ents), default=None),
             "frontier_size": len(fr),
         })
+    families = [{"family_id": f["id"], "track": f["track"], "role": f["role"],
+                 "members": [{k: m[k] for k in ("label", "size", "scored", "task_id")} for m in f["members"]],
+                 "entries": len(_scan_family_entries(ROOT, f["id"]))} for f in suite.get("families", [])]
     if args.json:
-        print(json.dumps({"suite_version": suite["version"], "note": LOCAL_NOTE, "tasks": rows}, indent=1))
+        print(json.dumps({"suite_version": suite["version"], "note": LOCAL_NOTE, "tasks": rows,
+                          "families": families}, indent=1))
         return 0
     print(f"{'Task':<56} {'Role':<10} {'Q':>3} {'Anc':>3} {'t':>5} {'Best T':>9} {'Best D':>8} {'Entries':>7}")
     print("-" * 108)
@@ -283,11 +327,36 @@ def cmd_tasks(args):
         bd = f"{r['best_t_depth']:,}" if r["best_t_depth"] is not None else "-"
         print(f"{r['task_id']:<56} {r['role']:<10} {r['target_qubits']:>3} {r['max_ancillas']:>3} "
               f"{r['t']:>5} {bt:>9} {bd:>8} {r['entries']:>7}")
+    for f in families:
+        print(f"\nFamily {f['family_id']} ({f['role']}, {f['entries']} entries)")
+        for m in f["members"]:
+            print(f"  {m['label']:<16} {m['size']:>3} qubits  {'scored' if m['scored'] else 'shown only':<10}  {m['task_id']}")
     print(f"\n({LOCAL_NOTE})")
     return 0
 
 
+def _family_frontier(family_id, as_json):
+    ents = _scan_family_entries(ROOT, family_id)
+    fr = frontier.board_order(frontier.pareto_frontier(ents))
+    if as_json:
+        print(json.dumps({"family_id": family_id, "note": LOCAL_NOTE,
+                          "frontier": [{k: e[k] for k in ("submission_id", "baseline", "sizes")} for e in fr]}, indent=1))
+        return 0
+    print(f"Family: {family_id}\n({LOCAL_NOTE})\n\nPareto frontier over every scored size:")
+    if not fr:
+        print("  (no entries)")
+    for e in fr:
+        print(f"  {e['submission_id']}{' [baseline]' if e['baseline'] else ''}")
+        for s in e["sizes"]:
+            r = s["resources"]
+            print(f"    {s['size']:>3} qubits  T={r['t_count']:>8,}  D={r['t_depth']:>7,}  anc={r['ancillas']}"
+                  + ("" if s["scored"] else "  (not scored)"))
+    return 0
+
+
 def cmd_frontier(args):
+    if args.task_id in _family_ids():
+        return _family_frontier(args.task_id, args.json)
     task, _ = verify.load_task(args.task_id)
     ents = _scan_task_entries(ROOT, task_id=task["id"]).get(task["id"], [])
     fr = frontier.board_order(frontier.pareto_frontier(ents))
@@ -396,6 +465,8 @@ def targets(entries, points, max_ancillas, bar):
 
 def cmd_targets(args):
     suite = verify.load_suite()
+    if args.task_id in _family_ids():
+        sys.exit("targets covers single tasks only; `frontier` shows a family's entries at each size")
     wanted = [verify.load_task(args.task_id)[0]["id"]] if args.task_id else [t["id"] for t in suite["tasks"]]
     by_task = _scan_task_entries(ROOT, task_id=args.task_id)
     result = []
@@ -449,7 +520,10 @@ def cmd_new(args):
     import check_authorship
 
     suite = verify.load_suite()
-    task, _ = verify.load_task(args.task_id)
+    in_family = args.task_id in _family_ids()
+    if in_family != bool(args.member):
+        sys.exit(f"{args.task_id} is " + ("a family: give one --member LABEL=PATH per member" if in_family
+                                          else "not a family: give its circuit with --gates or --qasm"))
     if not verify.SUBMISSION_ID_RE.fullmatch(args.id):
         sys.exit(f"id {args.id!r} must be 1-128 characters of lowercase [a-z0-9-]")
     if args.id in suite["baselines"]:
@@ -457,22 +531,32 @@ def cmd_new(args):
     d = ROOT / "submissions" / args.id
     if d.exists() or d.is_symlink():
         sys.exit(f"{d} already exists: entries are never edited, pick a new id")
-    gates, qasm_qubits = _load_gates_from_args(args)
-    n_qubits = 1 + max(q for g in gates for q in g[1:]) if gates else task["target_qubits"]
-    n_qubits = max(n_qubits, qasm_qubits, task["target_qubits"])
-    text = verify.dumps_circuit(task["id"], n_qubits, gates)
+    if in_family:
+        family = verify.load_family(suite, args.task_id)
+        paths = _member_paths(family, args.member)
+        texts = {layout.member_file(m["label"]): _circuit_text(m["task"], *_load_gates(
+            paths[m["label"]], qasm=paths[m["label"]].endswith(".qasm"))) for m in family["members"]}
+        track, task_ids = family["track"], [m["task_id"] for m in family["members"]]
+        artifact = verify.family_artifact({n: verify.sha256_bytes(t.encode("ascii")) for n, t in texts.items()})
+    else:
+        task, _ = verify.load_task(args.task_id)
+        text = _circuit_text(task, *_load_gates(args.qasm or args.gates, qasm=bool(args.qasm)))
+        texts = {verify.CIRCUIT_FILE: text}
+        track, task_ids = task["track"], [task["id"]]
+        artifact = {"kind": verify.CIRCUIT_KIND, "path": verify.CIRCUIT_FILE,
+                    "sha256": verify.sha256_bytes(text.encode("ascii"))}
     authors = [a if a.startswith("@") else "@" + a for a in args.author]
     env = {
         "schema_version": "0.1.0",
         "challenge_id": verify.CHALLENGE_ID,
         "challenge_version": suite["version"],
-        "track_id": task["track"],
-        "task_ids": [f"{task['id']}@{suite['version']}"],
+        "track_id": track,
+        **({"family_id": args.task_id} if in_family else {}),
+        "task_ids": [f"{tid}@{suite['version']}" for tid in task_ids],
         "submission_id": args.id,
         "authors": authors,
         "method": {"name": args.method, "tags": args.tag},
-        "artifact": {"kind": "synthesis-circuit", "path": verify.CIRCUIT_FILE,
-                     "sha256": verify.sha256_bytes(text.encode("ascii"))},
+        "artifact": artifact,
         "provenance": {"source_repository": args.source_repository, "source_revision": args.source_revision},
         "training_regime": args.training_regime,
     }
@@ -492,7 +576,8 @@ def cmd_new(args):
     with tempfile.TemporaryDirectory(prefix="synth-stage-") as stage:
         staged = pathlib.Path(stage) / args.id
         staged.mkdir()
-        (staged / verify.CIRCUIT_FILE).write_text(text, encoding="ascii")
+        for name, text in texts.items():
+            (staged / name).write_text(text, encoding="ascii")
         (staged / verify.ENVELOPE_FILE).write_text(env_text, encoding="utf-8")
         r = verify.verify_submission_dir(staged, require_current_version=True)
     if not r["passed"]:
@@ -506,7 +591,8 @@ def cmd_new(args):
     written = False
     if not args.dry_run:
         d.mkdir(parents=True)
-        (d / verify.CIRCUIT_FILE).write_text(text, encoding="ascii")
+        for name, text in texts.items():
+            (d / name).write_text(text, encoding="ascii")
         (d / verify.ENVELOPE_FILE).write_text(env_text, encoding="utf-8")
         written = True
     return _print_receipt(r, cmp=cmp, as_json=args.json, written=written, dry_run=bool(args.dry_run))
@@ -523,10 +609,8 @@ def _print_receipt(r, *, cmp=None, as_json=False, written=None, dry_run=False):
         print(json.dumps(payload, indent=1))
         return 0 if r["passed"] else 1
     if r["passed"]:
-        res = r["resources"]
         prefix = "passed (dry-run)" if dry_run else "passed"
-        print(f"{prefix}: T-count {res['t_count']}, T-depth {res['t_depth']}, ancillas {res['ancillas']}, "
-              f"error {r['error']['achieved_error']:.3e} on {r['task_id']}")
+        print(f"{prefix}: {verify.figures(r)}")
         if cmp is not None:
             print(f"frontier: {cmp['summary']}")
             if cmp.get("note"):
@@ -708,11 +792,14 @@ def main(argv=None):
     p.set_defaults(fn=cmd_import_qasm)
 
     p = sub.add_parser("new", help="write and verify a new submission from a JSON gate list or OpenQASM 2.0 file")
-    p.add_argument("task_id")
+    p.add_argument("task_id", help="a task id, or a family id with --member")
     p.add_argument("id")
     src = p.add_mutually_exclusive_group(required=True)
     src.add_argument("--gates", help="JSON file: a list of gates such as [\"H\", 0] or [\"CNOT\", 0, 1]")
     src.add_argument("--qasm", help="OpenQASM 2.0 file using the Clifford+T gate set")
+    src.add_argument("--member", action="append", metavar="LABEL=PATH",
+                     help="for a family: the circuit of one member, as OpenQASM if the path ends in .qasm and as a "
+                          "JSON gate list otherwise; repeat for every member")
     p.add_argument("--author", action="append", required=True, help="GitHub handle; repeat for co-authors")
     p.add_argument("--method", required=True, help="what you did, in a few words")
     p.add_argument("--tag", action="append", default=[], help="a tag from method_tags in suite/suite.json")

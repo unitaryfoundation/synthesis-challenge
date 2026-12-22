@@ -475,11 +475,14 @@ def misnamed_fieldnotes(base, root):
 
 
 def suite_task_ids(root):
-    """The task ids of the tree's suite.json, or None if it has no readable one."""
+    """The task, family and family-member ids of the tree's suite.json, or None if it has no readable one."""
     try:
         with open(os.path.join(root, "suite", "suite.json"), encoding="utf-8") as f:
-            return {t["id"] for t in json.load(f)["tasks"]}
-    except (OSError, ValueError, KeyError, TypeError):
+            suite = json.load(f)
+        families = suite.get("families", [])
+        return ({t["id"] for t in suite["tasks"]} | {f["id"] for f in families}
+                | {m["task_id"] for f in families for m in f["members"]})
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
 
 
@@ -535,7 +538,8 @@ def added_lines(base, root):
     try:
         out = subprocess.check_output(
             ["git", "-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--no-renames", "-U0",
-             f"{base}...HEAD", "--", ".", ":(exclude)submissions/*/circuit.txt"],
+             f"{base}...HEAD", "--", ".", ":(exclude)submissions/*/circuit.txt",
+             ":(exclude)submissions/*/circuit.*.txt"],
             cwd=root, text=True, errors="replace",
         )
     except Exception as e:

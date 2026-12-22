@@ -96,6 +96,8 @@ def known_task_circuit(directory):
 
 def matched_or_beaten_by(receipt, submissions_dir):
     """Ids of the other entries in `submissions_dir` at least as good as `receipt` on every ranked figure."""
+    if "sizes" in receipt:
+        return _families_matching_or_beating(receipt, submissions_dir)
     task, _ = verify.load_task(receipt["task_id"])
     suite, mine, found = verify.load_suite(), frontier.vector(receipt), []
     for path in sorted(pathlib.Path(submissions_dir).glob(f"*/{verify.CIRCUIT_FILE}")):
@@ -110,6 +112,16 @@ def matched_or_beaten_by(receipt, submissions_dir):
             continue  # not an entry this verifier accepts, so nothing to compare with
         if frontier.weakly_dominates(frontier.vector({"resources": resources}), mine):
             found.append(path.parent.name)
+    return found
+
+
+def _families_matching_or_beating(receipt, submissions_dir):
+    suite, mine, found = verify.load_suite(), frontier.vector(receipt), []
+    for path in sorted(p for p in pathlib.Path(submissions_dir).glob("*/") if p.name != receipt["submission_id"]):
+        entry = verify.structural_family_entry(path, suite)
+        if (entry and entry["family_id"] == receipt["family_id"]
+                and frontier.weakly_dominates(frontier.vector(entry), mine)):
+            found.append(path.name)
     return found
 
 
@@ -204,9 +216,7 @@ def main(argv=None):
                 out.mkdir(parents=True, exist_ok=True)
                 (out / f"{sid}.receipt.json").write_text(json.dumps(res, indent=1) + "\n")
             if res["passed"]:
-                r = res["resources"]
-                print(f"ok    {sid}: T-count {r['t_count']}, T-depth {r['t_depth']}, ancillas {r['ancillas']}, "
-                      f"error {res['error']['achieved_error']:.3e} on {res['task_id']}"
+                print(f"ok    {sid}: {verify.figures(res)}"
                       + (" (a new baseline: circuit only, the tests job checks its submission.json)"
                          if sid in circuits else ""), flush=True)
                 better = [] if args.all or sid in circuits else matched_or_beaten_by(res, verify.ROOT / "submissions")

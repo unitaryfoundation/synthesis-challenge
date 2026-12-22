@@ -11,7 +11,7 @@ import json
 from fractions import Fraction
 
 from site_charts import running_best_svg
-from site_data import BADGE_INFO, best, frontmatter
+from site_data import BADGE_INFO, best, frontmatter, layout
 from site_render import REPO, SITE_NAME, SITE_URL, authors_compact, authors_html, draft_banner, head, json_for_html, \
     md_to_html, page_footer, page_hero, safe_url
 
@@ -262,21 +262,57 @@ def task_page(board, tid):
     return "\n".join(P)
 
 
+def _advances_at(sig):
+    return "; ".join(f"{axis} at {', '.join(map(str, sizes))} qubits" for axis, sizes in sig["advances_at"].items())
+
+
+def _family_figures(receipt):
+    """A family entry's ranked figures at each size, then each member's circuit."""
+    axes = ("t_count", "t_depth", "ancillas")
+    head = "<th class=num>T-count</th><th class=num>T-depth</th><th class=num>Ancillas</th>"
+    P = []
+    if receipt.get("sizes"):
+        P.append("<h2>Ranked figures</h2><p>The worst of each size's members, on each axis.</p>"
+                 f"<table class=board><thead><tr><th>Qubits</th><th>Scored</th>{head}</tr></thead><tbody>")
+        for s in receipt["sizes"]:
+            P.append(f"<tr><td>{s['size']}</td><td>{'yes' if s['scored'] else 'no'}</td>"
+                     + "".join(f"<td class=num>{num(s['resources'][a])}</td>" for a in axes) + "</tr>")
+        P.append("</tbody></table>")
+    if receipt.get("members"):
+        P.append("<h2>Members</h2><table class=board><thead><tr><th>Member</th><th>Task</th><th>Valid</th>"
+                 f"{head}<th class=num>Error</th></tr></thead><tbody>")
+        for label, m in receipt["members"].items():
+            res = m.get("resources") or {}
+            err = (m.get("error") or {}).get("achieved_error")
+            P.append(f"<tr><td>{esc(label)}</td><td>{esc(m['task_id'])}</td><td>{'yes' if m['passed'] else 'no'}</td>"
+                     + "".join(f"<td class=num>{num(res.get(a, '-'))}</td>" for a in axes)
+                     + f"<td class=num>{'-' if err is None else f'{err:.3e}'}</td></tr>")
+        P.append("</tbody></table>")
+    return "".join(P)
+
+
 def entry_page(board, sid):
     e = board["entries"][sid]
     r = e["receipt"]
     env = e["envelope"]
     status = board["suite"].get("status")
     rel = "../"
-    P = _shell(sid, f"entries/{sid}.html", f"Entry for <a href='{task_href(e['task_id'], rel)}'>"
-               f"{esc(e['task_id'])}</a>" if e["task_id"] in board["tasks"] else "Entry", status, rel)
+    lead = "Entry"
+    if e["task_id"] in board["tasks"]:
+        lead = f"Entry for <a href='{task_href(e['task_id'], rel)}'>{esc(e['task_id'])}</a>"
+    elif e.get("family_id"):
+        lead = f"Entry for the family {esc(e['family_id'])}"
+    P = _shell(sid, f"entries/{sid}.html", lead, status, rel)
     P.append("<main class=wrap>")
     badges = badge_chips(e)
     P.append(f"<p>{level_chip(e)}{' ' + badges if badges else ''}</p>")
     if not r.get("passed"):
         P.append(f"<p><b>Not valid:</b> {esc(r.get('reason'))}</p>")
     res = r.get("resources") or {}
-    P.append("<h2>Verified resources</h2><dl class=facts>"
+    if e.get("family_id"):
+        P.append(_family_figures(r))
+    else:
+        P.append("<h2>Verified resources</h2><dl class=facts>"
              + "".join(f"<dt>{esc(k)}</dt><dd>{num(v)}</dd>" for k, v in res.items()) + "</dl>")
     if r.get("error"):
         P.append("<h2>Verified error</h2><dl class=facts>"
@@ -291,7 +327,8 @@ def entry_page(board, sid):
                  f"<dt>Board-advancing</dt><dd>{'yes' if e['board_advancing'] else 'no'}</dd>"
                  f"<dt>Witness</dt><dd>{esc(sig.get('significance_witness') or '-')}</dd>"
                  f"<dt>Advances by</dt><dd>{esc(', '.join(sig.get('advances_by') or []) or '-')}</dd>"
-                 f"<dt>Reason</dt><dd>{esc(sig.get('reason') or '-')}</dd></dl>")
+                 + (f"<dt>Advances at</dt><dd>{esc(_advances_at(sig))}</dd>" if sig.get("advances_at") else "")
+                 + f"<dt>Reason</dt><dd>{esc(sig.get('reason') or '-')}</dd></dl>")
     authors = env.get("authors") if isinstance(env.get("authors"), list) else []
     method = env.get("method") if isinstance(env.get("method"), dict) else {}
     tags = method.get("tags") if isinstance(method.get("tags"), list) else []
@@ -324,8 +361,10 @@ def entry_page(board, sid):
     P.append("</dl>")
     if e.get("note_md"):
         P.append(f"<h2>Write-up</h2><div class=note>{md_to_html(e['note_md'])}</div>")
-    P.append(f"<p><a href='{REPO}/submissions/{esc(sid)}/circuit.txt'>circuit.txt</a> &middot; "
-             f"<a href='{REPO}/submissions/{esc(sid)}/submission.json'>submission.json</a> &middot; "
+    circuits = ([layout.member_file(label) for label in r.get("members") or {}] if e.get("family_id")
+                else [layout.CIRCUIT_FILE])
+    P.append("<p>" + "".join(f"<a href='{REPO}/submissions/{esc(sid)}/{c}'>{c}</a> &middot; " for c in circuits)
+             + f"<a href='{REPO}/submissions/{esc(sid)}/submission.json'>submission.json</a> &middot; "
              f"<a href='{rel}receipts/{esc(sid)}.json'>verifier receipt</a>"
              + (f" &middot; <a href='{REPO}/recipes/{esc(sid)}.py'>rebuild recipe</a>" if e.get("has_recipe") else "")
              + "</p>")
@@ -362,6 +401,14 @@ def rules_page(board):
              "The significance frontier is the baselines plus the significant records merged before the entry, "
              "judged in merge order. Using fewer ancillas alone is not significant. "
              f"The bar is {esc(suite.get('significance_bar_status', ''))}.</p>")
+    if board["families"]:
+        P.append("<h2>Families</h2><p>A family entry has one circuit per member and is valid only if all are. Its "
+                 "figure at a size is the worst of that size's members on each axis, and nothing is summed across "
+                 "sizes. It is a record when no other entry is at least as good on every axis at every scored size "
+                 "and better on one. It is a significant record when, against one point of its significance "
+                 "frontier, it clears the bar above at one scored size or more, while at every other scored size "
+                 f"T-count and T-depth are each at most {bar} worse. Unscored sizes are verified and shown, and "
+                 "never count.</p>")
     P.append("<h2>Verified badges</h2><p>Badges are awarded strictly from verifier receipts, never self-reported "
              "fields:</p><dl class=facts>"
              + "".join(f"<dt><code>{esc(slug)}</code> ({esc(label)})</dt><dd>{esc(desc)}</dd>"
@@ -391,7 +438,8 @@ def significant_records_page(board):
         for e in sig:
             s = e["significance"]
             P.append(f"<tr><td><a href='{entry_href(e['id'])}'>{esc(e['id'])}</a></td>"
-                     f"<td><a href='{task_href(e['task_id'])}'>{esc(e['task_id'].split('.', 1)[1])}</a></td>"
+                     + (f"<td><a href='{task_href(e['task_id'])}'>{esc(e['task_id'].split('.', 1)[1])}</a></td>"
+                        if e["task_id"] else f"<td>{esc(e['family_id'].split('.', 1)[1])}</td>") +
                      f"<td>{esc(', '.join(s['advances_by']))}</td><td>{esc(s['significance_witness'])}</td>"
                      f"<td class=num>{e['merge_index'] + 1}</td></tr>")
         P.append("</tbody></table>")

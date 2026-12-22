@@ -20,6 +20,7 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "verify"))
 import frontier  # noqa: E402
+import layout  # noqa: E402
 import frontmatter  # noqa: E402  the fieldnote parser the prose check binds authors with
 import verify  # noqa: E402
 import worker_pool  # noqa: E402
@@ -196,13 +197,16 @@ def _memo_environment(root: pathlib.Path) -> dict:
 def _receipt_cache_key(d: pathlib.Path, sid: str, vhashes: dict, menv: dict):
     """Content-addressed cache key for one submission directory, or None if not regular files.
 
-    Returns (key, circuit_sha256).
+    Returns (key, circuit_sha256), with the fingerprint of all its circuits for a family entry.
+    A directory with any other file in it is not memoized: a stray file can change a family entry's verdict.
     """
-    circ = d / verify.CIRCUIT_FILE
     env = d / verify.ENVELOPE_FILE
-    if d.is_symlink() or circ.is_symlink() or env.is_symlink() or not circ.is_file() or not env.is_file():
+    if d.is_symlink():
         return None
-    circuit_sha = verify.sha256_file(circ)
+    files = sorted(d.iterdir())
+    if layout.problem(p.name for p in files) or any(p.is_symlink() or not p.is_file() for p in files):
+        return None
+    circuit_sha = layout.fingerprint({p.name: verify.sha256_file(p) for p in files if p != env})
     payload = {
         "v": 2,
         "sid": sid,
@@ -343,8 +347,10 @@ def load_board(root=ROOT, *, cache_dir=None, jobs=None):
         note_md = None
         if notes_dir.is_dir() and not notes_dir.is_symlink():
             note_md = _read_note_text(notes_dir / f"{sid}.md")
+        family_id = receipt.get("family_id")
         entries[sid] = {
             "id": sid,
+            "family_id": family_id if family_id in {f["id"] for f in suite.get("families", [])} else None,
             "receipt": receipt,
             "envelope": env,
             "baseline": sid in baseline_ids,
@@ -368,12 +374,11 @@ def load_board(root=ROOT, *, cache_dir=None, jobs=None):
             entries[sid]["merged_at"] = git_times[sid]["merged_at"]
 
     bar = suite["significance_bar"]
-    tasks = {}
-    for t in suite["tasks"]:
-        tid = t["id"]
-        task, _ = verify.load_task(tid)
-        bases = [entries[s] for s in sorted(baseline_ids) if s in entries and entries[s]["task_id"] == tid]
-        subs = [entries[s] for s in merged_ids if entries[s]["task_id"] == tid]
+
+    def judge(key, value, max_ancillas):
+        """Replay the entries of one task or family, set their levels, and return the board's lists."""
+        bases = [entries[s] for s in sorted(baseline_ids) if s in entries and entries[s][key] == value]
+        subs = [entries[s] for s in merged_ids if entries[s][key] == value]
 
         def as_entry(e):
             r = dict(e["receipt"])
@@ -394,18 +399,24 @@ def load_board(root=ROOT, *, cache_dir=None, jobs=None):
             e["level"] = lv["level"]
             e["board_advancing"] = lv["board_advancing"]
             e["significance"] = lv
-        cells = frontier.cell_frontiers(listed, task["max_ancillas"])
-        tasks[tid] = {
-            "id": tid,
-            "task": task,
-            "meta": t,
+        cells = frontier.cell_frontiers(listed, max_ancillas)
+        return {
             "baselines": bases,
             "submissions": subs,
             "frontier": [e["submission_id"] for e in frontier.board_order(frontier.pareto_frontier(listed))],
             "cells": {k: [e["submission_id"] for e in v] for k, v in cells.items()},
             "significance_frontier": [e["submission_id"] for e in sig_frontier],
         }
-    stray = [s for s, e in entries.items() if e["task_id"] not in tasks]
+
+    tasks, families = {}, {}
+    for t in suite["tasks"]:
+        task, _ = verify.load_task(t["id"])
+        tasks[t["id"]] = {"id": t["id"], "task": task, "meta": t, **judge("task_id", t["id"], task["max_ancillas"])}
+    for f in suite.get("families", []):
+        family = verify.load_family(suite, f["id"])
+        families[f["id"]] = {"id": f["id"], "family": family, **judge(
+            "family_id", f["id"], max(m["task"]["max_ancillas"] for m in family["members"]))}
+    stray = [s for s, e in entries.items() if e["task_id"] not in tasks and e["family_id"] not in families]
     for s in stray:
         entries[s]["level"] = "invalid"
         entries[s]["board_advancing"] = False
@@ -413,6 +424,7 @@ def load_board(root=ROOT, *, cache_dir=None, jobs=None):
     return {
         "suite": suite,
         "tasks": tasks,
+        "families": families,
         "entries": entries,
         "merged_order": merged_ids,
         "fieldnotes": _load_fieldnotes(root),
