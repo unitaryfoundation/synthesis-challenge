@@ -107,7 +107,7 @@ git remote add upstream https://github.com/unitaryfoundation/synthesis-challenge
 make preflight AUTHOR=<your-github-login>
 ```
 
-Pass `BASE=<ref>` (or `--base <ref>` on `cli/synth.py preflight` / `format`) to override the detected base ref.
+Pass `BASE=<ref>` (or `--base <ref>` on `cli/synth.py preflight` / `format`) to override the detected base ref. When running `preflight` on a branch that already has an open pull request, `cli/synth.py preflight` auto-detects the open PR number via `gh` and excludes it from the duplicate check; pass `PR=<N>` (or `--pr-number <N>`) to specify it explicitly.
 
 ## 5. Open the pull request
 
