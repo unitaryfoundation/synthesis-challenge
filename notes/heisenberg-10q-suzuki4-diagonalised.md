@@ -1,0 +1,27 @@
+# Fourth-order Suzuki step with simultaneously diagonalised groups for Heisenberg 10q
+
+## Approach
+
+This entry combines two published methods on the disordered Heisenberg chain, whose model follows Childs et al., [Toward the first quantum simulation with quantum speedup](https://arxiv.org/abs/1711.10980) (arXiv:1711.10980). The first is the fourth-order Suzuki product formula, one of the formulas that paper compares. The second is the simultaneous diagonalisation of Pauli clusters of van den Berg and Temme, [Circuit optimization of Hamiltonian simulation by simultaneous diagonalization of Pauli clusters](https://arxiv.org/abs/2003.13599) (arXiv:2003.13599).
+
+- **Groups:** the 37 terms form three greedy commuting groups in task-file order (`commuting_groups` in `baselines/baselines.py`): the even bonds (XX, YY and ZZ on qubits 0-1, 2-3, 4-5, 6-7 and 8-9, 15 terms), the odd bonds with the fields on qubits 0 and 9 (14 terms), and the other 8 fields.
+- **Product formula:** one step of the fourth-order Suzuki formula `S2(p) S2(p) S2(1-4p) S2(p) S2(p)`, with `p = 1/(4 - 4^(1/3))`. Here `S2(w)` is the symmetric second-order formula for time `w t` over the groups in the order odd bonds, fields, even bonds, then back. Adjacent halves of the same group merge, which leaves 239 rotations. Of the six orders of the three groups, this one gives the fewest rotations, because the largest group (the even bonds, 15 terms) sits in the centre, where it appears 5 times, and the smallest (the 8 fields) in the middle slot, where it appears 10 times. Its exact Trotter error is 2.6e-4. The order with the fields outermost and the odd bonds in the middle has about half that error (1.4e-4) but 263 rotations. Second-order Trotter in the baseline's group order (even bonds, odd bonds, fields) needs 6 steps and 321 rotations for an error of 8.2e-4.
+- **Diagonalisation:** the strings of each group are split greedily into sets that are independent over GF(2). On each bond, ZZ is the product of XX and YY, so the bond groups split into 10 rotations and then the 4 or 5 ZZ terms, and the fields are one set. For each set, one Clifford C maps Z on qubit k to the k-th string, so the set's rotations act on distinct qubits, all in parallel. Between two consecutive sets, the Clifford `C_b† C_a` is synthesised once from its tableau. The 239 rotations fall into 32 sets.
+- **Synthesis:** each Rz goes through gridsynth (Ross-Selinger, via pygridsynth 2.0.0) through the `GridSynth` wrapper of `baselines/baselines.py`, at one precision for every rotation. The final `peephole_circuit` pass of that file is applied.
+- **Tuning:** the precision was tuned by bisection and then a scan of looser values. Each candidate was scored with an exact simulation in the original frame, and the chosen point was confirmed with the pinned verifier.
+
+What differs from the papers: Childs et al. compare formulas by their Trotter error alone, and choose step counts from bounds or empirical estimates. Here the exact error on the full space decides, and it includes synthesis. The step count is one, because the task's time is short. van den Berg and Temme target CNOT count and depth. Here the gain is T-depth, because the board's counter synchronises the two qubits of every CNOT. The tableau is synthesised by Gaussian elimination, not with their own Clifford synthesis.
+
+## Key parameters and reproducibility
+
+- **Task:** `lattice-evolution.heisenberg-10q-uncontrolled-t0.11-eps1e-3`
+- **Formula:** fourth-order Suzuki, 1 step, groups in the order odd bonds, fields, even bonds. 239 rotations in 32 parallel layers.
+- **Rotation precision:** 2.7450878403820747e-5 per rotation, the same for every rotation. gridsynth output changes in discrete jumps with the precision, so a rebuild needs the full value.
+- **Clifford synthesis:** stim 1.16.0, `Tableau.from_stabilizers(..., allow_underconstrained=True)`, then `to_circuit("elimination")`, which emits only H, S and CNOT.
+- **Source code:** the builder script is not published. Rebuilding needs the groups and order above, stim for the Cliffords, and `GridSynth` and `peephole_circuit` from `baselines/baselines.py`.
+
+## Results and tradeoffs
+
+T-count 11,576, T-depth 1,560, no ancillas, verified error 8.90e-4. Against `submissions/baseline-heisenberg-10q-commuting-groups/` (17,202 and 3,414), that is 33% fewer T gates and 54% less T-depth. Against `submissions/heisenberg-10q-multirate-error-budget/` (16,682 and 3,510), it is 31% fewer T gates and 56% less T-depth.
+
+The two methods act on different axes. The fourth-order formula needs fewer rotations, and its small Trotter error leaves most of the budget to synthesis, so each rotation can be looser (2.7e-5 against 1.165e-5 in the baseline). The diagonalisation runs the 10 XX and YY rotations of a bond group side by side, so each group costs two rotation layers instead of three. The formula is general, but acceptance rests on one precision tuned against the exact error of this instance. The per-rotation precisions sum to 239 × 2.745e-5 = 6.6e-3, 6.6 times ε, so no additive bound certifies the circuit: it passes because the synthesis errors partly cancel, which only the full 2^10-dimensional simulation shows. The regime is therefore declared instance-specific. Holding an additive bound would need roughly 3.1e-6 per rotation, about 9 more T gates each, near 13,800 T in all, an estimate that was not built. A sixth-order formula has a far smaller Trotter error but about five times the rotations, so it does not pay at this ε.
