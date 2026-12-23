@@ -12,6 +12,7 @@ import pathlib
 import re
 from fractions import Fraction
 
+import site_problems
 from site_charts import KINDS, OTHER, SERIES, running_best_svg, scatter_svg, size_chart_svg
 from site_data import BADGE_INFO, ROOT, best, cheapest_reference, frontier, frontmatter, layout, leading_sizes
 from site_render import REPO, SITE_NAME, SITE_URL, authors_compact, authors_html, draft_banner, formulas, head, \
@@ -211,7 +212,8 @@ GLOSSARY = {
     "error": ("Error, &epsilon;<sub>op</sub>", "The largest distance between the circuit's output and the exact "
               "evolution's, over all input states and up to one global phase. The target &epsilon; is the most a task "
               "allows, and the tables show &epsilon;<sub>op</sub>/&epsilon;. A value near 1 is not a fault: it means "
-              "the circuit uses the error it is allowed."),
+              "the circuit uses the error it is allowed. On a task <a href='#checked-by-a-bound'>checked by a bound</a> it "
+              "is a proven upper bound on that distance."),
     "pareto-frontier": ("Pareto frontier", "The entries that no other entry beats: none is at least as good on "
                         "T-count, T-depth and ancillas and better on one. Several entries can be on it, each a different "
                         "trade-off."),
@@ -294,16 +296,46 @@ def _close(rel=""):
     return "</main>" + page_footer(rel) + "</body></html>"
 
 
-def entry_row(e, rel="", *, axes=frontier.OBJECTIVES, show_tags=False):
-    """One entry as a table row. An entry has no figure on another gate set's axes, so those cells hold a dash."""
+def family_row_figures(receipt):
+    """(size, resources, error) that one row shows for a family entry: the worst member at its largest scored size.
+
+    None for an entry that never got that far. A family receipt has no figures of its own.
+    """
+    scored = [s for s in receipt.get("sizes") or [] if s["scored"]]
+    if not scored:
+        return None
+    top = max(scored, key=lambda s: s["size"])
+    members = [receipt["members"][label] for label in top["members"]]
+    two_qubit = {k: max(m["resources"][k] for m in members) for k in ("two_qubit_count", "two_qubit_depth")}
+    return top["size"], {**two_qubit, **top["resources"]}, max((m["error"] for m in members), key=lambda err: err["achieved_error"])
+
+
+def entry_about(board, e):
+    """What an entry is for, for a table that mixes tasks. A family row says which size its figures are at."""
+    if e["task_id"] in board["tasks"]:
+        return task_title(board["tasks"][e["task_id"]]["task"])
+    if e.get("family_id") in board["families"]:
+        name = family_title(board["families"][e["family_id"]]["family"])
+        shown = family_row_figures(e["receipt"])
+        return f"{name}: figures at {shown[0]} qubits" if shown else name
+    return ""
+
+
+def entry_row(e, rel="", *, axes=frontier.OBJECTIVES, show_tags=False, about=""):
+    """One entry as a table row, with `about` in small type under its name.
+
+    An entry has no figure on another gate set's axes, so those cells hold a dash.
+    """
     r = e["receipt"]
-    res = r.get("resources") or {}
+    res, error = r.get("resources") or {}, r.get("error")
+    if shown := family_row_figures(r):
+        _, res, error = shown
     env = e["envelope"]
     authors = env.get("authors") if isinstance(env.get("authors"), list) else []
     tags = _entry_tags(e)
     ratio = ""
-    if r.get("error") and r["error"].get("achieved_error") is not None:
-        ratio = f"{r['error']['achieved_error'] / r['error']['epsilon_target']:.3f}"
+    if error and error.get("achieved_error") is not None:
+        ratio = f"{error['achieved_error'] / error['epsilon_target']:.3f}"
     badges = badge_chips(e)
     recipe = recipe_link(e, "recipe")
     lvl_cell = level_chip(e) + (f" {badges}" if badges else "")
@@ -311,7 +343,8 @@ def entry_row(e, rel="", *, axes=frontier.OBJECTIVES, show_tags=False):
     tag_cell = (f"<td data-label='Method tags'><span>{''.join(f'<span class=tagpill>{esc(t)}</span>' for t in tags) or '-'}</span></td>"
                 if show_tags else "")
     return (f"<tr{tag_attr}>"
-            f"<td data-label=Entry><a href='{entry_href(e['id'], rel)}'>{esc(e['id'])}</a>{' ' + recipe if recipe else ''}</td>"
+            f"<td data-label=Entry><a href='{entry_href(e['id'], rel)}'>{esc(e['id'])}</a>{' ' + recipe if recipe else ''}"
+            + (f"<span class=about>{esc(about)}</span>" if about else "") + "</td>"
             f"<td data-label=Level><span>{lvl_cell}</span></td>"
             + "".join(f"<td class=num data-label='{_axis_label(a)}'>{num(res.get(a, '-'))}</td>" for a in axes) +
             f"<td class=num data-label='2q gates'>{num(res.get('two_qubit_count', '-'))}</td>"
@@ -460,7 +493,7 @@ def home_page(board):
     recent = [board["entries"][s] for s in reversed(board["merged_order"])][:8]
     P.append("<h2>Recently added</h2>")
     if recent:
-        P.append(table_head() + "".join(entry_row(e) for e in recent) + "</tbody></table>")
+        P.append(table_head() + "".join(entry_row(e, about=entry_about(board, e)) for e in recent) + "</tbody></table>")
     else:
         P.append(f"<p>No submissions yet. The baselines are on each task's page; see "
                  f"<a href='{REPO}/SUBMIT.md'>how to submit</a>.</p>")
@@ -562,6 +595,19 @@ def running_best(tb, axis):
     return head + "<ul class=chartkey>" + "".join(f"<li>{k}</li>" for k in key) + "</ul>" + chart_box(running_best_svg(tb, axis=axis))
 
 
+def _hamiltonian_facts(tasks, rel):
+    """The rows of a facts list that say what the Hamiltonian is, for one task or for the members of a family."""
+    source = site_problems.source_note(tasks[0], rel)
+    return (f"<dt>Qubit order</dt><dd>{site_problems.qubit_order(tasks[0])}</dd>"
+            f"<dt>Hamiltonian</dt><dd>{site_problems.term_summary(tasks)}</dd>"
+            + (f"<dt>Source</dt><dd>{source}</dd>" if source else ""))
+
+
+def lower_is_better(axes):
+    names = [frontier.AXIS_NAME[a] for a in axes]
+    return f"Lower is better on {', '.join(names[:-1])} and {names[-1]}."
+
+
 def task_page(board, tid):
     tb = board["tasks"][tid]
     task = tb["task"]
@@ -578,22 +624,24 @@ def task_page(board, tid):
              f"<dt>Track</dt><dd>{esc(task['track'])}</dd>"
              f"<dt>Operation</dt><dd>{'controlled ' if task['controlled'] else ''}e<sup>&minus;iHt</sup>, "
              f"t = {esc(task['t'])}, &epsilon; = {esc(task['epsilon'])}</dd>"
-             f"<dt>Target qubits</dt><dd>{task['target_qubits']}</dd>"
+             f"<dt>Passes when</dt><dd>{site_problems.pass_condition(task)}</dd>"
              + (f"<dt>Check</dt><dd>a provable error bound on a declared product formula, not a simulation: "
-                f"the error shown for an entry is an upper bound</dd>"
-                f"<dt>Caps</dt><dd>no ancillas, {task['max_terms']:,} terms in a step, "
+                f"the error shown for an entry is an upper bound</dd>" if task.get("check") == "bound" else "")
+             + f"<dt>Target qubits</dt><dd>{task['target_qubits']}</dd>"
+             + _hamiltonian_facts([task], rel)
+             + (f"<dt>Caps</dt><dd>no ancillas, {task['max_terms']:,} terms in a step, "
                 f"{task['max_work']:,} units of work for the bound</dd>"
                 if task.get("check") == "bound" else
-                f"<dt>Caps</dt><dd>{task['max_ancillas']} ancillas, {task['max_gates']:,} gates, "
-                f"{dense_cap_text(task)} {term('dense-op', 'dense ops', rel)}</dd>"
-                f"<dt>Ground state</dt><dd>{esc(task['ground_state_energy'])} ({esc(task.get('ground_state_sector', 'lowest over the full space'))})</dd>") +
-             f"<dt>Scenario</dt><dd>{prose(task.get('scenario') or 'none stated')}</dd>"
-             f"<dt>Task file</dt><dd><a href='{REPO}/suite/tasks/{esc(tid)}.json'>suite/tasks/{esc(tid)}.json</a>"
+                f"<dt>Caps</dt><dd>{count(task['max_ancillas'], 'ancilla', 'ancillas')}, {task['max_gates']:,} gates, "
+                f"{dense_cap_text(task)} {term('dense-op', 'dense ops', rel)}</dd>")
+             + f"<dt>Scenario</dt><dd>{prose(task.get('scenario') or 'none stated')}</dd>"
+             + (f"<dt>Lowest energy</dt><dd>{energy}</dd>" if (energy := site_problems.lowest_energy(task)) else "")
+             + f"<dt>Task file</dt><dd><a href='{REPO}/suite/tasks/{esc(tid)}.json'>suite/tasks/{esc(tid)}.json</a>"
              "</dd></dl>")
     if task["role"] != "scored":
         P.append("<p><b>Smoke test:</b> entries here are verified and listed, but this task has no significant "
                  "records.</p>")
-    P.append(f"<h2 id=frontier>{term('pareto-frontier', 'Pareto frontier', rel)}</h2><p>No listed entry is at least as good on all of "
+    P.append(f"<h2 id=frontier>{term('pareto-frontier', 'Pareto frontier', rel)}</h2><p>{lower_is_better(axes)} No listed entry is at least as good on all of "
              f"{frontier.AXIS_NAME[axes[0]]}, {frontier.AXIS_NAME[axes[1]]} and ancillas and better on one. Ties are co-records.</p>")
     P.append(table_head(axes, rel) + "".join(entry_row(ents[s], rel, axes=axes) for s in tb["frontier"]) + "</tbody></table>")
     if task["role"] == "scored":
@@ -661,11 +709,16 @@ def family_page(board, fid):
              f"<dt>Family id</dt><dd><code>{esc(fid)}</code></dd>"
              f"<dt>Track</dt><dd>{esc(family['track'])}</dd>"
              f"<dt>Operation</dt><dd>{'controlled ' if first['controlled'] else ''}e<sup>&minus;iHt</sup>, "
-             f"t = {esc(', '.join(map(str, times)))}, &epsilon; = {esc(first['epsilon'])}</dd></dl>")
+             f"t = {esc(', '.join(map(str, times)))}, &epsilon; = {esc(first['epsilon'])}</dd>"
+             f"<dt>Passes when</dt><dd>every member's circuit does: {site_problems.pass_condition(first)}</dd>"
+             + _hamiltonian_facts([m["task"] for m in family["members"]], rel)
+             + (f"<dt>Members</dt><dd>{prose(family['member_description'])}</dd>" if family.get("member_description") else "")
+             + (f"<dt>Scenario</dt><dd>{prose(family['scenario'])}</dd>" if family.get("scenario") else "") + "</dl>")
     P.append("<table class=board><thead><tr><th>Member</th><th class=num>Qubits</th><th>Scored</th>"
-             "<th class=num>Ancilla cap</th><th class=num>Dense-op cap</th><th>Task file</th></tr></thead><tbody>"
+             "<th class=num>Pauli terms</th><th class=num>Ancilla cap</th><th class=num>Dense-op cap</th><th>Task file</th></tr></thead><tbody>"
              + "".join(f"<tr><td data-label=Member>{esc(m['label'])}</td><td class=num data-label=Qubits>{m['size']}</td>"
                        f"<td data-label=Scored>{'yes' if m['scored'] else 'no, shown only'}</td>"
+                       f"<td class=num data-label='Pauli terms'>{len(site_problems.terms(m['task'])[0])}</td>"
                        f"<td class=num data-label='Ancilla cap'>{m['task']['max_ancillas']}</td>"
                        f"<td class=num data-label='Dense-op cap'>{dense_cap_text(m['task'])}</td>"
                        f"<td data-label='Task file'><a href='{REPO}/suite/tasks/{esc(m['task_id'])}.json'>{esc(m['task_id'])}</a></td></tr>"
@@ -676,7 +729,7 @@ def family_page(board, fid):
 
     entries = [e for e in fb["baselines"] + fb["submissions"] if e["receipt"].get("sizes")]
     figures = {e["id"]: {s["size"]: s["resources"] for s in e["receipt"]["sizes"]} for e in entries}
-    P.append("<h2>Cost against size</h2>")
+    P.append(f"<h2>Cost against size</h2><p>{lower_is_better(axes)}</p>")
     if not entries:
         P.append("<p>No valid entries yet.</p>")
     else:
@@ -853,16 +906,33 @@ def entry_page(board, sid):
     return "\n".join(P)
 
 
+def _task_links(tasks, rel=""):
+    links = [f"<a href='{task_href(t['id'], rel)}'>{esc(task_title(t))}</a>" for t in tasks]
+    return " and ".join([", ".join(links[:-1]), links[-1]] if len(links) > 1 else links)
+
+
 def rules_page(board):
     suite = board["suite"]
     P = _shell("Rules", "rules.html", "How entries are verified and ranked. The verifier in <code>verify/</code> "
                "is the binding implementation.", suite.get("status"), "")
     bar = esc(percent(suite["significance_bar"]))
     P.append("<main class=wrap id=main tabindex=-1>")
+    bound = [tb["task"] for tb in board["tasks"].values() if tb["task"].get("check") == "bound"]
     P.append("<h2>Valid</h2><p>The circuit uses only {H, S, Sdg, X, Y, Z, T, Tdg, CNOT, CZ}, stays within its "
              "task's qubit, gate and dense-op caps, returns every ancilla to |0&#10217;, and its phase-invariant "
              f"isometry error plus the pinned numerical margin is at most &epsilon; = {esc(suite['epsilon'])}. "
-             f"Error is measured on {esc(suite.get('error_space', 'the full qubit space'))}.</p>")
+             f"Error is measured on {esc(suite.get('error_space', 'the full qubit space'))}. The verifier finds it by "
+             "simulating the whole circuit.</p>")
+    if bound:
+        P.append(f"<h3 id=checked-by-a-bound>Tasks checked by a bound</h3><p>{_task_links(bound)} are too large to simulate. "
+                 "An entry there is not a circuit but a product formula: the factors of one step, each a set of commuting "
+                 "Pauli rotations, the number of steps, and one Clifford+T word per rotation. It uses no ancillas, and has "
+                 "caps on the terms of a step and on the work the check may take. It is valid when the number of steps, times "
+                 "the sum of a proven commutator bound on one step's error and the errors of its words, is at most "
+                 f"&epsilon; = {esc(suite['epsilon'])}. The error shown for such an entry is that upper bound, and the "
+                 f"circuit may be better than it says. <a href='{REPO}/verify/certified.py'>verify/certified.py</a> is the "
+                 f"check, and <a href='{REPO}/SUBMIT.md#entries-for-a-task-checked-by-a-bound'>SUBMIT.md</a> has the "
+                 "format.</p>")
     P.append("<h2 id=record>Record</h2><p>On the task's Pareto frontier of (T-count, T-depth, ancillas). Ties are "
              "co-records, and a record loses that status when a later entry beats it. Each ancilla budget "
              "(ancillas &le; k) has its own frontier view.</p>")
@@ -871,6 +941,11 @@ def rules_page(board):
              "increment that qubit's counter by 1, single-qubit Cliffords leave counters unchanged, and every "
              "<code>CNOT</code> or <code>CZ</code> sets both operands' counters to their maximum. T-depth is the "
              "largest final counter.</p>" + t_depth_example())
+    if bound:
+        P.append("<p>An entry <a href='#checked-by-a-bound'>checked by a bound</a> lists rotations, not gates, so a fixed "
+                 "layout gives its T-depth. Within a factor, in file order, a rotation goes one layer after the last one that "
+                 "shares a qubit with it. A layer costs the most T gates of any of its words. Layers, factors and steps "
+                 "follow one another.</p>")
     P.append("<h2>Merged at</h2><p>The UTC time the entry's directory first appeared on <code>main</code>, "
              "shown on entry pages and exported as <code>merged_at</code>. A time earlier than the previous "
              "entry's is raised to it, so times never go backwards in merge order.</p>")
@@ -895,12 +970,13 @@ def rules_page(board):
              "all its circuits that use any.</p><dl class=facts>"
              + "".join(f"<dt><code>{esc(slug)}</code> ({esc(label)})</dt><dd>{esc(desc)}</dd>"
                        for slug, (label, desc) in BADGE_INFO.items()) + "</dl>")
-    rule = suite.get("evolution_time_rule")
-    if rule:
-        P.append("<h2>Evolution times</h2><p>" + esc(rule.rstrip(".")) + ".</p>")
+    P.append("<h2>Evolution times</h2>" + site_problems.evolution_times(board))
     P.append("<h2>Scope</h2><p>Unitary, ancilla-light compilation: measurement, feed-forward, catalysis and "
-             "mixed-unitary synthesis are outside the gate set, and qubitization does not fit the 12-qubit "
-             "cap.</p>")
+             "mixed-unitary synthesis are outside the gate set. Qubitization does not fit the "
+             f"{suite['max_total_qubits']} qubits that a simulated circuit may use, ancillas included"
+             + (", and a task checked by a bound takes explicit product formulas only" if bound else "") + ".</p>"
+             "<p>The simulated tasks are small, and entries are tuned against their exact error. A T-count there says what "
+             "this instance can cost, not what the same method would cost at a useful size.</p>")
     P.append("<h2 id=glossary>Glossary</h2><dl class=glossary>"
              + "".join(f"<dt id={anchor}>{name}</dt><dd>{text}</dd>" for anchor, (name, text) in GLOSSARY.items())
              + "</dl>")
