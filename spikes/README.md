@@ -20,6 +20,8 @@ Prototypes behind the dated v0.2 fieldnotes. They are not trusted code: the veri
 - `exchange_ancilla.py`: the same question for a proposed Heisenberg family member. Minutes at 8 sites.
 - `molecular_candidates.py`: molecules past 8 qubits (10-qubit and Z2-tapered active spaces, and two growing families): tapered Hamiltonians, spectra and what product formulas cost. The molecules need PySCF and OpenFermion, in a separate environment described at the top of the file.
 - `paired_rotations.py`: the chain families with equal rotations paired into one parity-controlled gate built from axis words, and the choice of its splitting on held-out Hamiltonians (`select`). Its circuits are the family entries `heisenberg-chain-o4-paired-rotations` and `hubbard-chain-o4-paired-rotations`. Minutes to an hour per member.
+- `state_prep.py`: a check for state preparation that simulates one column, densely or over the nonzero amplitudes only, and its cost per gate. Under a minute.
+- `state_prep_methods.py`: rotation trees, matrix product, fitted, Dicke, amplitude-amplified and lookup circuits compared under that check, for `fieldnotes/2026-12-23-v03-state-preparation.md`. Each part takes from one minute (`size`) to half an hour (`weights`). Both are tested in `tests/test_state_prep.py`.
 - `public_compilers.py`: Qiskit, TKET and PyZX on the scored tasks. It needs its own environment, described at the top of the file and pinned in `public_compilers.txt`.
 
 ```sh
