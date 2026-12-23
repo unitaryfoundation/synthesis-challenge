@@ -15,6 +15,7 @@ import build
 import site_data
 import site_exports
 import site_fonts
+import site_charts
 import site_pages
 import site_render
 import verify
@@ -987,6 +988,54 @@ def test_the_reference_comparison_is_left_out_where_it_says_nothing(built):
     assert _task_page(built, [], [tuned], ["tuned"])[1] == ""  # nothing to compare with
     assert _task_page(built, [base], [tuned], ["tuned"], role="smoke")[1] == ""  # not ranked
     assert _task_page(built, [base], [tuned], ["tuned"])[1] != ""
+
+
+def test_the_scatter_plots_every_valid_entry_and_names_the_frontier(built):
+    base = _board_entry("baseline-x", 1000, 900, baseline=True)
+    general = _board_entry("compiler", 1200, 600, regime="general")
+    tuned = _board_entry("tuned", 200, 100, regime="instance_specific")
+    failed = _board_entry("failed", 1, 1, regime="general", passed=False)
+    page, _ = _task_page(built, [base], [general, tuned, failed], ["tuned"])
+    chart = page.split("<h2>T-depth against T-count</h2>")[1].split("<h2")[0]
+    assert set(re.findall(r'<a href="\.\./entries/([^"]+)\.html" aria-label', chart)) == {"baseline-x", "compiler", "tuned"}
+    assert re.findall(r"<text class=name [^>]*>([^<]*)<", chart) == ["tuned"] and chart.count('class="mark front"') == 1
+    assert "tuned: T-count 200, T-depth 100, 0 ancillas, on the Pareto frontier" in chart
+    assert "tuned on this task" in chart and "no regime declared" not in chart
+    assert "T-depth against T-count" not in _task_page(built, [base], [], ["baseline-x"])[0]  # nothing to compare
+    undeclared = _task_page(built, [base], [_board_entry("old", 5, 0)], ["old"])[0]  # and a zero, which has no logarithm
+    assert "no regime declared" in undeclared and "T-depth</text>" in undeclared and "T-count (log scale)</text>" in undeclared
+
+
+def test_the_best_so_far_chart_has_a_key_for_what_it_draws(built):
+    base = _board_entry("baseline-x", 1000, 900, baseline=True)
+    first, worse = {**_board_entry("first", 200, 100), "level": "significant_record"}, _board_entry("worse", 400, 100)
+    page = _task_page(built, [base], [first, worse], ["first"])[0]
+    chart = page.split("<h2>Best T-count after each merge</h2>")[1].split("<h2")[0]
+    assert all(s in chart for s in ("best so far, now 200", "best baseline, 1,000", "significant record when", "other entry"))
+    assert chart.count("<title>") == 3 and "first: T-count 200, a significant record" in chart
+    alone = _task_page(built, [], [worse], ["worse"])[0].split("after each merge</h2>")[1].split("<h2")[0]
+    assert "baseline" not in alone and "nan" not in alone
+
+
+@pytest.mark.parametrize("values", [[1], [2, 2], [5814, 5892], [1144, 24244], [65812, 99666], [1, 3000000], [0, 3], [0]])
+def test_an_axis_holds_its_values_and_a_few_whole_ticks(values):
+    position, ticks, is_log = site_charts._axis(values)
+    assert is_log == (min(values) > 0)
+    assert 2 <= len(ticks) <= 8 and all(isinstance(t, int) for t in ticks)
+    assert all(0 <= position(v) <= 1 for v in values + ticks)
+
+
+def test_chart_names_stay_apart_and_inside_the_chart():
+    point = lambda i, x, y: {"id": f"{i}-{'<' * 70}", "href": "x", "kind": "", "x": x, "y": y, "ancillas": i, "frontier": True}  # noqa: E731
+    svg = site_charts.scatter_svg([point(i, 10 ** (1 + i), 100 - i) for i in range(5)], "X", "Y")
+    names = [(float(x), float(y), side) for x, y, side in
+             re.findall(r"<text class=name x=(\S+) y=(\S+) text-anchor=(\w+)>", svg)]
+    assert len(names) == 5 and {side for *_, side in names} == {"start", "end"}
+    assert all((720 - x if side == "start" else x) > 46 * 5.6 for x, _, side in names)
+    for side in ("start", "end"):
+        ys = sorted(y for _, y, s in names if s == side)
+        assert all(b - a > 14 for a, b in zip(ys, ys[1:])) and 0 < ys[0] and ys[-1] < 340
+    assert "<<" not in svg
 
 
 def test_the_declared_regime_and_a_recipe_change_no_ranked_figure(tmp_path, smoke_circuit, monkeypatch):

@@ -41,6 +41,7 @@
  "tests/test_family_suite.py": 0.1,
  "tests/test_high_precision.py": 3.3,
  "tests/test_main_health_issue.py": 0.1,
+ "tests/test_molecular_candidates.py": 25.0,
  "tests/test_pr_pipeline.py": 13.7,
  "tests/test_recipes.py": 4.2,
  "tests/test_rotations.py": 0.7,
