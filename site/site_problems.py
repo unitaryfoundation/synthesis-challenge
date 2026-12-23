@@ -85,7 +85,7 @@ def pass_condition(task):
 
 def source_note(task, rel=""):
     """Where the model comes from and how the task departs from it, or an empty string."""
-    return SOURCE_NOTE.get(task["model"], "").format(rel=rel, t=task["t"])
+    return SOURCE_NOTE.get(task.get("model"), "").format(rel=rel, t=task["t"])
 
 
 def lowest_energy(task):

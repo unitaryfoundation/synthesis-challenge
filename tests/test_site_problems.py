@@ -93,6 +93,12 @@ def test_the_qubit_order_is_the_verifiers():
     assert "acts on qubit k + 1." in site_problems.qubit_order(controlled)
 
 
+def test_a_task_file_need_not_name_its_model(board):
+    task = {k: v for k, v in TASKS[HUBBARD_2X2].items() if k != "model"}
+    tasks = {**board["tasks"], HUBBARD_2X2: {**board["tasks"][HUBBARD_2X2], "task": task}}
+    assert "28 Pauli terms" in site_pages.task_page({**board, "tasks": tasks}, HUBBARD_2X2)
+
+
 def test_a_sectors_lowest_energy_is_not_called_the_ground_state(board):
     page = site_pages.task_page(board, HUBBARD_2X2)
     assert "Ground state" not in page and "&minus;2.8284271247 among states with 4 electrons" in page
