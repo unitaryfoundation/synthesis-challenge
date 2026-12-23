@@ -35,14 +35,14 @@ The circuit is committed like any submission; --rebuild checks
 that the recipe still reproduces it byte for byte.
 
 A family (families in suite.json) gets the Suzuki formulas of order 2 and 4, or on
-request the fourth-order formula of Blanes and Moan ("bm4"), with each grouping of
-FAMILY_GROUPINGS, tuned the same way for every member. Only the
+request an optimised fourth-order formula, of Blanes and Moan ("bm4") or Ostmeyer
+("o4"), with each grouping of FAMILY_GROUPINGS, tuned the same way for every member. Only the
 number of steps and one shared precision per member depend on its error. The
 grouping "bond-blocks" of the Heisenberg chain has a circuit of its own
 (build_bond_block_circuit), with words from axis_words.py.
 
     python baselines/baselines.py [--task TASK_ID] [--variant NAME]   # tune and write
-    python baselines/baselines.py --family FAMILY_ID [--order 4|bm4] [--grouping NAME] [--ancillas N]
+    python baselines/baselines.py --family FAMILY_ID [--order 4|bm4|o4] [--grouping NAME] [--ancillas N]
     python baselines/baselines.py --rebuild [SUBMISSION_ID ...]       # rebuild and compare
 """
 
@@ -524,25 +524,31 @@ def build_trotter_circuit(task: dict, synth, *, steps: int, precision: float, va
 # Suzuki's fourth-order step is five second-order steps of lengths p, p, 1 - 4p, p, p.
 SUZUKI_P = 1.0 / (4.0 - 4.0 ** (1.0 / 3.0))
 
-# The name that stands for the optimised fourth-order formula of Blanes and Moan (J. Comput. Appl. Math. 142,
-# 313, 2002) wherever a formula is given by its order. It is their splitting a_1 b_1 a_2 ... b_6 a_7 of two
-# groups, as printed in arXiv:2211.02691. The sequence is symmetric, and a and b each add up to 1.
-BM4 = "bm4"
-_BM4_A = (0.07920369643119569, 0.353172906049774, -0.0420650803577195)
-_BM4_B = (0.209515106613362, -0.143851773179818)
+# Names that stand for an optimised fourth-order formula wherever a formula is given by its order: BM4 of Blanes and
+# Moan (J. Comput. Appl. Math. 142, 313, 2002) and O4 of Ostmeyer (arXiv:2211.02691). Each is a symmetric splitting
+# a_1 b_1 a_2 b_2 ... a_(q+1) of two groups in q cycles, given as (first a, first b, q) with the coefficients
+# printed in arXiv:2211.02691. The rest follow from the symmetry, and from a and b each adding up to 1.
+BM4, O4 = "bm4", "o4"
+SPLITTINGS = {
+    BM4: ((0.07920369643119569, 0.353172906049774, -0.0420650803577195), (0.209515106613362, -0.143851773179818), 6),
+    O4: ((0.09257547473195787, 0.4627160310210738), (0.2540996315529392, -0.1676517240119692), 5),
+}
 
 
-def _bm4_ramps():
-    """The formula as 12 passes over the groups, forwards and backwards in turn, each for a share of the step.
+def _ramps(formula):
+    """An optimised formula as 2 q passes over the groups, forwards and backwards in turn, each for a share of the step.
 
     Neighbouring passes meet at the same group, so with two groups these are the factors of the splitting.
     With more groups the same passes still give a formula of order 4 (arXiv:2211.02691).
     """
-    a = [*_BM4_A, 1.0 - 2.0 * math.fsum(_BM4_A), *reversed(_BM4_A)]
-    b = [*_BM4_B, 0.5 - math.fsum(_BM4_B)]
-    b += reversed(b)
+    def complete(x, count):
+        if count % 2:
+            return [*x, 1.0 - 2.0 * math.fsum(x), *reversed(x)]
+        x = [*x, 0.5 - math.fsum(x)]
+        return x + x[::-1]
+    a, b, cycles = SPLITTINGS[formula]
     ramps, back = [], 0.0
-    for x, y in zip(a, b):
+    for x, y in zip(complete(a, cycles + 1), complete(b, cycles)):
         forth = x - back
         back = y - forth
         ramps += [forth, back]
@@ -579,11 +585,11 @@ def split_terms(terms, grouping):
 
 
 def suzuki_schedule(n_groups, t, steps, order):
-    """[group, time] for a Suzuki formula of order 2 or 4, or for BM4, with neighbouring factors of one group merged."""
+    """[group, time] for a Suzuki formula of order 2 or 4, or for BM4 or O4, with neighbouring factors of one group merged."""
     dt = t / steps
-    if order == BM4:
+    if order in SPLITTINGS:
         seq = []
-        for j, share in enumerate(_bm4_ramps() * steps):
+        for j, share in enumerate(_ramps(order) * steps):
             for k in range(n_groups) if j % 2 == 0 else reversed(range(n_groups)):
                 if seq and seq[-1][0] == k:
                     seq[-1][1] += share * dt
@@ -595,7 +601,7 @@ def suzuki_schedule(n_groups, t, steps, order):
     elif order == 4:
         blocks = [SUZUKI_P * dt] * 2 + [(1.0 - 4.0 * SUZUKI_P) * dt] + [SUZUKI_P * dt] * 2
     else:
-        raise ValueError(f"order must be 2, 4 or {BM4!r}")
+        raise ValueError(f"order must be 2, 4, {BM4!r} or {O4!r}")
     seq = []
     for s in blocks * steps:
         for k in [*range(n_groups), *reversed(range(n_groups))]:
@@ -1038,7 +1044,8 @@ def run(task_ids=None, variants=None, source_revision="unrecorded"):
 
 FAMILY_GROUPINGS = {"heisenberg_chain": ("pauli-type", "even-odd", BOND_BLOCKS), "hubbard_chain": ("even-odd-hopping",)}
 FAMILY_METHOD = {2: "second-order Suzuki + gridsynth (Ross-Selinger)", 4: "fourth-order Suzuki + gridsynth (Ross-Selinger)",
-                 BM4: "fourth-order Blanes-Moan + gridsynth (Ross-Selinger)"}
+                 BM4: "fourth-order Blanes-Moan + gridsynth (Ross-Selinger)",
+                 O4: "fourth-order Ostmeyer + gridsynth (Ross-Selinger)"}
 PRECISION_ROUNDS = 5
 
 
@@ -1186,7 +1193,7 @@ def certified_groups(task, grouping, middle):
 
 
 def certified_formula(task, synth, *, order, grouping, middle, steps, precision):
-    """One step of a Suzuki formula as a certified.Formula, each rotation e^{-i c Z} as a gridsynth word."""
+    """One step of a product formula as a certified.Formula, each rotation e^{-i c Z} as a gridsynth word."""
     groups = certified_groups(task, grouping, middle)
     factors = []
     for k, time in suzuki_schedule(len(groups), task["t"] / steps, 1, order):
@@ -1198,7 +1205,7 @@ def certified_formula(task, synth, *, order, grouping, middle, steps, precision)
 
 
 def tune_certified(task, order, grouping, log=print):
-    """The cheapest (formula, parameters) of one Suzuki order whose certified error is within the usual headroom.
+    """The cheapest (formula, parameters) of one product formula whose certified error is within the usual headroom.
 
     The formula's bound is a polynomial in 1 / steps, so it is expanded once for each choice of the middle group.
     An estimate of 3 log2(1 / precision) T gates a rotation picks the two most promising (middle group, steps);
@@ -1247,8 +1254,12 @@ def tune_certified(task, order, grouping, log=print):
     return best and best[1:]
 
 
+def _formula_slug(order):
+    return order if order in SPLITTINGS else f"suzuki{order}"
+
+
 def certified_baseline_id(task, order):
-    return f"baseline-{task['id'].split('.', 1)[1].split('-t')[0]}-suzuki{order}-certified"
+    return f"baseline-{task['id'].split('.', 1)[1].split('-t')[0]}-{_formula_slug(order)}-certified"
 
 
 def certified_submission(task, suite, formula, recipe, *, source_repository, source_revision):
@@ -1260,10 +1271,9 @@ def certified_submission(task, suite, formula, recipe, *, source_repository, sou
         "track_id": task["track"], "task_ids": [f"{task['id']}@{suite['version']}"], "submission_id": sid,
         "authors": [BASELINE_AUTHOR], "baseline": True,
         "method": {"name": FAMILY_METHOD[recipe["order"]] + ", certified by a commutator bound",
-                   "tags": ["commuting-groups"] + (["higher-order-product"] if recipe["order"] > 2 else [])},
+                   "tags": ["commuting-groups"] + (["higher-order-product"] if recipe["order"] != 2 else [])},
         "recipe": {"script": "baselines/baselines.py", "check": "bound", **recipe,
                    "pygridsynth": version("pygridsynth"), "max_error_over_epsilon": MAX_ERROR_OVER_EPSILON},
-        "training_regime": "general",
         "artifact": {"kind": "synthesis-circuit", "path": verify.CIRCUIT_FILE,
                      "sha256": verify.sha256_bytes(text.encode("ascii"))},
         "provenance": {"source_repository": source_repository, "source_revision": source_revision},
@@ -1277,7 +1287,7 @@ def _certified_from_recipe(task, recipe):
 
 
 def run_certified(task_id, orders, source_revision, out=SUBMISSIONS):
-    """Tune and write the Suzuki baselines of one task that is checked by a bound."""
+    """Tune and write the baselines of one task that is checked by a bound."""
     suite, (task, _) = verify.load_suite(), verify.load_task(task_id)
     for order in orders:
         print(f"{task_id}: order {order}", flush=True)
@@ -1294,8 +1304,7 @@ def run_certified(task_id, orders, source_revision, out=SUBMISSIONS):
 
 def family_baseline_id(family, order, grouping, ancillas=None):
     shared = {None: "", 0: "-parallel", 1: "-1-ancilla"}.get(ancillas, f"-{ancillas}-ancillas")
-    formula = order if order == BM4 else f"suzuki{order}"
-    return f"baseline-{family['id'].split('.', 1)[1].split('-t')[0]}-{formula}-{grouping}{shared}"
+    return f"baseline-{family['id'].split('.', 1)[1].split('-t')[0]}-{_formula_slug(order)}-{grouping}{shared}"
 
 
 def _family_recipe(gate_set, order, grouping, ancillas, members):
@@ -1487,9 +1496,10 @@ def main():
     ap.add_argument("--variant", action="append", choices=VARIANTS)
     ap.add_argument("--family", help="family id: tune its Suzuki baselines instead")
     ap.add_argument("--certified", metavar="TASK_ID", help="a task checked by a bound: tune its Suzuki baselines")
-    ap.add_argument("--order", type=lambda x: x if x == BM4 else int(x), action="append", choices=(2, 4, BM4),
-                    help=f"Suzuki formula of order 2 or 4, or {BM4} for the fourth-order formula of Blanes and Moan "
-                         "(--family only); default 2 and 4")
+    ap.add_argument("--order", type=lambda x: x if x in SPLITTINGS else int(x), action="append",
+                    choices=(2, 4, *SPLITTINGS),
+                    help="with --family or --certified: Suzuki formula of order 2 or 4, or the optimised fourth-order "
+                         f"formula {BM4} (Blanes-Moan) or {O4} (Ostmeyer); default 2 and 4")
     ap.add_argument("--grouping", action="append")
     ap.add_argument("--ancillas", type=int, choices=(0, 1, 2),
                     help="with --family: run each group's rotations in parallel and share equal ones through this many ancillas")
@@ -1503,8 +1513,8 @@ def main():
     ap.add_argument("--write", action="store_true",
                     help="with --rebuild: rewrite circuit.txt and its hash instead of comparing (format changes)")
     args = ap.parse_args()
-    if BM4 in (args.order or ()) and not args.family:
-        ap.error(f"--order {BM4} needs --family")
+    if args.order and not (args.family or args.certified):
+        ap.error("--order needs --family or --certified")
     if args.rebuild is not None:
         rebuild(args.rebuild, write=args.write)
     elif args.certified:

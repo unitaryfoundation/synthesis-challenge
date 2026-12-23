@@ -16,6 +16,7 @@ import site_data
 import site_exports
 import site_fonts
 import site_pages
+import site_render
 import verify
 from test_verifier import SMOKE, valid_envelope
 
@@ -181,7 +182,7 @@ def test_rules_show_the_bar_as_a_percentage(built):
     out, board = built
     rules = (out / "rules.html").read_text()
     assert "at least 5%" in rules and "at least 0.05" not in rules
-    assert "<h2>T-depth</h2>" in rules and "submitted gate order" in rules
+    assert "<h2 id=counting-t-depth>T-depth</h2>" in rules and "submitted gate order" in rules
     assert "<h2>Verified badges</h2>" in rules and "error-headroom" in rules and "verified-current" not in rules
     assert "<p>.</p>" not in rules and ".." not in rules.split("Evolution times")[-1][:400]
 
@@ -324,6 +325,91 @@ def test_tag_filter_badges_regime_notes_and_fieldnotes(tmp_path, smoke_circuit, 
     csv_row = next(csv.DictReader(io.StringIO((out / "leaderboard.csv").read_text())))
     for k in ("two_qubit_count", "two_qubit_depth", "pauli_layers"):
         assert row[k] == res[k] > 0 and csv_row[k] == str(res[k])
+
+
+def test_receipt_figures_are_labelled_and_keep_their_digits():
+    assert site_pages.sci(0.0009729354565338019) == (
+        "<span title='0.0009729354565338019'>9.7294 &times; 10<sup>&minus;4</sup></span>")
+    assert site_pages.sci(1e-3) == "<span title='0.001'>10<sup>&minus;3</sup></span>" and site_pages.sci(0.0) == "0"
+    assert site_pages.num(2860.0) == "2,860" and site_pages.num(286.25) == "286.25" and site_pages.num(1144) == "1,144"
+    page = site_pages.field_list({"t_count": 1144, "new_field<": 2}, lambda k, v: site_pages.num(v))
+    assert "<dt>T-count</dt><dd>1,144</dd>" in page and "<dt>new_field&lt;</dt><dd>2</dd>" in page
+    assert site_pages.error_figure("certified", True) == "yes"
+
+
+def test_an_entry_checked_by_a_bound_does_not_show_its_rotations_as_total_gates(built):
+    _, board = built
+    e = board["entries"]["alpha-entry"]
+    assert "<dt>Total gates</dt>" in site_pages.entry_page(board, "alpha-entry")
+    res = {**e["receipt"]["resources"], "rotations": 7, "total_gates": 7}
+    entries = {**board["entries"], "alpha-entry": {**e, "receipt": {**e["receipt"], "resources": res}}}
+    page = site_pages.entry_page({**board, "entries": entries}, "alpha-entry")
+    assert "<dt>Rotations</dt><dd>7</dd>" in page and "Total gates" not in page
+
+
+def test_every_receipt_field_has_a_label(smoke_circuit):  # noqa: F811
+    receipt = verify.verify_circuit(smoke_circuit)
+    assert receipt["passed"] and set(receipt["resources"]) | set(receipt["error"]) <= set(site_pages.FIELD)
+
+
+def test_navigation_marks_the_current_page():
+    for path, _ in site_render.NAV:
+        hero = site_render.page_hero("Title", "Lead", path=path)
+        assert hero.count("aria-current=page") == 1 and f'href="{path}" aria-current=page' in hero
+    assert "aria-current" not in site_render.page_hero("Title", "Lead", "../", path="tasks/x.html")
+    assert "aria-current" not in site_render.page_hero("Title", "Lead")
+
+
+def test_ancilla_budgets_show_only_the_frontiers_that_differ():
+    def entry(sid, t, a):
+        return {"id": sid, "baseline": True, "level": "record", "envelope": {},
+                "receipt": {"resources": {"t_count": t, "t_depth": 1, "ancillas": a}}}
+
+    ents = {e["id"]: e for e in (entry("none", 9, 0), entry("two", 5, 2))}
+
+    def show(cells):
+        tb = {"cells": cells, "frontier": cells[max(cells)]}
+        return site_pages.ancilla_budgets(tb, ents, site_pages.frontier.OBJECTIVES)
+
+    assert show({0: ["none"]}) == ""
+    same = show({0: ["none"], 1: ["none"]})
+    assert "from no ancillas to 1, has the frontier above" in same and "<table" not in same
+    html = show({0: ["none"], 1: ["none"], 2: ["none", "two"], 3: ["none", "two"]})
+    assert html.count("<table") == 1 and "<h3>At most 1 ancilla</h3>" in html and "two.html" not in html
+    assert "With 2 or more allowed, it is the task's full <a href='#frontier'>" in html
+    assert "<h3>No ancillas</h3>" in show({0: ["none"], 1: ["none", "two"]})
+
+
+def test_fieldnotes_are_collapsed_and_each_has_an_anchor():
+    notes = [{"slug": "2026-01-02-b", "meta": {"title": "B <i>", "date": "2026-01-02", "task": SMOKE}, "body": "Text."},
+             {"slug": "2026-01-01-a", "meta": {}, "body": "Text."}]
+    task = verify.load_task(SMOKE)[0]
+    page = site_pages.fieldnotes_page({"suite": {"status": "frozen"}, "fieldnotes": notes, "tasks": {SMOKE: {"task": task}}})
+    assert page.count("<details class=fieldnote id=") == 2 and "<details open" not in page and "2 notes" in page
+    assert "id='2026-01-02-b'" in page and "href='#2026-01-02-b'" in page and "B &lt;i&gt;" in page
+    summary = page.split("<summary>")[1].split("</summary>")[0]
+    assert "2026-01-02" in summary and site_pages.esc(site_pages.task_title(task)) in summary and "<a " not in summary
+
+
+def test_t_depth_example_follows_the_verifier():
+    gates = [(name, qubits) for name, qubits, _ in site_pages.T_DEPTH_EXAMPLE]
+    for k, counters in enumerate(site_pages.t_depth_trace(site_pages.T_DEPTH_EXAMPLE, 3), start=1):
+        assert max(counters) == verify.count_resources(3, 0, gates[:k])["t_depth"]
+    res = verify.count_resources(3, 0, gates)
+    assert f"T-depth is {res['t_depth']}. The T-count is {res['t_count']}." in site_pages.t_depth_example()
+
+
+def test_every_link_into_the_rules_page_has_a_target(built):
+    out, _ = built
+    ids = re.findall(r"\bid=([\w-]+)", (out / "rules.html").read_text())
+    assert len(ids) == len(set(ids)) and set(site_pages.GLOSSARY) <= set(ids)
+    linked = set()
+    for page in out.rglob("*.html"):
+        text = page.read_text()
+        linked |= set(re.findall(r"rules\.html#([\w-]+)", text))
+        if page.name == "rules.html":
+            linked |= set(re.findall(r"href='#([\w-]+)'", text))
+    assert {"glossary", "t-count", "level", "counting-t-depth"} <= linked <= set(ids)
 
 
 def test_entry_row_shows_two_qubit_cost_and_the_right_regime():
@@ -727,7 +813,7 @@ def test_the_home_page_carries_dataset_markup_naming_real_exports(built):
 
 def test_a_fieldnote_links_each_of_its_tasks():
     import site_pages
-    board = {"suite": {"status": "frozen"}, "tasks": {"t.one": {}},
+    board = {"suite": {"status": "frozen"}, "tasks": {"t.one": {"task": {"id": "t.one"}}},
              "fieldnotes": [{"slug": "s", "meta": {"task": "t.one, <b>"}, "body": "x"}]}
     page = site_pages.fieldnotes_page(board)
     assert "<a href='tasks/t.one.html'><code>t.one</code></a>" in page

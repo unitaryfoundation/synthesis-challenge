@@ -197,3 +197,47 @@ def test_calibration_times_the_bound_of_a_bound_task(monkeypatch, capsys):
     assert "fits" in capsys.readouterr().out
     assert calibrate_caps.main(["--only", TASK_ID, "--bound-budget", "1e-9"]) == 1
     assert "::error::" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("formula", list(baselines.SPLITTINGS))
+def test_an_optimised_formula_gets_a_sound_and_smaller_certificate_than_suzuki(formula):
+    """With exact rotations: the bound holds for the true error, and is below that of Suzuki's formula."""
+    task = small_task()
+    H = certified.hamiltonian(task)
+    n, exact = task["target_qubits"], scipy.linalg.expm(-1j * task["t"] * hamiltonian_matrix(6, task["terms"]))
+
+    def bound_and_error(order):
+        f = baselines.certified_formula(task, None, order=order, grouping="even-odd", middle=2, steps=4, precision=None)
+        factors = [{(x, z): c for x, z, c, _ in factor} for factor in f.factors]
+        bound = 4 * certified.formula_bound(factors, {k: c / 4 for k, c in H.items()}, 6, certified._Work(10 ** 7))
+        U = np.eye(2 ** n, dtype=complex)
+        for factor in f.factors:
+            terms = [("".join("IXZY"[(x >> q & 1) + 2 * (z >> q & 1)] for q in range(n)), c) for x, z, c, _ in factor]
+            U = scipy.linalg.expm(-1j * hamiltonian_matrix(n, terms)) @ U
+        return bound, np.linalg.norm(np.linalg.matrix_power(U, 4) - exact, 2)
+    bound, error = bound_and_error(formula)
+    assert error <= bound < 0.5 * bound_and_error(4)[0]
+
+
+def test_a_certified_baseline_is_named_after_its_formula():
+    task, _ = verify.load_task(TASK_ID)
+    assert baselines.certified_baseline_id(task, 4) == "baseline-heisenberg-chain-100q-suzuki4-certified"
+    assert baselines.certified_baseline_id(task, baselines.O4) == "baseline-heisenberg-chain-100q-o4-certified"
+
+
+def test_a_certified_baseline_declares_no_training_regime():
+    """The middle group is picked by the bound, so "general" would be wrong, and a baseline need not declare one."""
+    task, _ = verify.load_task(TASK_ID)
+    _, files = baselines.certified_submission(task, verify.load_suite(), certified.Formula(1, 6, []),
+                                              {"order": baselines.BM4}, source_repository="r", source_revision="0" * 40)
+    env = json.loads(files[verify.ENVELOPE_FILE])
+    assert env["baseline"] is True and "training_regime" not in env
+
+
+@pytest.mark.parametrize("order", ["4", "bm4", "o4"])
+def test_an_order_is_refused_where_it_would_be_ignored(order, monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["baselines.py", "--order", order])
+    monkeypatch.setattr(baselines, "run", lambda *_: pytest.fail("tuned the single-task baselines"))
+    with pytest.raises(SystemExit):
+        baselines.main()
+    assert "--order needs --family or --certified" in capsys.readouterr().err

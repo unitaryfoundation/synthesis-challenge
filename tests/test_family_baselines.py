@@ -267,9 +267,10 @@ def test_a_bond_block_baseline_is_written_from_a_recipe_and_rebuilds(tmp_path, m
     baselines.rebuild([sid])
 
 
+@pytest.mark.parametrize("formula, steps", [(baselines.BM4, 5), (baselines.O4, 6)])
 @pytest.mark.parametrize("model, grouping", [("heisenberg", "even-odd"), ("hubbard", "even-odd-hopping")])
-def test_the_blanes_moan_formula_has_order_four_and_a_smaller_error_than_suzuki(model, grouping):
-    """Three groups, though its coefficients were found for two. Compared at an equal number of factors."""
+def test_the_optimised_formulas_have_order_four_and_a_smaller_error_than_suzuki(model, grouping, formula, steps):
+    """Three groups, though the coefficients were found for two. Compared at an equal number of factors."""
     family = next(f for f in SUITE["families"] if model in f["id"])
     task = verify.load_family(SUITE, family["id"])["members"][1]["task"]
     terms = [(p, float(c)) for p, c in task["terms"] if set(p) != {"I"}]
@@ -281,15 +282,16 @@ def test_the_blanes_moan_formula_has_order_four_and_a_smaller_error_than_suzuki(
         for k, dt in baselines.suzuki_schedule(3, task["t"], steps, order):
             U = scipy.linalg.expm(-1j * dt * H[k]) @ U
         return np.linalg.norm(U - target, 2)
-    assert 14 < error(baselines.BM4, 4) / error(baselines.BM4, 8) < 20
-    # Five steps of 24 factors against six steps of 20, before neighbours merge.
-    assert len(baselines.suzuki_schedule(3, 1.0, 5, baselines.BM4)) == len(baselines.suzuki_schedule(3, 1.0, 6, 4))
-    assert error(baselines.BM4, 5) < 0.5 * error(4, 6)
+    assert 14 < error(formula, 4) / error(formula, 8) < 20
+    # `steps` steps of BM4 or O4 have as many factors as six of Suzuki's.
+    assert len(baselines.suzuki_schedule(3, 1.0, steps, formula)) == len(baselines.suzuki_schedule(3, 1.0, 6, 4))
+    assert error(formula, steps) < 0.5 * error(4, 6)
 
 
+@pytest.mark.parametrize("formula", list(baselines.SPLITTINGS))
 @pytest.mark.parametrize("groups", [2, 3])
-def test_the_blanes_moan_schedule_is_symmetric_and_covers_the_whole_time(groups):
-    seq = baselines.suzuki_schedule(groups, 0.7, 2, baselines.BM4)
+def test_an_optimised_schedule_is_symmetric_and_covers_the_whole_time(groups, formula):
+    seq = baselines.suzuki_schedule(groups, 0.7, 2, formula)
     assert all(a[0] != b[0] for a, b in zip(seq, seq[1:]))
     assert [k for k, _ in seq] == [k for k, _ in reversed(seq)]
     assert np.allclose([dt for _, dt in seq], [dt for _, dt in reversed(seq)], atol=1e-12)

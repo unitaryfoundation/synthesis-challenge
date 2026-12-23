@@ -248,7 +248,8 @@ def references_page(status):
     P = [head("References | Synthesis Challenge", rel="", path="references.html",
               description="The papers and tools the Synthesis Challenge cites.")]
     P.append(draft_banner(status))
-    P.append(page_hero("References", "The papers and tools the challenge's tasks, baselines and rules rest on."))
+    P.append(page_hero("References", "The papers and tools the challenge's tasks, baselines and rules rest on.",
+                       path="references.html"))
     P.append("<main class=wrap id=main tabindex=-1>")
     P.append('<p style="color:var(--mut);max-width:60ch">The machine-readable source is '
              f'<a href="{REPO}/refs.bib">refs.bib</a>.</p>')

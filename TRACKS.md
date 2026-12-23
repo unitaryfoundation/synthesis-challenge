@@ -47,7 +47,7 @@ The baselines of the v0.1 tasks are second-order Trotter circuits with gridsynth
 - **Growth with size.** The spectral rule gives a larger system a shorter time, which hides part of how a method's cost grows. At one fixed time, the figures at 8 and 10 qubits differ only through the system.
 - **Methods, not instances.** An entry has to work at every size, and its figure at a size is the worst of that size's members. The Heisenberg family has three random fields at each scored size, so a gain on one lucky field alone does not count.
 - **Why 4 and 6 qubits are only shown.** So few qubits favour direct synthesis of the matrix over simulating the Hamiltonian ([`fieldnotes/2026-12-22-v02-size-scaling.md`](fieldnotes/2026-12-22-v02-size-scaling.md)). Those members are verified and must pass, but never count.
-- **Ancillas against depth.** At 10 qubits the verifier's limit of 12 leaves room for 2 ancillas, and the cap is 2 at every size. The baselines are fourth-order Suzuki circuits, some without ancillas and some that share rotations through 1 or 2:
+- **Ancillas against depth.** At 10 qubits the verifier's limit of 12 leaves room for 2 ancillas, and the cap is 2 at every size. The baselines are fourth-order product formulas, Suzuki's or an optimised one, some without ancillas and some that share rotations through 1 or 2. Among the Suzuki ones:
   - **Heisenberg, 10 qubits:** against the even-odd baseline without ancillas, one ancilla halves the T-count and about doubles the T-depth. A second brings the T-depth back to within 16%.
   - **Hubbard, 10 qubits:** one ancilla saves about a quarter of the T gates for about half as much T-depth again. With two, the T-depth is level with the baseline without ancillas.
 
