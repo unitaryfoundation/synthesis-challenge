@@ -265,3 +265,48 @@ def test_a_bond_block_baseline_is_written_from_a_recipe_and_rebuilds(tmp_path, m
     assert env["recipe"]["grouping"] == "bond-blocks" and "unitary-synthesis" in env["method"]["tags"]
     monkeypatch.setattr(baselines, "SUBMISSIONS", tmp_path)
     baselines.rebuild([sid])
+
+
+@pytest.mark.parametrize("model, grouping", [("heisenberg", "even-odd"), ("hubbard", "even-odd-hopping")])
+def test_the_blanes_moan_formula_has_order_four_and_a_smaller_error_than_suzuki(model, grouping):
+    """Three groups, though its coefficients were found for two. Compared at an equal number of factors."""
+    family = next(f for f in SUITE["families"] if model in f["id"])
+    task = verify.load_family(SUITE, family["id"])["members"][1]["task"]
+    terms = [(p, float(c)) for p, c in task["terms"] if set(p) != {"I"}]
+    H = [hamiltonian_matrix(6, g) for g in baselines.split_terms(terms, grouping)]
+    target = scipy.linalg.expm(-1j * task["t"] * sum(H))
+
+    def error(order, steps):
+        U = np.eye(64)
+        for k, dt in baselines.suzuki_schedule(3, task["t"], steps, order):
+            U = scipy.linalg.expm(-1j * dt * H[k]) @ U
+        return np.linalg.norm(U - target, 2)
+    assert 14 < error(baselines.BM4, 4) / error(baselines.BM4, 8) < 20
+    # Five steps of 24 factors against six steps of 20, before neighbours merge.
+    assert len(baselines.suzuki_schedule(3, 1.0, 5, baselines.BM4)) == len(baselines.suzuki_schedule(3, 1.0, 6, 4))
+    assert error(baselines.BM4, 5) < 0.5 * error(4, 6)
+
+
+@pytest.mark.parametrize("groups", [2, 3])
+def test_the_blanes_moan_schedule_is_symmetric_and_covers_the_whole_time(groups):
+    seq = baselines.suzuki_schedule(groups, 0.7, 2, baselines.BM4)
+    assert all(a[0] != b[0] for a, b in zip(seq, seq[1:]))
+    assert [k for k, _ in seq] == [k for k, _ in reversed(seq)]
+    assert np.allclose([dt for _, dt in seq], [dt for _, dt in reversed(seq)], atol=1e-12)
+    for k in range(groups):
+        assert abs(sum(dt for j, dt in seq if j == k) - 0.7) < 1e-12
+
+
+def test_a_blanes_moan_baseline_is_named_after_its_formula_and_rebuilds(small_family, tmp_path, monkeypatch):
+    sid = "baseline-hubbard-chain-bm4-even-odd-hopping"
+    suite = verify.load_suite()
+    monkeypatch.setattr(verify, "load_suite", lambda: {**suite, "baselines": [*suite["baselines"], sid]})
+    monkeypatch.setattr(baselines, "PRECISION_ROUNDS", 2)
+    baselines.run_family(FID, [baselines.BM4], None, "0" * 40, out=tmp_path)
+    receipt = verify.verify_submission_dir(tmp_path / sid)
+    assert receipt["passed"] and receipt["baseline"], receipt["reason"]
+    env = json.loads((tmp_path / sid / verify.ENVELOPE_FILE).read_text())
+    assert env["recipe"]["order"] == "bm4" and "Blanes-Moan" in env["method"]["name"]
+    assert "higher-order-product" in env["method"]["tags"]
+    monkeypatch.setattr(baselines, "SUBMISSIONS", tmp_path)
+    baselines.rebuild([sid])

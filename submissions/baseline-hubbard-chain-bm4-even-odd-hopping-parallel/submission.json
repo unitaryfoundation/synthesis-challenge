@@ -1,0 +1,66 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.2.0",
+ "track_id": "lattice-evolution",
+ "family_id": "lattice-evolution.hubbard-chain-t0.97-eps1e-3",
+ "task_ids": [
+  "lattice-evolution.hubbard-chain-4q-t0.97-eps1e-3@0.2.0",
+  "lattice-evolution.hubbard-chain-6q-t0.97-eps1e-3@0.2.0",
+  "lattice-evolution.hubbard-chain-8q-t0.97-eps1e-3@0.2.0",
+  "lattice-evolution.hubbard-chain-10q-t0.97-eps1e-3@0.2.0"
+ ],
+ "submission_id": "baseline-hubbard-chain-bm4-even-odd-hopping-parallel",
+ "authors": [
+  "@mathysrennela"
+ ],
+ "baseline": true,
+ "method": {
+  "name": "fourth-order Blanes-Moan + gridsynth (Ross-Selinger)",
+  "tags": [
+   "commuting-groups",
+   "higher-order-product"
+  ]
+ },
+ "recipe": {
+  "script": "baselines/baselines.py",
+  "order": "bm4",
+  "grouping": "even-odd-hopping",
+  "ancillas": 0,
+  "members": {
+   "4q": {
+    "steps": 2,
+    "rotation_precision": 0.00013276480261505174
+   },
+   "6q": {
+    "steps": 2,
+    "rotation_precision": 4.472216815552193e-05
+   },
+   "8q": {
+    "steps": 2,
+    "rotation_precision": 3.41544360960877e-05
+   },
+   "10q": {
+    "steps": 3,
+    "rotation_precision": 1.7551914395439665e-05
+   }
+  },
+  "pygridsynth": "2.0.0",
+  "max_error_over_epsilon": 0.98
+ },
+ "artifact": {
+  "kind": "synthesis-circuit-family",
+  "path": ".",
+  "sha256": "ed114f61d591fe9a12e8785cf25b21f89241ae1faa3e3bca640851d482e8d5ed",
+  "files": {
+   "circuit.10q.txt": "53a6d333f8a9a9bef1cb3e317b19fa08dd2308283a4351c61a8834e6e91c8317",
+   "circuit.4q.txt": "9dc7fd14d538f6cbe771ce6c32b9bad299385f4d7d007bd4fcd9147c7cddd4f3",
+   "circuit.6q.txt": "33c1948c52ce6b9d48a8547633512dba1e25aa1c51b3bb8a785636a8133c3f64",
+   "circuit.8q.txt": "66b26d75e3ee99396e321296cbbc14cc67225cb80fa3c980ad9555daad12d2ab"
+  }
+ },
+ "provenance": {
+  "source_repository": "https://github.com/unitaryfoundation/synthesis-challenge",
+  "source_revision": "0b8cc0ac3533e6a88c61305106b66afab81658cf"
+ }
+}
