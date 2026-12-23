@@ -1,8 +1,12 @@
 """The board build: pages, escaping, levels and exports, on a small synthetic repository."""
 
 import csv
+import hashlib
+import http.client
 import io
 import json
+import pathlib
+import re
 
 import pytest
 
@@ -10,6 +14,7 @@ import baselines
 import build
 import site_data
 import site_exports
+import site_fonts
 import site_pages
 import verify
 from test_verifier import SMOKE, valid_envelope
@@ -58,8 +63,8 @@ def _built(tmp_path_factory, smoke_circuit):
 
 def test_every_page_and_export_is_written(built):
     out, board = built
-    for rel in ("index.html", "rules.html", "significant-records.html", "fieldnotes.html", "references.html", "404.html",
-                "style.css", "favicon.svg", "og-image.png", "leaderboard.json", "leaderboard.csv", "stats.json",
+    for rel in ("index.html", "rules.html", "significant-records.html", "fieldnotes.html", "references.html", "faq.html",
+                "404.html", "style.css", "favicon.svg", "og-image.png", "leaderboard.json", "leaderboard.csv", "stats.json",
                 "feed.xml", "sitemap.xml", "robots.txt", "llms.txt", ".nojekyll"):
         assert (out / rel).is_file(), rel
     for tid in board["tasks"]:
@@ -302,7 +307,7 @@ def test_entry_row_shows_two_qubit_cost_and_the_right_regime():
         res = {"t_count": 11, "t_depth": 12, "ancillas": 13, "cnot_count": 14, "two_qubit_count": 15, "two_qubit_depth": 16}
         return site_pages.entry_row({"id": "x", "baseline": baseline, "level": "valid", "envelope": env,
                                      "receipt": {"passed": True, "resources": res}}, show_tags=True)
-    cells = [c.split("<", 1)[0] for c in row().split("<td class=num>")[1:]]
+    cells = re.findall(r"<td class=num [^>]*>([^<]*)", row())
     assert cells[:5] == ["11", "12", "13", "15", "16"]
     for regime in ("general", "instance_specific"):
         assert f"data-regime='{regime}'" in row(training_regime=regime)
@@ -719,3 +724,113 @@ def test_the_regime_bar_needs_two_kinds_of_entry(built):
     assert "data-attr='data-regime'" not in page(base, [])
     bar = page(base, [entry]).split("data-attr='data-regime'", 1)[1].split("</div>", 1)[0]
     assert "data-tag='baseline'" in bar and "data-tag='general'" in bar
+
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+
+def test_every_page_starts_with_a_skip_link_and_ends_with_the_three_challenges(built):
+    out, _ = built
+    for path in out.rglob("*.html"):
+        text = path.read_text()
+        first = re.search(r"<a [^>]*>[^<]*", text[text.index("<body>"):]).group(0)
+        assert first == '<a class=skip href="#main">Skip to content', path
+        assert text.count("id=main") == 1 and "<main class=wrap id=main tabindex=-1>" in text, path
+        block = text[text.index("<nav class=challenges"):].split("</nav>")[0]
+        assert re.findall(r'href="([^"]+)"', block) == [
+            "https://qecchallenge.com/", "https://unitaryfoundation.github.io/decoder-challenge/",
+            "https://unitaryfoundation.github.io/synthesis-challenge/"], path
+
+
+def test_no_page_asks_another_server_for_fonts_and_a_plain_build_needs_no_network(built):
+    out, _ = built
+    assert "@font-face" not in (out / "style.css").read_text() and not (out / "fonts").exists()
+    for path in out.rglob("*.html"):
+        text = path.read_text()
+        assert "googleapis" not in text and "gstatic" not in text and "preconnect" not in text, path
+
+
+def test_the_deploy_serves_the_pinned_fonts(tmp_path, monkeypatch):
+    assert "--fonts" in (ROOT / ".github" / "workflows" / "site.yml").read_text()
+    files = {path: f"font {name}".encode() for name, _, _, _, path, _ in site_fonts.FONTS}
+    monkeypatch.setattr(site_fonts, "FONTS", tuple(
+        (*f[:5], hashlib.sha256(files[f[4]]).hexdigest()) for f in site_fonts.FONTS))
+    site_fonts.write_fonts(tmp_path, lambda url: files[url.removeprefix("https://fonts.gstatic.com/s/")])
+    css = site_fonts.font_css()
+    urls = re.findall(r"url\(([^)]+)\)", css)
+    assert len(urls) == len(files) and all((tmp_path / u).is_file() for u in urls)
+    licence = (tmp_path / "fonts" / "OFL.txt").read_text()
+    assert "SIL OPEN FONT LICENSE Version 1.1" in licence
+    for family in ("Manrope", "Space Grotesk", "Space Mono"):
+        assert f"font-family:'{family}'" in css
+        assert re.search(rf"^Copyright \d{{4}} The {family} Project Authors", licence, re.M), family
+    with pytest.raises(SystemExit, match="does not match"):
+        site_fonts.write_fonts(tmp_path, lambda url: b"something else")
+
+
+@pytest.mark.parametrize("error", [OSError("reset"), http.client.IncompleteRead(b"half")])
+def test_a_font_download_is_retried_when_it_fails_or_is_cut_short(monkeypatch, error):
+    tries = []
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self):
+            tries.append(1)
+            if len(tries) < 3:
+                raise error
+            return b"font"
+
+    monkeypatch.setattr(site_fonts.urllib.request, "urlopen", lambda *a, **k: Response())
+    monkeypatch.setattr(site_fonts.time, "sleep", lambda s: None)
+    assert site_fonts._download("https://example.org/font") == b"font" and len(tries) == 3
+
+
+def test_participate_and_faq_links_point_at_real_places(built):
+    out, _ = built
+    # GitHub's anchor: lower case, punctuation dropped, spaces to hyphens.
+    anchors = {re.sub(r"[^\w\- ]", "", h.lower()).replace(" ", "-")
+               for h in re.findall(r"^#+ (.+)$", (ROOT / "SUBMIT.md").read_text(), re.M)}
+    assert {a for _, _, a in site_pages.PARTICIPATE} <= anchors
+    home = (out / "index.html").read_text()
+    assert home.index("class=participate") < home.index("class=taskgrid") and "href='faq.html'" in home
+    faq = (out / "faq.html").read_text()
+    questions = re.findall(r"^\*\*(.+?)\*\*", (ROOT / "FAQ.md").read_text(), re.M)
+    assert faq.count("<p><b>") == len(questions) > 10
+    assert "`" not in faq and 'rel="nofollow ugc"' not in faq
+    for path in re.findall(re.escape(site_pages.REPO) + r"/([^\"'#]+)", faq):
+        assert (ROOT / path).exists(), path
+
+
+def test_every_task_and_family_has_a_readable_name_and_no_raw_formula(built):
+    out, board = built
+    titles = [site_pages.task_title(tb["task"]) for tb in board["tasks"].values()]
+    titles += [site_pages.family_title(fb["family"]) for fb in board["families"].values()]
+    assert "LiH, 8 qubits, controlled" in titles and len(set(titles)) == len(titles)
+    assert not any("eps1e-3" in t for t in titles)
+    home = (out / "index.html").read_text()
+    for tid in [*board["tasks"], *board["families"]]:
+        assert f"<p class=taskid><code>{tid}</code></p>" in home
+    assert "e<sup>&minus;iHt</sup>" in home and " 1 baselines" not in home
+    for path in out.rglob("*.html"):
+        assert "e^{" not in path.read_text(), path
+
+
+def test_an_unnamed_model_is_shown_by_its_id():
+    task = {"id": "lattice-evolution.new-model-8q", "model": "new_model", "system_qubits": 8, "controlled": False}
+    assert site_pages.task_title(task) == "new-model-8q"
+    assert site_pages.count(1, "baseline", "baselines") == "1 baseline"
+
+
+def test_every_table_cell_is_labelled_for_the_phone_layout(built):
+    out, _ = built
+    cells = [(path, td) for path in out.rglob("*.html") for td in re.findall(r"<td[^>]*>", path.read_text())]
+    assert cells and not [c for c in cells if "data-label" not in c[1]]
+    row = site_pages.entry_row({"id": "x", "baseline": False, "level": "valid",
+                                "envelope": {"authors": ["@alice", "@bob"]},
+                                "receipt": {"passed": True, "resources": {}}})
+    assert "<td data-label=Authors><span><a href=\"https://github.com/alice\">@alice</a> and " in row

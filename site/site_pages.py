@@ -8,18 +8,59 @@ self-reported.
 
 import html
 import json
+import pathlib
+import re
 from fractions import Fraction
 
 from site_charts import OTHER, SERIES, running_best_svg, size_chart_svg
-from site_data import BADGE_INFO, best, frontier, frontmatter, layout, leading_sizes
-from site_render import REPO, SITE_NAME, SITE_URL, authors_compact, authors_html, draft_banner, head, json_for_html, \
-    md_to_html, page_footer, page_hero, safe_url
+from site_data import BADGE_INFO, ROOT, best, frontier, frontmatter, layout, leading_sizes
+from site_render import REPO, SITE_NAME, SITE_URL, authors_compact, authors_html, draft_banner, formulas, head, \
+    json_for_html, md_to_html, page_footer, page_hero, safe_url
 
 LEVEL_TEXT = {"invalid": "invalid", "valid": "valid", "record": "record", "significant_record": "significant record"}
 
 
 def esc(s):
     return html.escape(str(s), quote=True)
+
+
+def prose(s):
+    """Text of the suite, escaped, with its formulas set."""
+    return formulas(esc(s))
+
+
+def count(n, singular, plural):
+    return f"{n} {singular if n == 1 else plural}"
+
+
+# What each model of the suite is called in a title. A model missing here is shown by its task id.
+MODEL_NAME = {
+    "h2_sto3g_jw": "H\u2082",
+    "h4_chain_sto3g_jw": "H\u2084 chain",
+    "lih_sto3g_fc_2e4o_jw": "LiH",
+    "hubbard_2x2_jw": "Hubbard 2x2",
+    "hubbard_1x4_jw": "Hubbard 1x4",
+    "heisenberg_10q_obc_disordered": "Heisenberg chain",
+    "heisenberg_chain": "Heisenberg chain",
+    "hubbard_chain": "Hubbard chain",
+}
+
+
+def task_title(task):
+    """A task's readable name, such as "LiH, 8 qubits, controlled", or its id if its model has no name here."""
+    name = MODEL_NAME.get(task.get("model"))
+    if name is None:
+        return task["id"].split(".", 1)[1]
+    return f"{name}, {task['system_qubits']} qubits" + (", controlled" if task["controlled"] else "")
+
+
+def family_title(family):
+    """A family's readable name, such as "Hubbard chain, 4 to 10 qubits", or its id if its model has no name here."""
+    name = MODEL_NAME.get(family.get("model"))
+    if name is None:
+        return family["id"].split(".", 1)[1]
+    sizes = [m["size"] for m in family["members"]]
+    return f"{name}, {min(sizes)} to {max(sizes)} qubits"
 
 
 def num(v):
@@ -77,9 +118,9 @@ def dense_cap_text(task):
     return f"{cap:,}" if isinstance(cap, int) else " / ".join(f"{c:,}" for c in cap)
 
 
-def _shell(title, path, lead, status, rel, description=None):
+def _shell(title, path, lead, status, rel, description=None, sub=""):
     return [head(f"{title} | Synthesis Challenge" if title != "Synthesis Challenge" else title, rel=rel,
-                 path=path, description=description), draft_banner(status), page_hero(esc(title), lead, rel)]
+                 path=path, description=description), draft_banner(status), page_hero(esc(title), lead, rel, esc(sub))]
 
 
 def _close(rel=""):
@@ -99,17 +140,17 @@ def entry_row(e, rel="", *, axes=frontier.OBJECTIVES, show_tags=False):
     badges = badge_chips(e)
     lvl_cell = level_chip(e) + (f" {badges}" if badges else "")
     tag_attr = f" data-tags='{esc(' '.join(tags))}' data-regime='{_regime(e)}'" if show_tags else ""
-    tag_cell = (f"<td>{''.join(f'<span class=tagpill>{esc(t)}</span>' for t in tags) or '-'}</td>"
+    tag_cell = (f"<td data-label='Method tags'><span>{''.join(f'<span class=tagpill>{esc(t)}</span>' for t in tags) or '-'}</span></td>"
                 if show_tags else "")
     return (f"<tr{tag_attr}>"
-            f"<td><a href='{entry_href(e['id'], rel)}'>{esc(e['id'])}</a></td>"
-            f"<td>{lvl_cell}</td>"
-            + "".join(f"<td class=num>{num(res.get(a, '-'))}</td>" for a in axes) +
-            f"<td class=num>{num(res.get('two_qubit_count', '-'))}</td>"
-            f"<td class=num>{num(res.get('two_qubit_depth', '-'))}</td>"
-            f"<td class=num>{ratio}</td>"
+            f"<td data-label=Entry><a href='{entry_href(e['id'], rel)}'>{esc(e['id'])}</a></td>"
+            f"<td data-label=Level><span>{lvl_cell}</span></td>"
+            + "".join(f"<td class=num data-label='{_axis_label(a)}'>{num(res.get(a, '-'))}</td>" for a in axes) +
+            f"<td class=num data-label='2q gates'>{num(res.get('two_qubit_count', '-'))}</td>"
+            f"<td class=num data-label='2q depth'>{num(res.get('two_qubit_depth', '-'))}</td>"
+            f"<td class=num data-label='Error / target'>{ratio}</td>"
             f"{tag_cell}"
-            f"<td>{authors_compact([str(a) for a in authors])}</td>"
+            f"<td data-label=Authors><span>{authors_compact([str(a) for a in authors])}</span></td>"
             "</tr>")
 
 
@@ -180,16 +221,38 @@ def dataset_markup(board):
     return f"<script type='application/ld+json'>{json_for_html(data)}</script>"
 
 
+PARTICIPATE = (
+    ("Write a circuit.", "Pick a task below and build a Clifford+T circuit for it, with your own compiler or by hand. The "
+     "command-line tool turns a gate list or an OpenQASM file into an entry.", "2-write-circuittxt"),
+    ("Check it locally.", "The verifier on your machine is the one the board uses. It reports the error, the T-count, the "
+     "T-depth and the ancillas.", "4-check-it-locally"),
+    ("Open a pull request.", "Add one directory, <code>submissions/&lt;id&gt;/</code>, and nothing else. When the checks "
+     "pass and it merges, the board ranks it.", "5-open-the-pull-request"),
+)
+
+
+def participate_block():
+    """What a good entry achieves, then three steps for a newcomer, each linking to its part of SUBMIT.md."""
+    items = "".join(f"<li><b>{t}</b> {d} <a href='{REPO}/SUBMIT.md#{a}' aria-label='How to: {t}'>How</a></li>"
+                    for t, d, a in PARTICIPATE)
+    return ("<p class=goal>A good entry runs the same simulation of a molecule or a material as the others, just as "
+            "accurately, with fewer T gates: the operations expected to take most of the time and hardware on an "
+            "error-corrected quantum computer.</p>"
+            f"<section class=participate><h2>Participate</h2><ol class=steps>{items}</ol>"
+            "<p>Questions: <a href='faq.html'>FAQ</a> &middot; <a href='rules.html'>rules</a>.</p></section>")
+
+
 def home_page(board):
     suite = board["suite"]
     status = suite.get("status")
     P = _shell("Synthesis Challenge", "", "Cheaper fault-tolerant circuits for Hamiltonian evolution. Every entry is "
                "a Clifford+T circuit, checked by a static verifier to &epsilon; = 10<sup>&minus;3</sup> and ranked on "
                "its task's Pareto frontier of T-count, T-depth and ancillas.", status, "")
-    P.append("<main class=wrap>")
+    P.append("<main class=wrap id=main tabindex=-1>")
     P.append(dataset_markup(board))
+    P.append(participate_block())
     for track, desc in suite["tracks"].items():
-        P.append(f"<h2>{esc(track)}</h2><p>{esc(desc)}</p><div class=taskgrid>")
+        P.append(f"<h2>{esc(track)}</h2><p>{prose(desc)}</p><div class=taskgrid>")
         for tid, tb in board["tasks"].items():
             if tb["meta"]["track"] != track:
                 continue
@@ -197,14 +260,15 @@ def home_page(board):
             n_sig = sum(1 for e in tb["submissions"] if e["level"] == "significant_record")
             role = "smoke test, not ranked" if task["role"] != "scored" else "scored"
             P.append("<div class=taskcard>"
-                     f"<h3><a href='{task_href(tid)}'>{esc(tid.split('.', 1)[1])}</a></h3>"
-                     f"<p>{esc(task['description'])}</p>"
+                     f"<h3><a href='{task_href(tid)}'>{esc(task_title(task))}</a></h3>"
+                     f"<p class=taskid><code>{esc(tid)}</code></p>"
+                     f"<p>{prose(task['description'])}</p>"
                      "<dl class=facts>"
                      f"<dt>Role</dt><dd>{role}</dd>"
                      f"<dt>t</dt><dd>{esc(task['t'])}</dd>"
                      + "".join(f"<dt>Best {frontier.AXIS_NAME[a]}</dt><dd>{num(best(tb, a))}</dd>"
                                for a in _task_axes(task)[:2]) +
-                     f"<dt>Entries</dt><dd>{len(tb['submissions'])} submitted, {len(tb['baselines'])} baselines</dd>"
+                     f"<dt>Entries</dt><dd>{len(tb['submissions'])} submitted, {count(len(tb['baselines']), 'baseline', 'baselines')}</dd>"
                      f"<dt>Significant records</dt><dd>{n_sig}</dd>"
                      "</dl></div>")
         for fid, fb in board["families"].items():
@@ -213,13 +277,14 @@ def home_page(board):
             fam, sizes = fb["family"], {m["size"]: m["scored"] for m in fb["family"]["members"]}
             of = lambda want: ", ".join(str(n) for n in sorted(sizes) if sizes[n] is want)  # noqa: E731
             P.append("<div class=taskcard>"
-                     f"<h3><a href='{family_href(fid)}'>{esc(fid.split('.', 1)[1])}</a></h3>"
-                     f"<p>{esc(fam['description'])}</p>"
+                     f"<h3><a href='{family_href(fid)}'>{esc(family_title(fam))}</a></h3>"
+                     f"<p class=taskid><code>{esc(fid)}</code></p>"
+                     f"<p>{prose(fam['description'])}</p>"
                      "<dl class=facts>"
                      f"<dt>Role</dt><dd>family{', draft: takes no entries yet' if fam['status'] == 'draft' else ''}</dd>"
                      f"<dt>Scored sizes</dt><dd>{of(True)} qubits</dd>"
                      + (f"<dt>Shown only</dt><dd>{of(False)} qubits</dd>" if of(False) else "")
-                     + f"<dt>Entries</dt><dd>{len(fb['submissions'])} submitted, {len(fb['baselines'])} baselines</dd>"
+                     + f"<dt>Entries</dt><dd>{len(fb['submissions'])} submitted, {count(len(fb['baselines']), 'baseline', 'baselines')}</dd>"
                      "</dl></div>")
         P.append("</div>")
     recent = [board["entries"][s] for s in reversed(board["merged_order"])][:8]
@@ -242,8 +307,8 @@ def task_page(board, tid):
     axes = _task_axes(task)
     all_entries = tb["baselines"] + list(reversed(tb["submissions"]))
     ents = {e["id"]: e for e in all_entries}
-    P = _shell(tid.split(".", 1)[1], f"tasks/{tid}.html", esc(task["description"]), status, rel)
-    P.append("<main class=wrap>")
+    P = _shell(task_title(task), f"tasks/{tid}.html", prose(task["description"]), status, rel, sub=tid)
+    P.append("<main class=wrap id=main tabindex=-1>")
     P.append("<h2>Task</h2><dl class=facts>"
              f"<dt>Task id</dt><dd><code>{esc(tid)}</code></dd>"
              f"<dt>Track</dt><dd>{esc(task['track'])}</dd>"
@@ -253,7 +318,7 @@ def task_page(board, tid):
              f"<dt>Caps</dt><dd>{task['max_ancillas']} ancillas, {task['max_gates']:,} gates, "
              f"{dense_cap_text(task)} dense ops</dd>"
              f"<dt>Ground state</dt><dd>{esc(task['ground_state_energy'])} ({esc(task.get('ground_state_sector', 'lowest over the full space'))})</dd>"
-             f"<dt>Scenario</dt><dd>{esc(task.get('scenario') or 'none stated')}</dd>"
+             f"<dt>Scenario</dt><dd>{prose(task.get('scenario') or 'none stated')}</dd>"
              f"<dt>Task file</dt><dd><a href='{REPO}/suite/tasks/{esc(tid)}.json'>suite/tasks/{esc(tid)}.json</a>"
              "</dd></dl>")
     if task["role"] != "scored":
@@ -312,8 +377,9 @@ def family_page(board, fid):
     axes = _family_axes(family)
     scored = {m["size"]: m["scored"] for m in family["members"]}
     sizes = sorted(scored)
-    P = _shell(fid.split(".", 1)[1], f"families/{fid}.html", esc(family["description"]), board["suite"].get("status"), rel)
-    P.append("<main class=wrap>")
+    P = _shell(family_title(family), f"families/{fid}.html", prose(family["description"]), board["suite"].get("status"), rel,
+               sub=fid)
+    P.append("<main class=wrap id=main tabindex=-1>")
     if family["status"] == "draft":
         P.append("<p><b>Draft family:</b> its members and caps can still change, and it takes no entries yet. Only the "
                  "baselines are listed.</p>")
@@ -326,10 +392,11 @@ def family_page(board, fid):
              f"t = {esc(', '.join(map(str, times)))}, &epsilon; = {esc(first['epsilon'])}</dd></dl>")
     P.append("<table class=board><thead><tr><th>Member</th><th class=num>Qubits</th><th>Scored</th>"
              "<th class=num>Ancilla cap</th><th class=num>Dense-op cap</th><th>Task file</th></tr></thead><tbody>"
-             + "".join(f"<tr><td>{esc(m['label'])}</td><td class=num>{m['size']}</td>"
-                       f"<td>{'yes' if m['scored'] else 'no, shown only'}</td><td class=num>{m['task']['max_ancillas']}</td>"
-                       f"<td class=num>{dense_cap_text(m['task'])}</td>"
-                       f"<td><a href='{REPO}/suite/tasks/{esc(m['task_id'])}.json'>{esc(m['task_id'])}</a></td></tr>"
+             + "".join(f"<tr><td data-label=Member>{esc(m['label'])}</td><td class=num data-label=Qubits>{m['size']}</td>"
+                       f"<td data-label=Scored>{'yes' if m['scored'] else 'no, shown only'}</td>"
+                       f"<td class=num data-label='Ancilla cap'>{m['task']['max_ancillas']}</td>"
+                       f"<td class=num data-label='Dense-op cap'>{dense_cap_text(m['task'])}</td>"
+                       f"<td data-label='Task file'><a href='{REPO}/suite/tasks/{esc(m['task_id'])}.json'>{esc(m['task_id'])}</a></td></tr>"
                        for m in family["members"]) + "</tbody></table>")
     if any(isinstance(m["task"]["max_dense_ops"], list) for m in family["members"]):
         P.append("<p>Several dense-op caps are for circuits with 0, 1, ... ancillas: each ancilla doubles what a dense op "
@@ -384,12 +451,13 @@ def family_page(board, fid):
             at = lead.get(e["id"], [])
             authors = e["envelope"].get("authors") if isinstance(e["envelope"].get("authors"), list) else []
             cells = "".join(
-                f"<td class='num{' lead' if n in at else ''}'>"
+                f"<td class='num{' lead' if n in at else ''}' data-label='{n} qubits{'' if scored[n] else ' (not scored)'}'>"
                 + (" / ".join(num(figures[e["id"]][n][a]) for a in axes) if e["id"] in figures else "-") + "</td>"
                 for n in sizes)
-            P.append(f"<tr><td><a href='{entry_href(e['id'], rel)}'>{esc(e['id'])}</a></td><td>{level_chip(e)}</td>"
-                     f"<td>{', '.join(map(str, at)) + ' qubits' if at else '-'}</td>{cells}"
-                     f"<td>{authors_compact([str(a) for a in authors]) if authors else '-'}</td></tr>")
+            P.append(f"<tr><td data-label=Entry><a href='{entry_href(e['id'], rel)}'>{esc(e['id'])}</a></td>"
+                     f"<td data-label=Level><span>{level_chip(e)}</span></td>"
+                     f"<td data-label='Leads at'>{', '.join(map(str, at)) + ' qubits' if at else '-'}</td>{cells}"
+                     f"<td data-label=Authors><span>{authors_compact([str(a) for a in authors]) if authors else '-'}</span></td></tr>")
         P.append("</tbody></table>")
     P.append(_close(rel))
     return "\n".join(P)
@@ -406,8 +474,8 @@ def _family_figures(receipt):
         P.append("<h2>Ranked figures</h2><p>The worst of each size's members, on each axis.</p>"
                  f"<table class=board><thead><tr><th>Qubits</th><th>Scored</th>{head}</tr></thead><tbody>")
         for s in receipt["sizes"]:
-            P.append(f"<tr><td>{s['size']}</td><td>{'yes' if s['scored'] else 'no'}</td>"
-                     + "".join(f"<td class=num>{num(s['resources'][a])}</td>" for a in axes) + "</tr>")
+            P.append(f"<tr><td data-label=Qubits>{s['size']}</td><td data-label=Scored>{'yes' if s['scored'] else 'no'}</td>"
+                     + "".join(f"<td class=num data-label='{_axis_label(a)}'>{num(s['resources'][a])}</td>" for a in axes) + "</tr>")
         P.append("</tbody></table>")
     if receipt.get("members"):
         P.append("<h2>Members</h2><table class=board><thead><tr><th>Member</th><th>Task</th><th>Valid</th>"
@@ -415,9 +483,10 @@ def _family_figures(receipt):
         for label, m in receipt["members"].items():
             res = m.get("resources") or {}
             err = (m.get("error") or {}).get("achieved_error")
-            P.append(f"<tr><td>{esc(label)}</td><td>{esc(m['task_id'])}</td><td>{'yes' if m['passed'] else 'no'}</td>"
-                     + "".join(f"<td class=num>{num(res.get(a, '-'))}</td>" for a in axes)
-                     + f"<td class=num>{'-' if err is None else f'{err:.3e}'}</td></tr>")
+            P.append(f"<tr><td data-label=Member>{esc(label)}</td><td data-label=Task>{esc(m['task_id'])}</td>"
+                     f"<td data-label=Valid>{'yes' if m['passed'] else 'no'}</td>"
+                     + "".join(f"<td class=num data-label='{_axis_label(a)}'>{num(res.get(a, '-'))}</td>" for a in axes)
+                     + f"<td class=num data-label=Error>{'-' if err is None else f'{err:.3e}'}</td></tr>")
         P.append("</tbody></table>")
     return "".join(P)
 
@@ -430,11 +499,13 @@ def entry_page(board, sid):
     rel = "../"
     lead = "Entry"
     if e["task_id"] in board["tasks"]:
-        lead = f"Entry for <a href='{task_href(e['task_id'], rel)}'>{esc(e['task_id'])}</a>"
+        name = task_title(board["tasks"][e["task_id"]]["task"])
+        lead = f"Entry for <a href='{task_href(e['task_id'], rel)}'>{esc(name)}</a>"
     elif e.get("family_id"):
-        lead = f"Entry for the family <a href='{family_href(e['family_id'], rel)}'>{esc(e['family_id'])}</a>"
+        name = family_title(board["families"][e["family_id"]]["family"]) if e["family_id"] in board["families"] else e["family_id"]
+        lead = f"Entry for the family <a href='{family_href(e['family_id'], rel)}'>{esc(name)}</a>"
     P = _shell(sid, f"entries/{sid}.html", lead, status, rel)
-    P.append("<main class=wrap>")
+    P.append("<main class=wrap id=main tabindex=-1>")
     badges = badge_chips(e)
     P.append(f"<p>{level_chip(e)}{' ' + badges if badges else ''}</p>")
     if not r.get("passed"):
@@ -508,7 +579,7 @@ def rules_page(board):
     P = _shell("Rules", "rules.html", "How entries are verified and ranked. The verifier in <code>verify/</code> "
                "is the binding implementation.", suite.get("status"), "")
     bar = esc(percent(suite["significance_bar"]))
-    P.append("<main class=wrap>")
+    P.append("<main class=wrap id=main tabindex=-1>")
     P.append("<h2>Valid</h2><p>The circuit uses only {H, S, Sdg, X, Y, Z, T, Tdg, CNOT, CZ}, stays within its "
              "task's qubit, gate and dense-op caps, returns every ancilla to |0&#10217;, and its phase-invariant "
              f"isometry error plus the pinned numerical margin is at most &epsilon; = {esc(suite['epsilon'])}. "
@@ -558,7 +629,7 @@ def significant_records_page(board):
     P = _shell("Significant records", "significant-records.html", "Entries that cleared the significance bar, "
                "in merge order. A significant record keeps its level after it is beaten.",
                board["suite"].get("status"), "")
-    P.append("<main class=wrap>")
+    P.append("<main class=wrap id=main tabindex=-1>")
     sig = [board["entries"][s] for s in board["merged_order"]
            if board["entries"][s]["level"] == "significant_record"]
     if not sig:
@@ -568,11 +639,13 @@ def significant_records_page(board):
                  "<th>Merge order</th></tr></thead><tbody>")
         for e in sig:
             s = e["significance"]
-            P.append(f"<tr><td><a href='{entry_href(e['id'])}'>{esc(e['id'])}</a></td>"
-                     + (f"<td><a href='{task_href(e['task_id'])}'>{esc(e['task_id'].split('.', 1)[1])}</a></td>"
-                        if e["task_id"] else f"<td><a href='{family_href(e['family_id'])}'>{esc(e['family_id'].split('.', 1)[1])}</a></td>") +
-                     f"<td>{esc(', '.join(s['advances_by']))}</td><td>{esc(s['significance_witness'])}</td>"
-                     f"<td class=num>{e['merge_index'] + 1}</td></tr>")
+            name, href = ((task_title(board["tasks"][e["task_id"]]["task"]), task_href(e["task_id"])) if e["task_id"] else
+                          (family_title(board["families"][e["family_id"]]["family"]), family_href(e["family_id"])))
+            P.append(f"<tr><td data-label=Entry><a href='{entry_href(e['id'])}'>{esc(e['id'])}</a></td>"
+                     f"<td data-label=Task><a href='{href}' title='{esc(e['task_id'] or e['family_id'])}'>{esc(name)}</a></td>"
+                     f"<td data-label='Advances by'>{esc(', '.join(s['advances_by']))}</td>"
+                     f"<td data-label=Witness>{esc(s['significance_witness'])}</td>"
+                     f"<td class=num data-label='Merge order'>{e['merge_index'] + 1}</td></tr>")
         P.append("</tbody></table>")
     P.append(_close())
     return "\n".join(P)
@@ -581,7 +654,7 @@ def significant_records_page(board):
 def fieldnotes_page(board):
     P = _shell("Fieldnotes", "fieldnotes.html", "Dated research notes on synthesis attempts, including approaches "
                "that did not advance the frontier.", board["suite"].get("status"), "")
-    P.append("<main class=wrap>")
+    P.append("<main class=wrap id=main tabindex=-1>")
     notes = board.get("fieldnotes") or []
     if not notes:
         P.append("<p>No fieldnotes yet. See <a href='" + REPO + "/SUBMIT.md'>SUBMIT.md</a> for how to add one.</p>")
@@ -606,10 +679,29 @@ def fieldnotes_page(board):
     return "\n".join(P)
 
 
+def faq_page(status, root=ROOT):
+    """FAQ.md as a page. Its relative links point into the repository, so they become links to GitHub."""
+    faq_file = pathlib.Path(root) / "FAQ.md"
+    text = (faq_file if faq_file.is_file() else ROOT / "FAQ.md").read_text(encoding="utf-8")
+    text = re.sub(r"\]\((?!https?://|#)([^)\s]+)\)", rf"]({REPO}/\1)", text)
+    text = re.sub(r"\[`([^`\]]+)`\]\(", r"[\1](", text)  # md_to_html does not nest code in a link
+    intro, *sections = re.split(r"^## +", text, flags=re.M)
+    P = _shell("Frequently asked questions", "faq.html", "How entries are measured, counted, submitted and cited.",
+               status, "", description="Questions about the Synthesis Challenge: how error, T-count and T-depth are "
+                                       "measured, and how to submit and cite a circuit.")
+    P.append("<main class=wrap id=main tabindex=-1><div class=faqpage>")
+    P.append(md_to_html(intro.split("\n", 1)[1], ugc=False))  # without the title, which the hero shows
+    for section in sections:
+        title, body = section.split("\n", 1)
+        P.append(f"<h2>{esc(title.strip())}</h2>{md_to_html(body, ugc=False)}")
+    P.append("</div>" + _close())
+    return "\n".join(P)
+
+
 def not_found_page(status):
     # Served at any depth, so every link is absolute.
     rel = SITE_URL + "/"
     P = _shell("Not found", None, "That page is not on the board.", status, rel)
-    P.append(f"<main class=wrap><p><a href='{rel}index.html'>Back to the board</a></p>")
+    P.append(f"<main class=wrap id=main tabindex=-1><p><a href='{rel}index.html'>Back to the board</a></p>")
     P.append(_close(rel))
     return "\n".join(P)

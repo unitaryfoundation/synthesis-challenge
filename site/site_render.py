@@ -27,6 +27,13 @@ SITE_DESCRIPTION = (
     "Pareto frontiers of T-count, T-depth and ancillas."
 )
 
+# The challenges, with one line each. Every one of their sites shows this block in its footer.
+CHALLENGES = (
+    ("QEC Challenge", "https://qecchallenge.com/", "Find better quantum error-correcting codes."),
+    ("Decoder Challenge", "https://unitaryfoundation.github.io/decoder-challenge/", "Build better decoders for those codes."),
+    ("Synthesis Challenge", SITE_URL + "/", "Find cheaper fault-tolerant circuits for Hamiltonian evolution."),
+)
+
 # Plausible's per-site script URL is public configuration, not a secret.
 # Intentionally left disabled (None) for launch (#46): no third-party analytics
 # script is emitted.
@@ -164,23 +171,24 @@ def head(title, rel="", page_properties=None, path=None, description=None):
             f"<title>{html.escape(title)}</title>",
             discovery_meta(title, path, description or SITE_DESCRIPTION) if path is not None else "",
             f'<link rel=icon type="image/svg+xml" href="{rel}favicon.svg">',
-            '<link rel=preconnect href="https://fonts.googleapis.com">',
-            '<link rel=preconnect href="https://fonts.gstatic.com" crossorigin>',
-            '<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;'
-            "600;700&family=Space+Grotesk:wght@500;700&family=Space+Mono:wght@400;"
-            '700&display=swap" rel=stylesheet>',
             f'<link rel=stylesheet href="{rel}style.css">',
             plausible_snippet(page_properties),
-            f"</head><body>{MARK_SPRITE}",
+            f'</head><body><a class=skip href="#main">Skip to content</a>{MARK_SPRITE}',
         ]
     )
 
 
 _MD_TOKEN = re.compile(r"`(?P<code>[^`]+)`|\[(?P<text>[^\]]+)\]\((?P<url>https?://[^)\s]+)\)")
+_SUPERSCRIPT = re.compile(r"\be\^\{([^{}<>]{1,20})\}")
 _MD_BOLD = re.compile(r"\*\*(.+?)\*\*")
 
 
-def md_to_html(md):
+def formulas(escaped):
+    """HTML-escaped text with each exponential, such as e^{-iHt}, set with a superscript."""
+    return _SUPERSCRIPT.sub(lambda m: f"e<sup>{m.group(1).replace('-', '&minus;')}</sup>", escaped)
+
+
+def md_to_html(md, *, ugc=True):
     """Render the small Markdown subset allowed in research notes and fieldnotes.
 
     Render the deliberately small markdown subset allowed in research notes
@@ -202,7 +210,7 @@ def md_to_html(md):
             in_list = False
 
     def bold(s):
-        return _MD_BOLD.sub(r"<b>\1</b>", html.escape(s))
+        return formulas(_MD_BOLD.sub(r"<b>\1</b>", html.escape(s)))
 
     def inline(s):
         # Code spans and links are cut out first, left to right, and bold is
@@ -216,7 +224,8 @@ def md_to_html(md):
                 out.append(f"<code>{html.escape(m.group('code'))}</code>")
             else:
                 # Notes are contributor text: their links earn no ranking credit.
-                out.append(f'<a href="{html.escape(m.group("url"), quote=True)}" rel="nofollow ugc">'
+                rel_attr = ' rel="nofollow ugc"' if ugc else ""
+                out.append(f'<a href="{html.escape(m.group("url"), quote=True)}"{rel_attr}>'
                            f"{bold(m.group('text'))}</a>")
             pos = m.end()
         out.append(bold(s[pos:]))
@@ -297,8 +306,8 @@ def draft_banner(status):
             "the significance bar can still change, and no result here is final.</div></div>")
 
 
-def page_hero(title, lead, rel=""):
-    """Return the hero banner: brand, title, lead and the top navigation."""
+def page_hero(title, lead, rel="", sub=""):
+    """Return the hero banner: brand, title, an optional identifier in small type below it, lead and navigation."""
     return (
         "<header class=hero>" + HERO_FLOW + "<div class=wrap>"
         "<div class=brand>"
@@ -309,17 +318,25 @@ def page_hero(title, lead, rel=""):
         f'<a class="lbcta herocta" href="{REPO}/SUBMIT.md">Submit a circuit</a>'
         "</div>"
         f"<h1>{title}</h1>"
+        + (f"<p class=heroid><code>{sub}</code></p>" if sub else "") +
         f"<p>{lead}</p>"
         "<nav class=topnav>"
         f'<a href="{rel}index.html">Board</a>'
         f'<a href="{rel}significant-records.html">Significant records</a>'
         f'<a href="{rel}fieldnotes.html">Fieldnotes</a>'
         f'<a href="{rel}rules.html">Rules</a>'
+        f'<a href="{rel}faq.html">FAQ</a>'
         f'<a href="{rel}references.html">References</a>'
         f'<a href="{REPO_ROOT}">{GH_ICON}GitHub</a>'
         "</nav>"
         "</div></header>"
     )
+
+
+def challenges_block():
+    """The footer's list of the three challenges, the same on each of their sites."""
+    items = "".join(f'<li><a href="{url}">{name}</a><span>{line}</span></li>' for name, url, line in CHALLENGES)
+    return f'<nav class=challenges aria-label="Unitary Foundation challenges"><ul>{items}</ul></nav>'
 
 
 def page_footer(rel=""):
@@ -334,10 +351,12 @@ def page_footer(rel=""):
         f'<a href="{REPO_ROOT}">{GH_ICON}GitHub</a>'
         f'<a href="{REPO}/SUBMIT.md">Submit</a>'
         f'<a href="{rel}rules.html">Rules</a>'
+        f'<a href="{rel}faq.html">FAQ</a>'
         f'<a href="{rel}leaderboard.json">leaderboard.json</a>'
         f'<a href="{rel}leaderboard.csv">leaderboard.csv</a>'
         f'<a href="{rel}references.html">References</a>'
         "</nav></div>"
+        + challenges_block() +
         "<div class=footbar>&copy; 2026 &middot; Built by "
         '<a href="https://unitary.foundation">Unitary Foundation</a> '
         f'&middot; <a href="{REPO}/LICENSE">Apache 2.0</a></div></footer>'
