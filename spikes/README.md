@@ -5,6 +5,7 @@ Prototypes behind the dated v0.2 fieldnotes. They are not trusted code: the veri
 - `extsim.py`: a simulator with RZ, the 4-T logical AND and its measured uncomputation, and an exact integer tracker for lookup and SELECT circuits.
 - `oracles.py`: unary iteration, QROM, state preparation and block encodings, with their checks.
 - `erasure.py`: the published lookup that erases a whole register by measurement, with an exact check. Run it to build and check both circuits at 101,475 words, in one to two minutes.
+- `lookup_pilot.py`: whether anything beats the published lookup on AND count, AND depth and ancillas. Builds and checks every circuit of `fieldnotes/2026-12-23-v02-lookup-pilot.md` in about ten minutes.
 - `run.py`: prints the figures quoted in the measured-uncomputation and block-encoding notes, in under a minute.
 - `size_scaling.py`: whether rankings on small members of a family hold on larger ones.
 - `rotation_track.py`: step and rotation counts at longer evolution times. Heisenberg takes a few minutes, the other tasks seconds.
