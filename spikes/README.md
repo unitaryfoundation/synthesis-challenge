@@ -12,6 +12,7 @@ Prototypes behind the dated v0.2 fieldnotes. They are not trusted code: the veri
 - `run.py`: prints the figures quoted in the measured-uncomputation and block-encoding notes, in under a minute.
 - `size_scaling.py`: whether rankings on small members of a family hold on larger ones.
 - `rotation_track.py`: step and rotation counts at longer evolution times. Heisenberg takes a few minutes, the other tasks seconds.
+- `high_precision.py`: eight product formulas on the family members at epsilon = 1e-6 over Clifford+Rz, with fitted angles, the verifier's rounding, ancillas and T-counts. Most commands take under a minute, `tcount` and `fit` minutes.
 - `error_bounds.py`: a provable error bound for the board's methods, and the T-count each needs when it is tuned to that bound. Minutes per task.
 - `certified_bound.py`: the same bound without the 2^n matrix, on sums of Pauli strings, to see whether it can be checked at 100 qubits. Seconds for a chain; the 8x8 Hubbard lattice takes over ten minutes.
 - `hamming_weight.py`: Hamming-weight phasing on the best Hubbard circuits, which trades ancillas for T gates. It searches for as long as `--seconds` says.
@@ -24,4 +25,4 @@ uv run --frozen --group dev python spikes/rotation_track.py lattice-evolution.hu
 uv run --frozen --group dev python spikes/rotation_track.py --verify
 ```
 
-The claims and the refused circuits are tested in `tests/test_spikes.py`, `tests/test_erasure_spike.py`, `tests/test_lookup_pilot.py`, `tests/test_select_rotations.py` and `tests/test_v03_candidates.py`.
+The claims and the refused circuits are tested in `tests/test_spikes.py`, `tests/test_erasure_spike.py`, `tests/test_lookup_pilot.py`, `tests/test_select_rotations.py`, `tests/test_high_precision.py` and `tests/test_v03_candidates.py`.

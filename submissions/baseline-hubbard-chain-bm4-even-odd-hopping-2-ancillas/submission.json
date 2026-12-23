@@ -1,0 +1,67 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.2.0",
+ "track_id": "lattice-evolution",
+ "family_id": "lattice-evolution.hubbard-chain-t0.97-eps1e-3",
+ "task_ids": [
+  "lattice-evolution.hubbard-chain-4q-t0.97-eps1e-3@0.2.0",
+  "lattice-evolution.hubbard-chain-6q-t0.97-eps1e-3@0.2.0",
+  "lattice-evolution.hubbard-chain-8q-t0.97-eps1e-3@0.2.0",
+  "lattice-evolution.hubbard-chain-10q-t0.97-eps1e-3@0.2.0"
+ ],
+ "submission_id": "baseline-hubbard-chain-bm4-even-odd-hopping-2-ancillas",
+ "authors": [
+  "@mathysrennela"
+ ],
+ "baseline": true,
+ "method": {
+  "name": "fourth-order Blanes-Moan + gridsynth (Ross-Selinger), rotations shared through ancillas",
+  "tags": [
+   "commuting-groups",
+   "higher-order-product",
+   "hamming-weight-phasing"
+  ]
+ },
+ "recipe": {
+  "script": "baselines/baselines.py",
+  "order": "bm4",
+  "grouping": "even-odd-hopping",
+  "ancillas": 2,
+  "members": {
+   "4q": {
+    "steps": 2,
+    "rotation_precision": 0.00012298608583565594
+   },
+   "6q": {
+    "steps": 2,
+    "rotation_precision": 4.454828514635443e-05
+   },
+   "8q": {
+    "steps": 2,
+    "rotation_precision": 3.617566201419213e-05
+   },
+   "10q": {
+    "steps": 3,
+    "rotation_precision": 2.5959015085033944e-05
+   }
+  },
+  "pygridsynth": "2.0.0",
+  "max_error_over_epsilon": 0.98
+ },
+ "artifact": {
+  "kind": "synthesis-circuit-family",
+  "path": ".",
+  "sha256": "4980b15bdb9cadb12e2fad1ff3f6afbc734c2431d8dbf8b5ca8d7a269c2f96a2",
+  "files": {
+   "circuit.10q.txt": "58f72dd03a5777126f304cc66dce81bf9a323daaec6db1ed7e9d1fd85ef6c329",
+   "circuit.4q.txt": "af219fbef4f6a4d5e39577f06d6e8a5626e1fa572c6f76e823fc23d8e735bc58",
+   "circuit.6q.txt": "a0f5141f14be84b7051e871cb0305d767fba3b14b8b0ea703cf119eb493dc942",
+   "circuit.8q.txt": "e07aed5c97e3588f84e693f30f2a4a2ae18dab89688c4b965ccf67c8884056be"
+  }
+ },
+ "provenance": {
+  "source_repository": "https://github.com/unitaryfoundation/synthesis-challenge",
+  "source_revision": "0b8cc0ac3533e6a88c61305106b66afab81658cf"
+ }
+}
