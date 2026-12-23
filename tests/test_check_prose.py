@@ -242,6 +242,21 @@ def test_filled_in_pull_request_template_passes(tmp_path):
     assert "prose check ok" in r.stdout
 
 
+def test_dependabot_description_may_quote_scaffolding(tmp_path):
+    quoted = "Release notes:\n<!-- raw HTML omitted -->\n- [ ] TODO upstream\n"
+    body = tmp_path / "body.md"
+    body.write_text(quoted)
+    bot = ("--base", "HEAD", "--body-file", body, "--pr-author", "dependabot[bot]")
+    r = run(*bot)
+    assert r.returncode == 0, r.stdout
+    r = run("--base", "HEAD", "--body-file", body, "--pr-author", "alice")
+    assert r.returncode == 1 and "HTML comment left in the text" in r.stdout
+    # Everything else still applies to the bot's description.
+    body.write_text(quoted + f"See {UNLISTED_REPO}.\n")
+    r = run(*bot)
+    assert r.returncode == 1 and "not listed as public" in r.stdout
+
+
 @pytest.mark.parametrize("placeholder", list(TEMPLATE_FILLS))
 def test_each_unfilled_template_placeholder_is_caught(tmp_path, placeholder):
     body = TEMPLATE.read_text()

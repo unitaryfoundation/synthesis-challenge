@@ -23,6 +23,10 @@ import re
 # A GitHub login: 1-39 characters of letters, digits and single hyphens, not
 # starting or ending with a hyphen.
 HANDLE = re.compile(r"^@([A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38})$")
+
+# The login GitHub reports for a Dependabot pull request. It is not a handle, so
+# no entry can list it as an author; it only names who opened the pull request.
+DEPENDABOT = "dependabot[bot]"
 MODEL_MAX_LENGTH = 80
 HARNESS_MAX_LENGTH = 120
 
