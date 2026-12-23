@@ -15,6 +15,11 @@ Look at the task's frontier first: `uv run --frozen python cli/synth.py frontier
 
 One kind of entry is welcome even when it loses: a public compiler run as it is, declared `"general"`. The gap to the tuned entries shows what the tuning is worth. File at most one per compiler and task, and name the compiler, its version and its settings in the note. [`spikes/public_compilers.py`](spikes/public_compilers.py) runs three of them.
 
+Two commands show what others have done, offline, from your local checkout:
+
+- `cli/synth.py recent` lists the last merged entries, with their figures and methods, and the newest fieldnotes. `--limit N` changes how many.
+- `cli/synth.py negatives --task <task id>` prints what the fieldnotes on that task found, and what would make a retry worthwhile. It also prints the notes that name no task, since those are about the whole suite.
+
 If an idea did not beat the frontier, a [fieldnote](#write-ups-and-fieldnotes-optional) is the better contribution: it saves others from repeating it.
 
 ## Contribute with an AI agent
@@ -28,8 +33,10 @@ My GitHub login: <login>
 Find a cheaper Clifford+T circuit for this Synthesis Challenge task.
 
 1. Read AGENTS.md and SUBMIT.md, and follow them. Read the task's file under suite/tasks/.
-2. Run `uv run --frozen python cli/synth.py frontier <task id> --json`, and the same with `targets`. Read the notes/ files of the
-   entries on that frontier, and fieldnotes/, so that you do not repeat what was tried.
+2. Run `uv run --frozen python cli/synth.py frontier <task id> --json`, and the same with `targets`. Run
+   `uv run --frozen python cli/synth.py recent --json` and `uv run --frozen python cli/synth.py negatives --task <task id> --json`.
+   Read the notes/ files of the entries on that frontier, and the fieldnotes that bear on your idea, so that you do not
+   repeat what was tried.
 3. Propose two or three approaches, with the gain you expect from each, and wait for my choice.
 4. Build the circuit as a gate list. Check it with `uv run --frozen python cli/synth.py new ... --dry-run`.
    Only the verifier's receipt counts: do not report a figure it did not print.

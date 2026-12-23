@@ -784,6 +784,146 @@ def test_targets_command(capsys):
     assert "to move the frontier" in capsys.readouterr().out
 
 
+def _fieldnote(root, name, front, body):
+    (root / "fieldnotes").mkdir(exist_ok=True)
+    (root / "fieldnotes" / name).write_text(f"---\nauthor: \"@someone\"\n{front}\n---\n\n{body}\n")
+
+
+def test_recent_lists_what_main_merged_newest_first(tmp_path, gates, monkeypatch, capsys):
+    monkeypatch.setattr(synth, "ROOT", tmp_path)
+    git = _git_in(tmp_path)
+    git("init", "-q", "-b", "main")
+
+    def entry(sid):
+        assert synth.main(["new", SMOKE, sid, "--gates", str(gates), "--author", "a", "--method", f"how {sid}",
+                           "--training-regime", "general"]) == 0
+        git("add", "-A")
+        git("commit", "-q", "-m", sid)
+
+    def recent(*argv):
+        capsys.readouterr()
+        assert synth.main(["recent", *argv, "--json"]) == 0
+        return json.loads(capsys.readouterr().out)
+
+    # Ids sort against the merge order, so sorting by name would show.
+    entry("z-first")
+    _fieldnote(tmp_path, "2026-01-01-old.md", "title: Old\ndate: 2026-01-01", "x")
+    _fieldnote(tmp_path, "2026-01-02-new.md", f"title: New\ndate: 2026-01-02\ntask: {SMOKE}", "x")
+    entry("m-second")
+    git("switch", "-q", "-c", "work")
+    entry("unmerged")
+    git("switch", "-q", "main")
+    entry("a-third")
+    git("update-ref", "refs/remotes/origin/main", "main")
+    git("switch", "-q", "work")
+    git("merge", "-q", "--no-edit", "main")
+    _fieldnote(tmp_path, "2026-01-03-untracked.md", "title: Untracked\ndate: 2026-01-03", "x")
+
+    data = recent()
+    # The branch's own entry is not merged, and the merge of main keeps main's order.
+    assert [s["submission_id"] for s in data["submissions"]] == ["a-third", "m-second", "z-first"]
+    row = data["submissions"][0]
+    assert row["task_id"] == SMOKE and row["method"] == "how a-third" and row["training_regime"] == "general"
+    assert row["t_count"] > 0 and row["merged_at"].endswith("Z") and row["baseline"] is False
+    assert [n["title"] for n in data["fieldnotes"]] == ["New", "Old"]
+    assert data["fieldnotes"][0]["tasks"] == [SMOKE]
+    limited = recent("--limit", "1")
+    assert [s["submission_id"] for s in limited["submissions"]] == ["a-third"] and len(limited["fieldnotes"]) == 1
+    assert synth.main(["recent"]) == 0
+    out = capsys.readouterr().out
+    assert out.index("a-third") < out.index("m-second") < out.index("New") and "how a-third (general)" in out
+    for bad in ("0", "-1", "x"):
+        with pytest.raises(SystemExit):
+            synth.main(["recent", "--limit", bad])
+
+
+def test_recent_warns_when_the_history_is_not_reliable(tmp_path, gates, monkeypatch, capsys):
+    def recent(root):
+        monkeypatch.setattr(synth, "ROOT", root)
+        capsys.readouterr()
+        assert synth.main(["recent", "--json"]) == 0
+        out, err = capsys.readouterr()
+        data = json.loads(out)
+        assert [line.removeprefix("warning: ") for line in err.splitlines()] == data["warnings"]
+        return data
+
+    full = tmp_path / "full"
+    full.mkdir()
+    monkeypatch.setattr(synth, "ROOT", full)
+    git = _git_in(full)
+    git("init", "-q", "-b", "main")
+    assert synth.main(["new", SMOKE, "an-entry", "--gates", str(gates), "--author", "a", "--method", "m",
+                       "--training-regime", "general"]) == 0
+    git("add", "-A")
+    git("commit", "-q", "-m", "entry")
+    git("commit", "-q", "--allow-empty", "-m", "later")
+    # No upstream main to read: HEAD may hold entries nobody merged.
+    (warning,) = recent(full)["warnings"]
+    assert "HEAD" in warning
+    git("update-ref", "refs/remotes/origin/main", "main")
+    assert recent(full)["warnings"] == []
+
+    shallow = tmp_path / "shallow"
+    subprocess.run(["git", "clone", "-q", "--depth", "1", full.as_uri(), str(shallow)], check=True)
+    data = recent(shallow)
+    assert len(data["warnings"]) == 1 and "shallow" in data["warnings"][0]
+    assert [s["merged_at"] for s in data["submissions"]] == [None]
+    assert synth.main(["recent"]) == 0
+    assert "  date unknown  an-entry" in capsys.readouterr().out
+
+
+def test_recent_shows_a_family_entry_at_every_size(monkeypatch, capsys):
+    import site_data
+    sid = "baseline-hubbard-chain-suzuki4-even-odd-hopping-parallel"
+    monkeypatch.setattr(site_data, "_git_submission_history", lambda root, rev: (["retired-entry", sid], {}))
+    assert synth.main(["recent", "--json"]) == 0
+    (row,) = json.loads(capsys.readouterr().out)["submissions"]
+    assert row["family_id"] == "lattice-evolution.hubbard-chain-t0.97-eps1e-3" and "task_id" not in row
+    assert [s["size"] for s in row["sizes"]] == [4, 6, 8, 10] and row["baseline"] and row["merged_at"] is None
+
+
+def test_negatives_filters_by_task_and_reads_the_sections(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(synth, "ROOT", tmp_path)
+    family = verify.load_suite()["families"][0]
+    member = family["members"][0]["task_id"]
+    body = ("## Outcome\n\nIt lost.\n\n```\n## not a heading\n```\n\n### Detail\n\nBy a lot.\n\n"
+            "## What would make a retry worthwhile\n\nA new idea.\n\n## Links\n\nnone")
+    _fieldnote(tmp_path, "2026-01-01-smoke.md", f"title: Smoke\ndate: 2026-01-01\ntask: {SMOKE}", body)
+    _fieldnote(tmp_path, "2026-01-02-family.md", f"title: Family\ndate: 2026-01-02\ntask: {family['id']}", "Text.")
+    _fieldnote(tmp_path, "2026-01-03-member.md", f"title: Member\ndate: 2026-01-03\ntask: {member}", "Text.")
+    _fieldnote(tmp_path, "2026-01-04-suite.md", "title: Suite\ndate: 2026-01-04", "Text.")
+
+    def titles(*argv):
+        assert synth.main(["negatives", *argv, "--json"]) == 0
+        return [n["title"] for n in json.loads(capsys.readouterr().out)["fieldnotes"]]
+
+    assert titles() == ["Suite", "Member", "Family", "Smoke"]
+    # Notes on the task come first, then those on the whole suite, however new they are.
+    assert titles("--task", SMOKE) == ["Smoke", "Suite"]
+    assert titles("--task", family["id"]) == ["Member", "Family", "Suite"]
+    assert titles("--task", member) == ["Member", "Family", "Suite"]
+    assert titles("--task", family["members"][1]["task_id"]) == ["Family", "Suite"]
+    with pytest.raises(SystemExit, match="unknown task or family id"):
+        synth.main(["negatives", "--task", "no-such-task"])
+
+    assert synth.main(["negatives", "--task", SMOKE, "--json"]) == 0
+    smoke, suite = json.loads(capsys.readouterr().out)["fieldnotes"]
+    assert smoke["outcome"].startswith("It lost.") and "## not a heading" in smoke["outcome"]
+    assert smoke["outcome"].endswith("By a lot.") and smoke["retry"] == "A new idea."
+    assert smoke["date"] == "2026-01-01" and smoke["tasks"] == [SMOKE] and smoke["author"] == "@someone"
+    assert suite["outcome"] is None and suite["retry"] is None
+    assert synth.main(["negatives"]) == 0
+    out = capsys.readouterr().out
+    assert "It lost." in out and "A new idea." in out and "no such section" in out
+
+
+def test_negatives_covers_every_committed_fieldnote(capsys):
+    assert synth.main(["negatives", "--json"]) == 0
+    listed = {n["path"] for n in json.loads(capsys.readouterr().out)["fieldnotes"]}
+    committed = {f"fieldnotes/{p.name}" for p in (ROOT / "fieldnotes").glob("2*.md")}
+    assert listed == committed
+
+
 def _check_rz(tmp_path, capsys, gates, task_id=SMOKE):
     """(exit code, result) of check-rz --json on a gate list."""
     p = tmp_path / "rz.json"
