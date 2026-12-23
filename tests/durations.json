@@ -49,6 +49,7 @@
  "tests/test_site.py": 5.6,
  "tests/test_spikes.py": 0.5,
  "tests/test_spikes.py::test_hamming_weight_search_predicts_the_error_with_shared_ancillas": 34.2,
+ "tests/test_state_prep.py": 20.0,
  "tests/test_verifier.py": 230.0,
  "tests/test_verifier.py::test_baselines_rebuild_byte_for_byte_from_their_recipes": 114.2,
  "tests/test_verifier.py::test_build_suite_reproduces_the_committed_suite": 11.3,
