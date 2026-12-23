@@ -127,3 +127,29 @@ def test_pipeline_reproduces_the_committed_lih_hamiltonian():
     data, want = committed("lih_sto3g_fc_2e4o_jw")
     assert np.isclose(casci, data["casci_energy"], atol=1e-8)
     assert np.abs(hamiltonian_matrix(8, terms) - hamiltonian_matrix(8, want)).max() < 1e-7
+
+
+def test_searched_group_order_has_the_error_it_reports_and_passes():
+    terms, t = h2()
+    greedy = mc.Formula(4, terms, t)
+    steps = greedy.steps(2)[0]
+    group_order, error = mc.search_order(4, terms, t, steps, rounds=1)
+    assert np.isclose(mc.Formula(4, terms, t, group_order).error(steps, 2), error, rtol=1e-6, atol=1e-10)
+    assert error <= greedy.error(steps, 2) * (1 + 1e-9)
+    row = mc.ordered(4, terms, t, "diagonalised", steps, 1)
+    assert row["passed"] and row["ancillas"] == 1
+
+
+def test_group_order_must_be_a_permutation():
+    terms, t = h2()
+    with pytest.raises(ValueError, match="permutation"):
+        mc.Formula(4, terms, t, [0, 0])
+
+
+def test_pinned_n2_orbitals_give_the_lower_solution():
+    pytest.importorskip("pyscf")
+    pytest.importorskip("openfermion")
+    atoms, group, active, n_electrons, occupation = mc.MOLECULES["n2-2.0A-6e6o"]
+    record, _ = mc.describe(atoms, group, active, n_electrons, occupation)
+    assert "warning" not in record and record["variants"]["spin-tapered"]["terms"] == 247
+    assert np.isclose(record["correlation_mHa"], -388.3, atol=0.1)
