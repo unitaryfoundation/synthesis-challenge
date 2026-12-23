@@ -102,7 +102,7 @@ jobs:
       - name: run unit tests
         run: |
           uv sync --frozen --group dev
-          uv run --frozen pytest -q --durations=0 --shard ${{ matrix.shard }}
+          uv run --frozen pytest -q --durations=25 --shard ${{ matrix.shard }}
 
   # All committed submissions under the pull request's verifier and suite.
   sweep:
