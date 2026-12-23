@@ -13,8 +13,23 @@ error. Only one column is simulated, in one of two ways that must agree:
   many ancillas can be checked, up to 63 qubits in all.
 
 Gates are pairs or triples of names and qubits, as in the board's circuits, plus the
-measured uncomputation ("AND_UNC", a, b, t) of `extsim.py`, where the sparse check charges any
-amplitude with t != a AND b to the margin. The big-endian qubit order of the verifier is used, ancillas last.
+measured uncomputation ("AND_UNC", a, b, t) of `extsim.py`. The big-endian qubit order of
+the verifier is used, ancillas last.
+
+A circuit with measurements ends in one state per record of outcomes. The check keeps one state y,
+from which every amplitude with t != a AND b has been removed. Let x be the true state of one record,
+scaled by 2^(m/2) after m measurements, and let tau be the norm of the part of y removed by the next one.
+
+- Every record. If |x - y| <= B before a measurement, then |x' - y'| <= sqrt(2) B + tau after it: an outcome
+  maps the parts with t = a AND b and t != a AND b each isometrically, up to a sign, but onto the same
+  states, so the two halves of an old error can add up. An error can thus grow by sqrt(2) per
+  measurement, in a record that is as much less likely.
+- On average. The states of all records together, each with its outcomes written down, form one vector of norm 1.
+  A measurement acts on it as an isometry, so its distance D to the ideal (the target in every record, all
+  records equally likely) grows by at most tau. The error of the normalised output, averaged as a root mean
+  square over the records, is then at most sqrt(2) D. A single record can be much worse.
+
+`check` applies the first bound unless it is told `every_branch=False`.
 
 Run the file to measure the cost per gate that the caps follow from.
 """
@@ -35,8 +50,7 @@ import verify  # noqa: E402
 # Smaller amplitudes are dropped, and their norm is added to the margin: later gates preserve it, so the
 # bound is rigorous. Approximate rotations on ancillas leave many such amplitudes, which would multiply.
 PRUNE = 1e-7
-# A measured uncomputation whose target differs from a AND b by amplitude tau leaves every branch within
-# 2 tau of the state kept here. That is added to the margin; anything above this is refused outright.
+# A measured uncomputation whose target differs from a AND b by more amplitude than this is refused outright.
 MAX_MISMATCH = 1e-3
 MAX_QUBITS = 63
 MARGIN_FLOOR, MARGIN_PER_GATE = 1e-9, 1e-15
@@ -140,13 +154,15 @@ def sparse_column(n, ops, max_live=1 << 21, max_work=None, prune=PRUNE):
     """(labels, amplitudes, stats) of the nonzero part of V|0^n>.
 
     stats["work"] sums the live amplitudes over all fused gates, the figure a cap would be on.
-    stats["dropped"] bounds the error from pruning and from measured uncomputations.
+    stats["dropped"] bounds the error from pruning and from measured uncomputations, on average over the
+    outcomes, and stats["branch"] bounds it for every record of outcomes. Without measurements they agree.
     """
     if n > MAX_QUBITS:
         raise Refused(f"{n} qubits is over the {MAX_QUBITS}-qubit limit of the sparse check")
     lab, amp = np.zeros(1, dtype=np.int64), np.ones(1, dtype=complex)
     work = dense = 0
     dropped, peak = 0.0, 1
+    branch, measured = 0.0, 0
     waiting = {}  # qubit -> the rest of its run, applied just before its next larger gate
 
     def bit(q):
@@ -173,7 +189,7 @@ def sparse_column(n, ops, max_live=1 << 21, max_work=None, prune=PRUNE):
         return key[first], a0, a1
 
     def run(q, names, split):
-        nonlocal lab, amp, dense, dropped, peak
+        nonlocal lab, amp, dense, dropped, branch, peak
         if "H" not in names:  # a phase per value, and perhaps a flip
             if names and not split:
                 spend()
@@ -192,7 +208,8 @@ def sparse_column(n, ops, max_live=1 << 21, max_work=None, prune=PRUNE):
             lab = np.concatenate([key, key | 1 << (n - 1 - q)])
             amp = np.concatenate([U[0, 0] * a0 + U[0, 1] * a1, U[1, 0] * a0 + U[1, 1] * a1])
             keep = np.abs(amp) > prune
-            dropped += float(np.linalg.norm(amp[~keep]))
+            lost = float(np.linalg.norm(amp[~keep]))
+            dropped, branch = dropped + lost, branch + lost
             lab, amp = lab[keep], amp[keep]
             peak = max(peak, len(lab))
             if peak > max_live:
@@ -216,19 +233,26 @@ def sparse_column(n, ops, max_live=1 << 21, max_work=None, prune=PRUNE):
                 bad = float(np.linalg.norm(amp[~keep]))
                 if bad > MAX_MISMATCH:
                     raise Refused(f"amplitude {bad:.1e} where qubit {t} is not {a} AND {b}")
-                dropped += 2 * bad
+                dropped += bad
+                # All rounding so far is charged again here, since it too can grow in one branch.
+                branch = math.sqrt(2) * (branch + MARGIN_PER_GATE * len(ops)) + bad
+                measured += 1
                 lab, amp = (lab ^ (f << (n - 1 - t)))[keep], amp[keep]
         for q, names in sorted(runs.items()):
             waiting[q] = run(q, names, True)
     for q, names in sorted(waiting.items()):
         run(q, names, False)
-    return lab, amp, {"work": work, "dense_ops": dense, "peak_live": peak, "dropped": dropped}
+    return lab, amp, {"work": work, "dense_ops": dense, "peak_live": peak, "dropped": dropped,
+                      "branch": branch, "measurements": measured}
 
 
 # --- the check ---
 
-def check(n_sys, n_anc, ops, psi, eps=1e-3, *, max_gates=None, method="sparse", **caps):
-    """Judge a circuit. Returns a receipt; a circuit that breaks a rule gets "passed": False and a reason."""
+def check(n_sys, n_anc, ops, psi, eps=1e-3, *, max_gates=None, method="sparse", every_branch=True, **caps):
+    """Judge a circuit. Returns a receipt; a circuit that breaks a rule gets "passed": False and a reason.
+
+    With measurements, the bound holds for every record of outcomes, or only on average with `every_branch=False`.
+    """
     n, ops = n_sys + n_anc, list(ops)
     psi = np.asarray(psi)
     if len(psi) != 1 << n_sys or abs(np.linalg.norm(psi) - 1) > 1e-12:
@@ -236,7 +260,7 @@ def check(n_sys, n_anc, ops, psi, eps=1e-3, *, max_gates=None, method="sparse", 
     try:
         if max_gates is not None and len(ops) > max_gates:
             raise Refused(f"{len(ops)} gates is over the cap of {max_gates}")
-        stats = {"dropped": 0.0}
+        stats = {"dropped": 0.0, "branch": 0.0}
         if method == "dense":
             amp = dense_column(n, ops)
             lab = np.arange(1 << n)
@@ -253,7 +277,9 @@ def check(n_sys, n_anc, ops, psi, eps=1e-3, *, max_gates=None, method="sparse", 
     # The distance itself, not sqrt(2 - 2|overlap|), which loses everything below 1e-8.
     err = math.hypot(float(np.linalg.norm(v - phase * psi)), leak)
     drift = abs(float(np.linalg.norm(amp)) - 1)
-    margin = max(MARGIN_FLOOR, 10 * drift + MARGIN_PER_GATE * len(ops)) + stats["dropped"]
+    margin = max(MARGIN_FLOOR, 10 * drift + MARGIN_PER_GATE * len(ops)) + stats["branch" if every_branch else "dropped"]
+    if stats.get("measurements") and every_branch:  # from the scaled state of a record to the normalised one
+        margin = 2 * math.sin(math.asin(min(1.0, err + margin)) / 2) - err if err + margin < 1 else 2.0
     return {"passed": err + margin <= eps, "error": err, "leakage": leak, "margin": margin, **stats}
 
 

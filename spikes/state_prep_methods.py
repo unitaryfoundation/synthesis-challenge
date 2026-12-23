@@ -14,8 +14,10 @@ hydrogen chain. Methods:
 - `dicke_split`: divide and conquer over halves (after arXiv:2112.12435), down to single qubits;
 - `dicke_amplified`: a product state, whose weight-k part is amplified (arXiv:quant-ph/0005055),
   with equal rotations merged through their Hamming weight (Gidney, arXiv:1709.06648);
+- `dicke_exact`: amplification from a start with no rotation, a stabilizer state or one T per qubit;
+- `dicke_frugal`: the same from the stabilizer state with 1 or 2 ancillas, on 8 to 14 qubits;
 - `loaded_tree`: the tree with its angles loaded from a lookup (after Low, Kliuchnikov and
-  Schaeffer, arXiv:1812.00954).
+  Schaeffer, arXiv:1812.00954), with neighbouring lookups merged or not.
 
 A circuit is a list of gates in which ("RY", q, angle) stands for a rotation. `tune` finds
 the loosest shared rotation precision that passes.
@@ -55,6 +57,8 @@ def words(ops, delta):
             word = _SYNTH[delta](op[2], op[1])
             if word:
                 out += [("Sdg", op[1]), ("H", op[1]), *word, ("H", op[1]), ("S", op[1])]
+        elif op[0] == "RZ":
+            out += _SYNTH[delta](op[2], op[1])
         else:
             out.append(op)
     return out
@@ -504,10 +508,14 @@ def dicke_split(n, k, ladder=False, own=False):
     return n + used[0], ops
 
 
-def popcount(qubits, fresh):
-    """Weight bits of `qubits`, lowest first: (gates, qubits that hold them). One AND per adder."""
+def popcount(qubits, fresh, parity=None):
+    """Weight bits of `qubits`, lowest first: (gates, qubits that hold them). One AND per adder.
+
+    With a known `parity`, the lowest bit is not returned, and its last half adder is a CNOT that clears a qubit.
+    """
     ops, out, col = [], [], list(qubits)
     while col:
+        known, parity = parity, None
         carry = []
         while len(col) > 1:
             if len(col) > 2:
@@ -516,25 +524,34 @@ def popcount(qubits, fresh):
                 ops += [("CNOT", c, a), ("CNOT", c, b), ("AND", a, b, t), ("CNOT", c, t), ("CNOT", a, c),
                         ("CNOT", b, c)]
                 col.append(c)
+            elif known is not None:  # b becomes the parity, and the carry is a where that is 0
+                a, b = col
+                ops += [("CNOT", a, b), *[("X", b)] * known]
+                fresh, col = itertools.chain([b], fresh), []
+                carry += [a] * (1 - known)
+                continue
             else:
                 a, b = col.pop(0), col.pop(0)
                 t = next(fresh)
                 ops += [("AND", a, b, t), ("CNOT", a, b)]
                 col.append(b)
             carry.append(t)
-        out.append(col[0])
+        out += col[:1] if known is None else []
         col = carry
     return ops, out
 
 
-def all_ones(qubits, fresh):
-    """Flip the sign where every qubit reads 1, with a balanced tree of ANDs."""
+def all_ones(qubits, fresh, last=2):
+    """Flip the sign where every qubit reads 1, with a balanced tree of ANDs down to `last` qubits.
+
+    With last = 3 a CCZ of 7 T gates takes the place of a unitary AND and its inverse.
+    """
     ops, q = [], list(qubits)
-    while len(q) > 2:
+    while len(q) > last:
         a, b, t = q.pop(0), q.pop(0), next(fresh)
         ops.append(("AND", a, b, t))
         q.append(t)
-    return ops + [("CZ", *q)] + undo(ops)
+    return ops + {1: [("Z", *q)], 2: [("CZ", *q)], 3: ccz(*q) if len(q) == 3 else []}[len(q)] + undo(ops)
 
 
 def dicke_amplified(n, k, merge=True):
@@ -574,56 +591,247 @@ def dicke_amplified(n, k, merge=True):
     return top, ops
 
 
+def one_qubit_words(most):
+    """Yield (t, Bloch z of W|0>, words) for the words W = H, then t times T H or T S H, for t up to `most`."""
+    turn = [sp.BLOCH["H"] @ sp.BLOCH["T"], sp.BLOCH["H"] @ sp.BLOCH["S"] @ sp.BLOCH["T"]]
+    v = np.array([[1.0], [0.0], [0.0]])
+    for t in range(most + 1):
+        def word(i, t=t):
+            return ["H"] + [g for j in range(t) for g in (("T", "S", "H") if i >> j & 1 else ("T", "H"))]
+        yield t, v[2], word
+        v = np.hstack([m @ v for m in turn])
+
+
+def dicke_exact(n, k, start="even", measured=False):
+    """Amplification with no approximate rotation, so that every ancilla but one ends exactly clean.
+
+    The start is the uniform state over the strings with the parity of k ("even"), which is a stabilizer state,
+    or H T H on every qubit ("tilted"). To land on weight k, one more qubit gets a short word W, and only its |0>
+    counts as good. That dilutes the mass of weight k to what a whole number of rounds needs; what W misses
+    is the whole error. `measured` picks the form that is cheaper with a measured AND.
+    """
+    p = math.sin(math.pi / 8) ** 2
+    mass = math.comb(n, k) / 2 ** (n - 1) if start == "even" else math.comb(n, k) * p ** k * (1 - p) ** (n - k)
+    rounds = next(r for r in range(1, 99) if math.sin(math.pi / (4 * r + 2)) ** 2 <= mass)
+    for _, z, word in one_qubit_words(18):
+        miss = np.abs(np.cos((2 * rounds + 1) * np.arcsin(np.sqrt(mass * np.abs([1 + z, 1 - z]) / 2))))
+        if miss.min() < 0.85 * EPS:
+            flip, i = np.unravel_index(miss.argmin(), miss.shape)
+            break
+    dilute, top, last = [(g, n) for g in word(int(i)) + ["X"] * int(flip)], n, 2 if measured else 3
+
+    def scratch(*free):
+        nonlocal top
+        yield from free
+        for q in itertools.count(n + 1):
+            top = max(top, q)
+            yield q
+    if start == "even":
+        A = ([("H", q) for q in range(n - 1)] + [("CNOT", q, n - 1) for q in range(n - 1)]
+             + [("X", n - 1)] * (k & 1))
+        turned, free = range(n - 1), [n - 1]
+    else:
+        A, turned, free = [(g, q) for q in range(n) for g in "HTH"], range(n), []
+    A = A + dilute
+    fresh = scratch()
+    count, bits = popcount(range(n), fresh, k & 1 if start == "even" else None)
+    want = k >> 1 if start == "even" else k
+    neg = [("X", b) for i, b in enumerate(bits) if not want >> i & 1] + [("X", n)]
+    mark = count + neg + all_ones([*bits, n], fresh, last) + neg + undo(count)
+    neg = [("X", q) for q in (*turned, n)]
+    turn = undo(A) + neg + all_ones([*turned, n], scratch(*free), last) + neg + A
+    return top + 1, A + (mark + turn) * rounds
+
+
+def and_phase(a, b, t):
+    """t ^= a AND b up to a sign, with four T gates (Maslov, arXiv:1508.03273)."""
+    return [("H", t), ("T", t), ("CNOT", b, t), ("Tdg", t), ("CNOT", a, t), ("T", t), ("CNOT", b, t), ("Tdg", t),
+            ("H", t)]
+
+
+def and3_phase(a, b, c, t):
+    """t ^= a AND b AND c up to a phase, with eight T gates (same source)."""
+    return [("H", t), ("T", t), ("CNOT", c, t), ("Tdg", t), ("H", t), ("CNOT", a, t), ("T", t), ("CNOT", b, t),
+            ("Tdg", t), ("CNOT", a, t), ("T", t), ("CNOT", b, t), ("Tdg", t), ("H", t), ("T", t), ("CNOT", c, t),
+            ("Tdg", t), ("H", t)]
+
+
+def _count_in_place(n, c, top):
+    """Half the weight of n qubits of known parity, rounded down, added to the bits c[0], c[1] and `top` (or None).
+
+    Qubit n - 1 is not used, since the parity gives it. Three qubits at a time go through an adder whose
+    carry overwrites the running parity, joins the counter and is taken back.
+    """
+    def add(t, seen):
+        return ((and3_phase(c[0], c[1], t, top) if seen >= 3 and top is not None else [])
+                + (and_phase(c[0], t, c[1]) if seen else []) + [("CNOT", t, c[0])])
+    ops = []
+    for seen, a in enumerate(range(1, n - 1, 2)):
+        b = a + 1
+        ops += [("CNOT", 0, a), ("CNOT", 0, b)]
+        if seen:
+            carry = and_phase(a, b, 0)
+            ops += carry + add(0, seen) + undo(carry)
+        else:
+            ops += and_phase(a, b, c[0]) + [("CNOT", 0, c[0])]
+        ops += [("CNOT", a, 0), ("CNOT", b, 0)]
+    return ops, add(0, n // 2 - 1)
+
+
+def _ladder(m, a, p):
+    """p ^= AND of qubits 0..m-1 up to a sign, for odd m >= 7, with one clean qubit a.
+
+    Qubits that have been used are clean where it matters (Khattar and Gidney, arXiv:2407.17966).
+    """
+    ops = and_phase(0, 1, a) + [("X", 0), ("X", 1)]
+    for t in range(0, m - 4, 2):
+        ops += and_phase(t + 2, t + 3, t) + [("X", t + 2), ("X", t + 3)]
+    last = m - 1
+    for t in range(m - 5, -1, -2):
+        ops += and_phase(t, last, t + 1)
+        last = t + 1
+    return ops + and_phase(a, 1, p)
+
+
+def _two_phases(mass, rounds):
+    """Angles for the reflections of the last two rounds that land exactly on the target; the others are pi."""
+    v = np.array([math.sqrt(mass), math.sqrt(1 - mass)], dtype=complex)
+
+    def missed(last):
+        x = v
+        for phi in [math.pi] * (rounds - 2) + list(last):
+            x = x * [-1, 1]
+            x = x + (np.exp(1j * phi) - 1) * (v @ x) * v
+        return [x[1].real, x[1].imag]
+    rng, found = np.random.default_rng(0), []
+    for _ in range(40):
+        y, _, ok, _ = scipy.optimize.fsolve(missed, rng.uniform(0, 2 * math.pi, 2), full_output=True)
+        if ok == 1 and np.hypot(*missed(y)) < 1e-10 and not any(np.allclose(np.cos(y - f), 1) for f in found):
+            found.append(y % (2 * math.pi))
+    return v, found
+
+
+def dicke_frugal(n, k, ancillas=2, grid=tuple(10.0 ** -np.arange(2.3, 4.01, 0.1))):
+    """The same start with 1 or 2 ancillas, for even n from 8 to 14. Returns (total qubits, Clifford+T gates).
+
+    The parity qubit is worked out only at the end and serves as a third clean qubit. Two reflections get a
+    phase other than pi. Their words are the cheapest pair over the precisions in `grid` that passes the check,
+    among those that a model of the good and the bad amplitude lets through.
+    """
+    if n % 2 or not 8 <= n <= 14:
+        raise ValueError("the counter has three bits")
+    mass = math.comb(n, k) / 2 ** (n - 1)
+    rounds = max(2, next(r for r in range(1, 99) if math.sin(math.pi / (4 * r + 2)) ** 2 <= mass))
+    v, solutions = _two_phases(mass, rounds)
+
+    def phase_words(phi):
+        """(T-count, matrix, names) of words for diag(1, e^(i phi)), the cheapest first."""
+        out = {}
+        for d in grid:
+            names = [g for g, _ in words([("RZ", 0, float(phi))], float(d))]
+            U = sp._matrix(names)
+            out[tuple(names)] = (sum(g in ("T", "Tdg") for g in names), U / U[0, 0] * abs(U[0, 0]), names)
+        return sorted(out.values(), key=lambda x: x[0])
+
+    def model(pair):
+        """Rough error of the circuit for these two words. What they leak onto the ancilla is only added up."""
+        x, lost = v, 0.0
+        for U in [np.diag([1, -1])] * (rounds - 2) + [w[1] for w in pair]:
+            x = x * [-1, 1]
+            along = (v @ x) * v
+            lost += np.linalg.norm(x) ** 2 * abs(U[1, 0]) ** 2
+            x = U[0, 0] * (x - along) + U[1, 1] * along
+        return math.sqrt(max(0.0, 2 - 2 * abs(x[0]))) if lost < 1e-5 else 1.0
+    if not solutions:
+        raise ValueError(f"no two phases land {rounds} rounds on the target")
+    c = (n - 1, n)
+    phase_wire = n + ancillas - 1
+    rest = k >> 1
+    neg = [("X", q) for i, q in enumerate(c) if not rest >> i & 1]
+
+    def count(top):
+        ops, end = _count_in_place(n, c, top)
+        return ops + (end if k % 2 == 0 else [])
+    if ancillas == 2:
+        top = [("X", n + 1)] * (1 - (rest >> 2 & 1))
+        mark = count(n + 1) + neg + top + ccz(*c, n + 1) + top + neg + undo(count(n + 1))
+    else:  # the top bit is toggled onto qubit 1, which holds data: once with it and once without
+        sign = [("CZ", *c)] if not rest >> 2 & 1 else []
+        mark = [g for t in (1, None) for g in
+                count(t) + neg + (sign if t else []) + ccz(*c, 1) + neg + undo(count(t))]
+    flip = [("X", q) for q in range(n - 1)]
+    into = [("H", q) for q in range(n - 1)] + flip + _ladder(n - 1, n - 1, phase_wire)
+    pairs = [pair for y in solutions for pair in itertools.product(phase_words(y[0]), phase_words(y[1]))]
+    for pair in sorted((w for w in pairs if model(w) < EPS), key=lambda w: w[0][0] + w[1][0]):
+        ops = [("H", q) for q in range(n - 1)]
+        for names in [["Z"]] * (rounds - 2) + [w[2] for w in pair]:
+            ops += mark + into + [(g, phase_wire) for g in names] + undo(into)
+        ops += [("CNOT", q, n - 1) for q in range(n - 1)] + [("X", n - 1)] * (k & 1)
+        if sp.check(n, ancillas, ops, sp.dicke(n, k), 0.98 * EPS)["passed"]:
+            return n + ancillas, ops
+    raise ValueError("no pair of words passes")
+
+
 # --- loaded angles ---
 
-def loaded_tree(psi, bits, direct, swap):
+def loaded_tree(psi, bits, direct, swap, merge=False):
     """Levels below `direct` as multiplexed rotations; above, each angle is looked up to `bits` bits.
 
     With `swap`, two angles are loaded at once and the wanted one is swapped into
-    place, which halves the lookups for `bits` more ancillas. Returns (total qubits, gates).
+    place, which halves the lookups for `bits` more ancillas. With `merge`, clearing the
+    angles of one level and loading the next are one lookup. Returns (total qubits, gates).
     """
     n, angles = int(math.log2(len(psi))), tree_angles(psi)
     ops = tree(tree_state([walsh(a) for a in angles[:direct]]), 1e-9)
     reg = [list(range(n + i * bits, n + (i + 1) * bits)) for i in range(1 + swap)]
     base = n + (1 + swap) * bits
     top = base
-    for lev in range(direct, n):
-        data = np.minimum(np.round(angles[lev] / math.pi * 2 ** bits), 2 ** bits - 1).astype(int)
-        hi = list(range(lev - swap))
-        work = list(range(base, base + len(hi) - 1))
-        used = np.flatnonzero(data)[-1] + 1 if data.any() else 1  # later entries are zero and are not loaded
+    data = [np.minimum(np.round(a / math.pi * 2 ** bits), 2 ** bits - 1).astype(int).reshape(-1, 1 + swap)
+            if lev >= direct else None for lev, a in enumerate(angles)]
 
-        def leaf(c, j):
-            return [("CNOT", c, r[i]) for x, r in enumerate(reg) for i in range(bits)
-                    if data[(j << swap) + x] >> (bits - 1 - i) & 1]
-        load = oracles.unary_iteration(hi, work, math.ceil(used / (1 + swap)), leaf)
-        tmp = base  # free again after the load
+    def lookup(lev, table):
+        """XOR row j of the table onto the registers, for the first lev - swap qubits reading j."""
+        hi = list(range(lev - swap))
+        used = np.flatnonzero(table.any(axis=1))  # later rows are zero and are not loaded
+        return oracles.unary_iteration(
+            hi, list(range(base, base + len(hi) - 1)), int(used[-1]) + 1 if len(used) else 1,
+            lambda c, j: [("CNOT", c, r[i]) for x, r in enumerate(reg) for i in range(bits)
+                          if table[j, x] >> (bits - 1 - i) & 1])
+    for lev in range(direct, n):
+        joined = merge and lev > direct
+        ops += lookup(lev, data[lev] ^ np.repeat(data[lev - 1], 2, axis=0) if joined else data[lev])
+        tmp, pick = base, []  # the work qubits are free again after the load
         if swap:
             for p, q in zip(*reg):
-                load += [("CNOT", p, q), ("AND", lev - 1, q, tmp), ("CNOT", tmp, p), ("AND_UNC", lev - 1, q, tmp)]
-        top = max(top, base + max(len(work), swap))
+                pick += [("CNOT", p, q), ("AND", lev - 1, q, tmp), ("CNOT", tmp, p), ("AND_UNC", lev - 1, q, tmp)]
+        top = max(top, base + max(lev - swap - 1, swap))
         turn = [ry(lev, math.pi * (1 - 2.0 ** -bits) / 2)]
         for i, b in enumerate(reg[0]):
             turn += [("CNOT", b, lev), ry(lev, -math.pi * 2.0 ** -(i + 2)), ("CNOT", b, lev)]
-        ops += load + turn + undo(load)
+        ops += pick + turn + undo(pick)
+        if not merge or lev == n - 1:
+            ops += undo(lookup(lev, data[lev]))
     return top, ops
 
 
 # --- comparisons ---
 
 def report(name, n, n_sys, ops, psi, *, unitary=True, measured=False, **kw):
+    """Print the cheapest passing circuit, and with `measured` one per contract for circuits with a measured AND."""
     out = []
-    for m in [False] * unitary + [True] * measured:
+    for m, every in [(False, True)] * unitary + [(True, False), (True, True)] * measured:
         t = time.time()
-        got = tune(n, n_sys, ops, psi, measured=m, **kw)
+        label = name + (f" (measured, {'every outcome' if every else 'on average'})" if m else "")
+        got = tune(n, n_sys, ops, psi, measured=m, every_branch=every, **kw)
         if got is None:
-            print(f"{name}: no precision passes", flush=True)
+            print(f"{label}: no precision passes", flush=True)
             continue
         f, r, flat = got
         t0 = time.time()
-        sp.check(n_sys, n - n_sys, flat, psi, EPS, **{k: v for k, v in kw.items() if k != "grid"})
-        print(f"{name}{' (measured)' if m else ''}: T-count {f['t_count']:,}, T-depth {f['t_depth']:,}, ancillas "
+        sp.check(n_sys, n - n_sys, flat, psi, EPS, every_branch=every, **{k: v for k, v in kw.items() if k != "grid"})
+        print(f"{label}: T-count {f['t_count']:,}, T-depth {f['t_depth']:,}, ancillas "
               f"{f['ancillas']}, gates {f['gates']:,}, rotations {rotations(ops)}, error {r['error']:.2e}, "
+              f"margin {r['margin']:.1e}, measurements {r.get('measurements', 0)}, "
               f"work {r.get('work', 0):.2e}, check {time.time() - t0:.1f} s, tuning {t0 - t:.0f} s", flush=True)
         out.append((name, m, f, r, flat))
     return out
@@ -669,6 +877,19 @@ def main():
     elif a.part == "dicke":
         n, k = a.qubits, a.weight
         psi = sp.dicke(n, k)
+        once = [1e-3]  # these hold no rotation to tune
+        for start in ("even", "tilted"):
+            for measured in (False, True):
+                m, ops = dicke_exact(n, k, start, measured)
+                report(f"Dicke({n},{k}) exact, {start} start", m, n, ops, psi, unitary=not measured,
+                       measured=measured, grid=once)
+        for ancillas in (1, 2):
+            try:
+                m, ops = dicke_frugal(n, k, ancillas)
+            except ValueError as e:
+                print(f"Dicke({n},{k}) frugal, {ancillas} ancillas: {e}")
+            else:
+                report(f"Dicke({n},{k}) frugal", m, n, ops, psi, grid=once)
         for name, (m, ops) in {"chain": dicke_chain(n, k), "split": dicke_split(n, k),
                                "chain, ANDs": dicke_chain(n, k, True), "split, ANDs": dicke_split(n, k, True),
                                "split, ANDs, own ancillas": dicke_split(n, k, True, True),
@@ -697,8 +918,9 @@ def main():
         n = int(math.log2(len(psi)))
         name, grid = f"weights of H{a.atoms} on {n} qubits", list(2.4e-4 * 2.0 ** -np.arange(0, 5.1, 0.5))
         for swap in (0, 1):
-            m, ops = loaded_tree(psi, 12, 4, swap)
-            report(f"{name}, loaded, swap {swap}", m, n, ops, psi, measured=True, grid=grid)
+            for merge in (False, True):
+                m, ops = loaded_tree(psi, 12, 4, swap, merge)
+                report(f"{name}, loaded, swap {swap}{', merged' * merge}", m, n, ops, psi, measured=True, grid=grid)
         ops = tree(psi, 3e-4)
         count = rotations(ops)
         if count <= 2500:
