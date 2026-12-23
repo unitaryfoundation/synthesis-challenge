@@ -54,7 +54,7 @@ The two 100-qubit tasks are too large for any simulation, so they are checked by
 - **What the figure means:** a certificate that this many T gates suffice, at a size where the exact error cannot be computed. The error shown for an entry is an upper bound, and the circuit may be much better than it says.
 - **What is ranked:** the formula and the synthesis. Tuning against the exact error is impossible here, so a lead cannot come from fitting one small instance.
 - **What does not fit:** anything that is not an explicit product formula, such as a circuit rewritten as a whole by an optimiser, and rotations shared through ancillas. Molecular Hamiltonians do not fit either: this bound is far too loose for them, and at their sizes qubitization is the method of choice.
-- **Caps:** provisional, set from a laptop run until they are measured on the pinned runner.
+- **Caps:** an entry has a cap on the terms of a step and on the work its bound may take, measured on the pinned runner.
 
 ## Scope
 
