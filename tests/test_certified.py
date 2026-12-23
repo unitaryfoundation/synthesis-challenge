@@ -223,3 +223,21 @@ def test_a_certified_baseline_is_named_after_its_formula():
     task, _ = verify.load_task(TASK_ID)
     assert baselines.certified_baseline_id(task, 4) == "baseline-heisenberg-chain-100q-suzuki4-certified"
     assert baselines.certified_baseline_id(task, baselines.O4) == "baseline-heisenberg-chain-100q-o4-certified"
+
+
+def test_a_certified_baseline_declares_no_training_regime():
+    """The middle group is picked by the bound, so "general" would be wrong, and a baseline need not declare one."""
+    task, _ = verify.load_task(TASK_ID)
+    _, files = baselines.certified_submission(task, verify.load_suite(), certified.Formula(1, 6, []),
+                                              {"order": baselines.BM4}, source_repository="r", source_revision="0" * 40)
+    env = json.loads(files[verify.ENVELOPE_FILE])
+    assert env["baseline"] is True and "training_regime" not in env
+
+
+@pytest.mark.parametrize("order", ["4", "bm4", "o4"])
+def test_an_order_is_refused_where_it_would_be_ignored(order, monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["baselines.py", "--order", order])
+    monkeypatch.setattr(baselines, "run", lambda *_: pytest.fail("tuned the single-task baselines"))
+    with pytest.raises(SystemExit):
+        baselines.main()
+    assert "--order needs --family or --certified" in capsys.readouterr().err

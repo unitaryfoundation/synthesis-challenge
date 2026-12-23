@@ -29,7 +29,6 @@
   "pygridsynth": "2.0.0",
   "max_error_over_epsilon": 0.98
  },
- "training_regime": "general",
  "artifact": {
   "kind": "synthesis-circuit",
   "path": "circuit.txt",

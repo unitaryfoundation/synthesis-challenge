@@ -1274,7 +1274,6 @@ def certified_submission(task, suite, formula, recipe, *, source_repository, sou
                    "tags": ["commuting-groups"] + (["higher-order-product"] if recipe["order"] != 2 else [])},
         "recipe": {"script": "baselines/baselines.py", "check": "bound", **recipe,
                    "pygridsynth": version("pygridsynth"), "max_error_over_epsilon": MAX_ERROR_OVER_EPSILON},
-        "training_regime": "general",
         "artifact": {"kind": "synthesis-circuit", "path": verify.CIRCUIT_FILE,
                      "sha256": verify.sha256_bytes(text.encode("ascii"))},
         "provenance": {"source_repository": source_repository, "source_revision": source_revision},
@@ -1514,6 +1513,8 @@ def main():
     ap.add_argument("--write", action="store_true",
                     help="with --rebuild: rewrite circuit.txt and its hash instead of comparing (format changes)")
     args = ap.parse_args()
+    if args.order and not (args.family or args.certified):
+        ap.error("--order needs --family or --certified")
     if args.rebuild is not None:
         rebuild(args.rebuild, write=args.write)
     elif args.certified:
