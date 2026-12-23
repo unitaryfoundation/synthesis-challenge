@@ -1,0 +1,67 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.2.0",
+ "track_id": "lattice-evolution",
+ "family_id": "lattice-evolution.hubbard-chain-t0.97-eps1e-3",
+ "task_ids": [
+  "lattice-evolution.hubbard-chain-4q-t0.97-eps1e-3@0.2.0",
+  "lattice-evolution.hubbard-chain-6q-t0.97-eps1e-3@0.2.0",
+  "lattice-evolution.hubbard-chain-8q-t0.97-eps1e-3@0.2.0",
+  "lattice-evolution.hubbard-chain-10q-t0.97-eps1e-3@0.2.0"
+ ],
+ "submission_id": "baseline-hubbard-chain-bm4-even-odd-hopping-1-ancilla",
+ "authors": [
+  "@mathysrennela"
+ ],
+ "baseline": true,
+ "method": {
+  "name": "fourth-order Blanes-Moan + gridsynth (Ross-Selinger), rotations shared through ancillas",
+  "tags": [
+   "commuting-groups",
+   "higher-order-product",
+   "hamming-weight-phasing"
+  ]
+ },
+ "recipe": {
+  "script": "baselines/baselines.py",
+  "order": "bm4",
+  "grouping": "even-odd-hopping",
+  "ancillas": 1,
+  "members": {
+   "4q": {
+    "steps": 2,
+    "rotation_precision": 0.00012298608583565594
+   },
+   "6q": {
+    "steps": 2,
+    "rotation_precision": 4.454828515215187e-05
+   },
+   "8q": {
+    "steps": 2,
+    "rotation_precision": 3.617566201876842e-05
+   },
+   "10q": {
+    "steps": 3,
+    "rotation_precision": 2.5959015085343134e-05
+   }
+  },
+  "pygridsynth": "2.0.0",
+  "max_error_over_epsilon": 0.98
+ },
+ "artifact": {
+  "kind": "synthesis-circuit-family",
+  "path": ".",
+  "sha256": "54e0c0dd2dbc0d1f442a98445c18d638d6d840bbd21335359c3a24eeb1ecca5b",
+  "files": {
+   "circuit.10q.txt": "c6856a7f181bce398b60344ece2ebdb4220db59aeb28f0c6ba0fd67153753613",
+   "circuit.4q.txt": "7ac9aede6b7cdfb5848e5774fac8eb48d0f1324b6aa3254e3a58a4ede213e2e4",
+   "circuit.6q.txt": "1b5d74495d4da5089518ed30f9d8341bd7e05a2b3d4f432ed352770bd1deff08",
+   "circuit.8q.txt": "9281088aef65ada99d2b3bf5e52b81e2a5d6d53b0e50cb30aa2577781b7d772f"
+  }
+ },
+ "provenance": {
+  "source_repository": "https://github.com/unitaryfoundation/synthesis-challenge",
+  "source_revision": "0b8cc0ac3533e6a88c61305106b66afab81658cf"
+ }
+}
