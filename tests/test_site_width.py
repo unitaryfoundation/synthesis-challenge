@@ -84,16 +84,28 @@ def test_no_page_is_wider_than_a_phone_screen(tmp_path, smoke_circuit, monkeypat
     long_id = "an-entry-with-a-rather-long-name-of-the-kind-people-choose-for-a-tuned-circuit"
     add(tmp_path / "repo", "alpha-entry", smoke_circuit)
     add(tmp_path / "repo", long_id, smoke_circuit, authors=("@someone-with-a-long-handle", "@another-long-handle"))
+    fdir = tmp_path / "repo" / "fieldnotes"
+    fdir.mkdir()
+    (fdir / "2026-12-22-long-fieldnote.md").write_text(
+        "---\ntitle: A fieldnote with a long unbreakable identifier and code block\n"
+        "date: 2026-12-22\nauthor: \"@someone-with-a-long-handle\"\n"
+        f"task: {next(iter(t['id'] for t in suite['tasks']))}\n---\n\n"
+        "```text\n" + "x" * 120 + "\n```\n")
     out = tmp_path / "site"
     board = build.build(out, root=tmp_path / "repo")
     # The widest row an entry can have: every badge and the longest level, on the home page and its own pages.
-    for e in board["entries"].values():
-        e.update(level="significant_record", board_advancing=True, badges=list(BADGE_INFO))
+    for i, e in enumerate(board["entries"].values()):
+        e.update(level="significant_record", board_advancing=True, badges=list(BADGE_INFO), merge_index=i,
+                 significance={"advances_by": ["t_count", "t_depth"],
+                               "significance_witness": "baseline-with-a-long-witness-identifier"})
     (out / "index.html").write_text(site_pages.home_page(board))
+    (out / "significant-records.html").write_text(site_pages.significant_records_page(board))
     for tid in board["tasks"]:
         (out / "tasks" / f"{tid}.html").write_text(site_pages.task_page(board, tid))
     for fid in board["families"]:
         (out / "families" / f"{fid}.html").write_text(site_pages.family_page(board, fid))
+    for sid in board["entries"]:
+        (out / "entries" / f"{sid}.html").write_text(site_pages.entry_page(board, sid))
     (out / "too-wide.html").write_text("<!doctype html><body style='margin:0'><div style='width:400px'>x</div>")
     found = widths(browser, out, tmp_path / "profile")
     assert found.pop("too-wide.html") == 400  # the measurement can fail

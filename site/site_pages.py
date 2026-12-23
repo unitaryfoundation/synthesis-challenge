@@ -8,6 +8,7 @@ self-reported.
 
 import html
 import json
+import pathlib
 import re
 from fractions import Fraction
 
@@ -149,7 +150,7 @@ def entry_row(e, rel="", *, axes=frontier.OBJECTIVES, show_tags=False):
             f"<td class=num data-label='2q depth'>{num(res.get('two_qubit_depth', '-'))}</td>"
             f"<td class=num data-label='Error / target'>{ratio}</td>"
             f"{tag_cell}"
-            f"<td data-label=Authors>{authors_compact([str(a) for a in authors])}</td>"
+            f"<td data-label=Authors><span>{authors_compact([str(a) for a in authors])}</span></td>"
             "</tr>")
 
 
@@ -456,7 +457,7 @@ def family_page(board, fid):
             P.append(f"<tr><td data-label=Entry><a href='{entry_href(e['id'], rel)}'>{esc(e['id'])}</a></td>"
                      f"<td data-label=Level><span>{level_chip(e)}</span></td>"
                      f"<td data-label='Leads at'>{', '.join(map(str, at)) + ' qubits' if at else '-'}</td>{cells}"
-                     f"<td data-label=Authors>{authors_compact([str(a) for a in authors]) if authors else '-'}</td></tr>")
+                     f"<td data-label=Authors><span>{authors_compact([str(a) for a in authors]) if authors else '-'}</span></td></tr>")
         P.append("</tbody></table>")
     P.append(_close(rel))
     return "\n".join(P)
@@ -678,20 +679,21 @@ def fieldnotes_page(board):
     return "\n".join(P)
 
 
-def faq_page(status):
+def faq_page(status, root=ROOT):
     """FAQ.md as a page. Its relative links point into the repository, so they become links to GitHub."""
-    text = (ROOT / "FAQ.md").read_text(encoding="utf-8")
-    text = re.sub(r"\]\((?!https?://)([^)\s]+)\)", rf"]({REPO}/\1)", text)
+    faq_file = pathlib.Path(root) / "FAQ.md"
+    text = (faq_file if faq_file.is_file() else ROOT / "FAQ.md").read_text(encoding="utf-8")
+    text = re.sub(r"\]\((?!https?://|#)([^)\s]+)\)", rf"]({REPO}/\1)", text)
     text = re.sub(r"\[`([^`\]]+)`\]\(", r"[\1](", text)  # md_to_html does not nest code in a link
     intro, *sections = re.split(r"^## +", text, flags=re.M)
     P = _shell("Frequently asked questions", "faq.html", "How entries are measured, counted, submitted and cited.",
                status, "", description="Questions about the Synthesis Challenge: how error, T-count and T-depth are "
                                        "measured, and how to submit and cite a circuit.")
     P.append("<main class=wrap id=main tabindex=-1><div class=faqpage>")
-    P.append(md_to_html(intro.split("\n", 1)[1]))  # without the title, which the hero shows
+    P.append(md_to_html(intro.split("\n", 1)[1], ugc=False))  # without the title, which the hero shows
     for section in sections:
         title, body = section.split("\n", 1)
-        P.append(f"<h2>{esc(title.strip())}</h2>{md_to_html(body)}")
+        P.append(f"<h2>{esc(title.strip())}</h2>{md_to_html(body, ugc=False)}")
     P.append("</div>" + _close())
     return "\n".join(P)
 

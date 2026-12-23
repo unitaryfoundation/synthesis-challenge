@@ -801,7 +801,7 @@ def test_participate_and_faq_links_point_at_real_places(built):
     faq = (out / "faq.html").read_text()
     questions = re.findall(r"^\*\*(.+?)\*\*", (ROOT / "FAQ.md").read_text(), re.M)
     assert faq.count("<p><b>") == len(questions) > 10
-    assert "`" not in faq
+    assert "`" not in faq and 'rel="nofollow ugc"' not in faq
     for path in re.findall(re.escape(site_pages.REPO) + r"/([^\"'#]+)", faq):
         assert (ROOT / path).exists(), path
 
@@ -830,3 +830,7 @@ def test_every_table_cell_is_labelled_for_the_phone_layout(built):
     out, _ = built
     cells = [(path, td) for path in out.rglob("*.html") for td in re.findall(r"<td[^>]*>", path.read_text())]
     assert cells and not [c for c in cells if "data-label" not in c[1]]
+    row = site_pages.entry_row({"id": "x", "baseline": False, "level": "valid",
+                                "envelope": {"authors": ["@alice", "@bob"]},
+                                "receipt": {"passed": True, "resources": {}}})
+    assert "<td data-label=Authors><span><a href=\"https://github.com/alice\">@alice</a> and " in row

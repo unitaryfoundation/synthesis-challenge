@@ -188,7 +188,7 @@ def formulas(escaped):
     return _SUPERSCRIPT.sub(lambda m: f"e<sup>{m.group(1).replace('-', '&minus;')}</sup>", escaped)
 
 
-def md_to_html(md):
+def md_to_html(md, *, ugc=True):
     """Render the small Markdown subset allowed in research notes and fieldnotes.
 
     Render the deliberately small markdown subset allowed in research notes
@@ -224,7 +224,8 @@ def md_to_html(md):
                 out.append(f"<code>{html.escape(m.group('code'))}</code>")
             else:
                 # Notes are contributor text: their links earn no ranking credit.
-                out.append(f'<a href="{html.escape(m.group("url"), quote=True)}" rel="nofollow ugc">'
+                rel_attr = ' rel="nofollow ugc"' if ugc else ""
+                out.append(f'<a href="{html.escape(m.group("url"), quote=True)}"{rel_attr}>'
                            f"{bold(m.group('text'))}</a>")
             pos = m.end()
         out.append(bold(s[pos:]))

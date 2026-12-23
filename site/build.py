@@ -54,7 +54,7 @@ def build(out, root=ROOT, *, cache_dir=None, jobs=None, fonts=False):
     write(out, "rules.html", site_pages.rules_page(board), pages)
     write(out, "significant-records.html", site_pages.significant_records_page(board), pages)
     write(out, "fieldnotes.html", site_pages.fieldnotes_page(board), pages)
-    write(out, "faq.html", site_pages.faq_page(status), pages)
+    write(out, "faq.html", site_pages.faq_page(status, root=root), pages)
     write(out, "references.html", site_refs.references_page(status), pages)
     write(out, "404.html", site_pages.not_found_page(status), pages)
     for tid in board["tasks"]:

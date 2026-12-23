@@ -1046,9 +1046,9 @@ font-variant-numeric:tabular-nums;white-space:nowrap}}
 
 # Synthesis-specific styles, appended to the shared look.
 SYNTH_CSS = f"""
-.skip{{position:absolute;left:12px;top:-60px;z-index:10;background:#fff;color:{ACCENT};font-weight:700;
- padding:10px 16px;border-radius:8px;border:2px solid {ACCENT}}}
-.skip:focus{{top:12px}}
+.skip{{position:absolute;left:12px;top:12px;transform:translateY(calc(-100% - 24px));z-index:10;background:#fff;
+ color:{ACCENT};font-weight:700;padding:10px 16px;border-radius:8px;border:2px solid {ACCENT}}}
+.skip:focus{{transform:none}}
 main:focus{{outline:none}}
 .challenges{{max-width:1080px;margin:0 auto;padding:0 24px 24px}}
 .challenges ul{{list-style:none;margin:0;padding:0;display:grid;gap:12px 24px;
