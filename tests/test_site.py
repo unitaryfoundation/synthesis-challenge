@@ -16,6 +16,7 @@ import site_data
 import site_exports
 import site_fonts
 import site_pages
+import site_render
 import verify
 from test_verifier import SMOKE, valid_envelope
 
@@ -324,6 +325,29 @@ def test_tag_filter_badges_regime_notes_and_fieldnotes(tmp_path, smoke_circuit, 
     csv_row = next(csv.DictReader(io.StringIO((out / "leaderboard.csv").read_text())))
     for k in ("two_qubit_count", "two_qubit_depth", "pauli_layers"):
         assert row[k] == res[k] > 0 and csv_row[k] == str(res[k])
+
+
+def test_receipt_figures_are_labelled_and_keep_their_digits():
+    assert site_pages.sci(0.0009729354565338019) == (
+        "<span title='0.0009729354565338019'>9.7294 &times; 10<sup>&minus;4</sup></span>")
+    assert site_pages.sci(1e-3) == "<span title='0.001'>10<sup>&minus;3</sup></span>" and site_pages.sci(0.0) == "0"
+    assert site_pages.num(2860.0) == "2,860" and site_pages.num(286.25) == "286.25" and site_pages.num(1144) == "1,144"
+    page = site_pages.field_list({"t_count": 1144, "new_field<": 2}, lambda k, v: site_pages.num(v))
+    assert "<dt>T-count</dt><dd>1,144</dd>" in page and "<dt>new_field&lt;</dt><dd>2</dd>" in page
+    assert site_pages.error_figure("certified", True) == "yes"
+
+
+def test_every_receipt_field_has_a_label(smoke_circuit):  # noqa: F811
+    receipt = verify.verify_circuit(smoke_circuit)
+    assert receipt["passed"] and set(receipt["resources"]) | set(receipt["error"]) <= set(site_pages.FIELD)
+
+
+def test_navigation_marks_the_current_page():
+    for path, _ in site_render.NAV:
+        hero = site_render.page_hero("Title", "Lead", path=path)
+        assert hero.count("aria-current=page") == 1 and f'href="{path}" aria-current=page' in hero
+    assert "aria-current" not in site_render.page_hero("Title", "Lead", "../", path="tasks/x.html")
+    assert "aria-current" not in site_render.page_hero("Title", "Lead")
 
 
 def test_entry_row_shows_two_qubit_cost_and_the_right_regime():
