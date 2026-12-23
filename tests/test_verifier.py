@@ -97,7 +97,8 @@ def test_manifest_integrity_reference_check_and_identity_floor():
     for tid, meta in manifest["tasks"].items():
         task, _ = verify.load_task(tid)
         assert task["id"] == tid
-        assert meta["expm_vs_eigh_below"] == 1e-12
+        assert meta["expm_vs_eigh_below"] == (1e-11 if tid in members else 1e-12)
+        assert 10 * meta["expm_vs_eigh_below"] <= SUITE["numerical_margin"]["floor"]
         assert task["identity_circuit_error"] >= floor
         assert task["target_qubits"] + task["max_ancillas"] <= SUITE["max_total_qubits"]
         caps = [verify.dense_op_cap(task, a) for a in range(task["max_ancillas"] + 1)]

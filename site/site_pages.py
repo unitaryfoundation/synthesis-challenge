@@ -86,7 +86,8 @@ def _close(rel=""):
     return "</main>" + page_footer(rel) + "</body></html>"
 
 
-def entry_row(e, rel="", *, show_tags=False):
+def entry_row(e, rel="", *, axes=frontier.OBJECTIVES, show_tags=False):
+    """One entry as a table row. An entry has no figure on another gate set's axes, so those cells hold a dash."""
     r = e["receipt"]
     res = r.get("resources") or {}
     env = e["envelope"]
@@ -103,9 +104,7 @@ def entry_row(e, rel="", *, show_tags=False):
     return (f"<tr{tag_attr}>"
             f"<td><a href='{entry_href(e['id'], rel)}'>{esc(e['id'])}</a></td>"
             f"<td>{lvl_cell}</td>"
-            f"<td class=num>{num(res.get('t_count', '-'))}</td>"
-            f"<td class=num>{num(res.get('t_depth', '-'))}</td>"
-            f"<td class=num>{num(res.get('ancillas', '-'))}</td>"
+            + "".join(f"<td class=num>{num(res.get(a, '-'))}</td>" for a in axes) +
             f"<td class=num>{num(res.get('two_qubit_count', '-'))}</td>"
             f"<td class=num>{num(res.get('two_qubit_depth', '-'))}</td>"
             f"<td class=num>{ratio}</td>"
@@ -114,13 +113,13 @@ def entry_row(e, rel="", *, show_tags=False):
             "</tr>")
 
 
-TABLE_HEAD = ("<table class=board><thead><tr><th>Entry</th><th>Level</th><th class=num>T-count</th>"
-              "<th class=num>T-depth</th><th class=num>Ancillas</th><th class=num>2q gates</th><th class=num>2q depth</th>"
-              "<th class=num>&epsilon;<sub>op</sub>/&epsilon;</th><th>Authors</th></tr></thead><tbody>")
+def table_head(axes=frontier.OBJECTIVES, *, show_tags=False):
+    """The head of a table of entry_row rows that show `axes`."""
+    return (f"<table class=board{' data-filterable' if show_tags else ''}><thead><tr><th>Entry</th><th>Level</th>"
+            + "".join(f"<th class=num>{_axis_label(a)}</th>" for a in axes)
+            + "<th class=num>2q gates</th><th class=num>2q depth</th><th class=num>&epsilon;<sub>op</sub>/&epsilon;</th>"
+            + ("<th>Method tags</th>" if show_tags else "") + "<th>Authors</th></tr></thead><tbody>")
 
-TAGGED_TABLE_HEAD = ("<table class=board data-filterable><thead><tr><th>Entry</th><th>Level</th><th class=num>T-count</th>"
-                     "<th class=num>T-depth</th><th class=num>Ancillas</th><th class=num>2q gates</th><th class=num>2q depth</th>"
-                     "<th class=num>&epsilon;<sub>op</sub>/&epsilon;</th><th>Method tags</th><th>Authors</th></tr></thead><tbody>")
 
 # Each .tagfilter bar filters on one row attribute; a row shows when it matches every bar.
 TAG_FILTER_SCRIPT = (
@@ -203,8 +202,8 @@ def home_page(board):
                      "<dl class=facts>"
                      f"<dt>Role</dt><dd>{role}</dd>"
                      f"<dt>t</dt><dd>{esc(task['t'])}</dd>"
-                     f"<dt>Best T-count</dt><dd>{num(best(tb, 't_count'))}</dd>"
-                     f"<dt>Best T-depth</dt><dd>{num(best(tb, 't_depth'))}</dd>"
+                     + "".join(f"<dt>Best {frontier.AXIS_NAME[a]}</dt><dd>{num(best(tb, a))}</dd>"
+                               for a in _task_axes(task)[:2]) +
                      f"<dt>Entries</dt><dd>{len(tb['submissions'])} submitted, {len(tb['baselines'])} baselines</dd>"
                      f"<dt>Significant records</dt><dd>{n_sig}</dd>"
                      "</dl></div>")
@@ -226,7 +225,7 @@ def home_page(board):
     recent = [board["entries"][s] for s in reversed(board["merged_order"])][:8]
     P.append("<h2>Recently added</h2>")
     if recent:
-        P.append(TABLE_HEAD + "".join(entry_row(e) for e in recent) + "</tbody></table>")
+        P.append(table_head() + "".join(entry_row(e) for e in recent) + "</tbody></table>")
     else:
         P.append(f"<p>No submissions yet. The baselines are on each task's page; see "
                  f"<a href='{REPO}/SUBMIT.md'>how to submit</a>.</p>")
@@ -240,6 +239,7 @@ def task_page(board, tid):
     suite = board["suite"]
     status = suite.get("status")
     rel = "../"
+    axes = _task_axes(task)
     all_entries = tb["baselines"] + list(reversed(tb["submissions"]))
     ents = {e["id"]: e for e in all_entries}
     P = _shell(tid.split(".", 1)[1], f"tasks/{tid}.html", esc(task["description"]), status, rel)
@@ -259,16 +259,16 @@ def task_page(board, tid):
     if task["role"] != "scored":
         P.append("<p><b>Smoke test:</b> entries here are verified and listed, but this task has no significant "
                  "records.</p>")
-    P.append("<h2>Pareto frontier</h2><p>No listed entry is at least as good on all of T-count, T-depth and "
-             "ancillas and better on one. Ties are co-records.</p>")
-    P.append(TABLE_HEAD + "".join(entry_row(ents[s], rel) for s in tb["frontier"]) + "</tbody></table>")
+    P.append("<h2>Pareto frontier</h2><p>No listed entry is at least as good on all of "
+             f"{frontier.AXIS_NAME[axes[0]]}, {frontier.AXIS_NAME[axes[1]]} and ancillas and better on one. Ties are co-records.</p>")
+    P.append(table_head(axes) + "".join(entry_row(ents[s], rel, axes=axes) for s in tb["frontier"]) + "</tbody></table>")
     P.append("<h2>By ancilla budget</h2><div class=cells>")
     for k, ids in sorted(tb["cells"].items()):
         P.append(f"<details{' open' if k == 0 else ''}><summary>ancillas &le; {k}: {len(ids)} on the "
-                 f"frontier</summary>{TABLE_HEAD}{''.join(entry_row(ents[s], rel) for s in ids)}</tbody></table>"
+                 f"frontier</summary>{table_head(axes)}{''.join(entry_row(ents[s], rel, axes=axes) for s in ids)}</tbody></table>"
                  "</details>")
     P.append("</div>")
-    P.append("<h2>Best T-count after each merge</h2>" + (running_best_svg(tb) if any(e["receipt"].get("passed") for e in tb["submissions"]) else
+    P.append(f"<h2>Best {frontier.AXIS_NAME[axes[0]]} after each merge</h2>" + (running_best_svg(tb, axis=axes[0]) if any(e["receipt"].get("passed") for e in tb["submissions"]) else
              "<p>No merged submissions yet: the baselines set the bar.</p>"))
     vocab = suite.get("method_tags") or {}
     present_tags = sorted({t for e in all_entries for t in _entry_tags(e) if t in vocab})
@@ -280,7 +280,7 @@ def task_page(board, tid):
         present_regimes = []  # nothing to tell apart
     if present_regimes:
         P.append(_filter_bar("data-regime", "self-reported regime", [(r, REGIMES[r]) for r in present_regimes]))
-    P.append(TAGGED_TABLE_HEAD + "".join(entry_row(e, rel, show_tags=True) for e in all_entries) + "</tbody></table>")
+    P.append(table_head(axes, show_tags=True) + "".join(entry_row(e, rel, axes=axes, show_tags=True) for e in all_entries) + "</tbody></table>")
     if present_tags or present_regimes:
         P.append(TAG_FILTER_SCRIPT)
     P.append(_close(rel))
@@ -296,8 +296,12 @@ def _axis_label(axis):
     return name[0].upper() + name[1:]
 
 
+def _task_axes(task):
+    return frontier.AXES[task.get("gate_set", "clifford+t")]
+
+
 def _family_axes(family):
-    return frontier.AXES[family["members"][0]["task"].get("gate_set", "clifford+t")]
+    return _task_axes(family["members"][0]["task"])
 
 
 def family_page(board, fid):

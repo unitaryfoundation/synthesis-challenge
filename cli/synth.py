@@ -293,6 +293,22 @@ def _member_paths(family, given):
     return paths
 
 
+def _axes(task):
+    """The ranked axes of a task: T gates, or rotations over Clifford+Rz."""
+    return frontier.AXES[verify.task_gate_set(task)]
+
+
+def _figures(e):
+    """The ranked figures of an entry, by name."""
+    return {a: e["resources"][a] for a in frontier.axes_of(e)}
+
+
+def _columns(e):
+    """The ranked figures of an entry as printed: T or R for the count, D for the depth."""
+    count, depth, anc = frontier.vector(e)
+    return f"{'T' if 't_count' in e['resources'] else 'R'}={count:>8,}  D={depth:>7,}  anc={anc}"
+
+
 def cmd_tasks(args):
     suite = verify.load_suite()
     entries_by_task = _scan_task_entries(ROOT)
@@ -311,8 +327,7 @@ def cmd_tasks(args):
             "t": task["t"],
             "controlled": bool(task.get("controlled")),
             "entries": len(ents),
-            "best_t_count": min((e["resources"]["t_count"] for e in ents), default=None),
-            "best_t_depth": min((e["resources"]["t_depth"] for e in ents), default=None),
+            **{f"best_{a}": min((e["resources"][a] for e in ents), default=None) for a in _axes(task)[:2]},
             "frontier_size": len(fr),
         })
     families = [{"family_id": f["id"], "track": f["track"], "role": f["role"],
@@ -325,8 +340,11 @@ def cmd_tasks(args):
     print(f"{'Task':<56} {'Role':<10} {'Q':>3} {'Anc':>3} {'t':>5} {'Best T':>9} {'Best D':>8} {'Entries':>7}")
     print("-" * 108)
     for r in rows:
-        bt = f"{r['best_t_count']:,}" if r["best_t_count"] is not None else "-"
-        bd = f"{r['best_t_depth']:,}" if r["best_t_depth"] is not None else "-"
+        # Rotations for a Clifford+Rz task, marked R.
+        rz = "best_rotation_count" in r
+        bt, bd = (r["best_rotation_count"], r["best_rotation_depth"]) if rz else (r["best_t_count"], r["best_t_depth"])
+        bt = "-" if bt is None else f"{'R ' if rz else ''}{bt:,}"
+        bd = "-" if bd is None else f"{bd:,}"
         print(f"{r['task_id']:<56} {r['role']:<10} {r['target_qubits']:>3} {r['max_ancillas']:>3} "
               f"{r['t']:>5} {bt:>9} {bd:>8} {r['entries']:>7}")
     for f in families:
@@ -376,9 +394,7 @@ def cmd_frontier(args):
                 {
                     "submission_id": e["submission_id"],
                     "baseline": e["baseline"],
-                    "t_count": e["resources"]["t_count"],
-                    "t_depth": e["resources"]["t_depth"],
-                    "ancillas": e["resources"]["ancillas"],
+                    **_figures(e),
                 }
                 for e in fr
             ],
@@ -387,9 +403,7 @@ def cmd_frontier(args):
                     {
                         "submission_id": e["submission_id"],
                         "baseline": e["baseline"],
-                        "t_count": e["resources"]["t_count"],
-                        "t_depth": e["resources"]["t_depth"],
-                        "ancillas": e["resources"]["ancillas"],
+                        **_figures(e),
                     }
                     for e in cell_ents
                 ]
@@ -400,14 +414,12 @@ def cmd_frontier(args):
         return 0
     print(f"Task: {task['id']} ({task['role']}, {task['target_qubits']}q, max_ancillas={task['max_ancillas']})")
     print(f"({LOCAL_NOTE})")
-    print("\nOverall Pareto frontier (T-count, T-depth, ancillas):")
+    print(f"\nOverall Pareto frontier ({', '.join(frontier.AXIS_NAME[a] for a in _axes(task))}):")
     if not fr:
         print("  (no entries)")
     else:
         for e in fr:
-            r = e["resources"]
-            tag = " [baseline]" if e["baseline"] else ""
-            print(f"  {e['submission_id']:<42} T={r['t_count']:>8,}  D={r['t_depth']:>7,}  anc={r['ancillas']}{tag}")
+            print(f"  {e['submission_id']:<42} {_columns(e)}{' [baseline]' if e['baseline'] else ''}")
     print("\nNested ancilla cells:")
     for k, cell_ents in cells.items():
         print(f"  ancillas <= {k}:")
@@ -415,8 +427,7 @@ def cmd_frontier(args):
             print("    (empty)")
             continue
         for e in cell_ents:
-            r = e["resources"]
-            print(f"    {e['submission_id']:<40} T={r['t_count']:>8,}  D={r['t_depth']:>7,}  anc={r['ancillas']}")
+            print(f"    {e['submission_id']:<40} {_columns(e)}")
     return 0
 
 
@@ -453,17 +464,16 @@ def targets(entries, points, max_ancillas, bar):
         boxes = []
         for p in points:
             t, d, anc = frontier.vector(p)
+            count, depth, _ = frontier.axes_of(p)
             if anc > k:
                 continue
-            for axis, max_t, max_d in (("t_count", (1 - bar) * t, (1 + bar) * d),
-                                       ("t_depth", (1 + bar) * t, (1 - bar) * d)):
+            for axis, max_t, max_d in ((count, (1 - bar) * t, (1 + bar) * d),
+                                       (depth, (1 + bar) * t, (1 - bar) * d)):
                 corner = (int(max_t), int(max_d), k)  # both are positive, so int() rounds down
-                boxes.append({"axis": axis, "max_t_count": corner[0], "max_t_depth": corner[1],
+                boxes.append({"axis": axis, f"max_{count}": corner[0], f"max_{depth}": corner[1],
                               "witness": p["submission_id"],
                               "sure": not any(frontier.weakly_dominates(frontier.vector(e), corner) for e in cell)})
-        out[k] = {"advance": [{"submission_id": e["submission_id"], "t_count": e["resources"]["t_count"],
-                               "t_depth": e["resources"]["t_depth"], "ancillas": e["resources"]["ancillas"]}
-                              for e in cell], "significant": boxes}
+        out[k] = {"advance": [{"submission_id": e["submission_id"], **_figures(e)} for e in cell], "significant": boxes}
     return out
 
 
@@ -485,19 +495,21 @@ def cmd_targets(args):
     print(f"({LOCAL_NOTE})")
     for r in result:
         print(f"\n{r['task_id']} ({r['role']})")
+        count, depth, _ = _axes(verify.load_task(r["task_id"])[0])
+        name, letter = f"{frontier.AXIS_NAME[count]} or {frontier.AXIS_NAME[depth]}", "T" if count == "t_count" else "R"
         budgets = list(r["cells"])
         for k, cell in r["cells"].items():
             if k and cell == r["cells"][k - 1]:
                 continue
             same = next((j for j in budgets[k + 1:] if r["cells"][j] != cell), budgets[-1] + 1) - 1
             print(f"  {k} ancillas" if same == k else f"  {k} to {same} ancillas")
-            print("    to move the frontier, beat each of these on T-count or T-depth:")
+            print(f"    to move the frontier, beat each of these on {name}:")
             for e in cell["advance"]:
-                print(f"      T={e['t_count']:>7,}  D={e['t_depth']:>7,}  {e['submission_id']}")
+                print(f"      {letter}={e[count]:>7,}  D={e[depth]:>7,}  {e['submission_id']}")
             if cell["significant"]:
                 print("    for a significant record, reach both limits of any line:")
             for b in cell["significant"]:
-                print(f"      T<={b['max_t_count']:>6,}  D<={b['max_t_depth']:>6,}  against {b['witness']}"
+                print(f"      {letter}<={b[f'max_{count}']:>6,}  D<={b[f'max_{depth}']:>6,}  against {b['witness']}"
                       + ("" if b["sure"] else "  (and move the frontier)"))
     return 0
 

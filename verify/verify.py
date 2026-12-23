@@ -1231,6 +1231,7 @@ def _verify_family_dir(path, sub_id, env, t0, require_current_version):
         "track_id": family["track"],
         "task_role": family["role"],
         "family_id": family["id"],
+        "verification": {"tier": "static", "method": method_text(task_gate_set(family["members"][0]["task"]))},
         "environment": _environment(),
         "passed": not failed,
         # Only what every member earned.

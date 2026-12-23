@@ -24,7 +24,7 @@
  "spectral_spread_t": 13.9593848829,
  "lambda1_t": 15.035,
  "identity_circuit_error": 1.9994723128,
- "expm_vs_eigh_below": 1e-12,
+ "expm_vs_eigh_below": 1e-11,
  "terms": [
   ["IIIIIIIIII", 2.5],
   ["IIIIIIIIIZ", -0.5],

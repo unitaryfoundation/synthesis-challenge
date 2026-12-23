@@ -102,6 +102,7 @@ def test_clifford_rz_family_baseline_tunes_verifies_and_rebuilds(small_family, t
     d = tmp_path / small_family
     receipt = verify.verify_submission_dir(d)
     assert receipt["passed"] and receipt["baseline"], receipt["reason"]
+    assert receipt["verification"]["method"].startswith("exact Clifford+Rz")
     assert all("rotation_count" in m["resources"] and "t_count" not in m["resources"]
                for m in receipt["members"].values())
     monkeypatch.setattr(baselines, "SUBMISSIONS", tmp_path)

@@ -4,16 +4,25 @@ No task of the suite uses this gate set yet, so the tests give a copy of a small
 family member the gate set.
 """
 
+import argparse
+import json
 import math
+import pathlib
 import random
+import sys
 
 import numpy as np
 import pytest
 
 import baselines
 import check_pre_commit
+import build
 import frontier
 import verify
+from test_verifier import SMOKE, valid_envelope
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "cli"))
+import synth  # noqa: E402
 
 RZ = verify.CLIFFORD_RZ
 MEMBERS = {"heisenberg": "lattice-evolution.heisenberg-chain-4q-t0.4-eps1e-3",
@@ -217,3 +226,47 @@ def test_rotations_are_ranked_like_t_gates_and_never_against_them():
                   lambda: frontier.significance_verdict(t, [base], "0.05")):
         with pytest.raises(ValueError, match="different gate sets"):
             mixed()
+
+
+def test_the_cli_and_the_board_show_a_single_clifford_rz_task(tmp_path, monkeypatch, capsys):
+    """The smoke task and its one entry, moved to the other gate set."""
+    real_task, suite = verify.load_task, dict(verify.load_suite(), baselines=[])
+
+    def load_task(tid):
+        task, sha = real_task(tid)
+        return ({**task, "gate_set": RZ, "role": "scored"} if tid == SMOKE else task), sha
+    monkeypatch.setattr(verify, "load_task", load_task)
+    monkeypatch.setattr(verify, "load_suite", lambda: suite)
+    monkeypatch.setattr(synth, "ROOT", tmp_path)
+    circuit = {"task_id": SMOKE, "n_qubits": 4, "gates": [["RZ", 0, 0.3], ["CNOT", 0, 1], ["RZ", 1, 0.2]]}
+    text = verify.dumps_circuit(SMOKE, 4, circuit["gates"], RZ)
+    d = tmp_path / "submissions" / "rz-entry"
+    d.mkdir(parents=True)
+    (d / verify.CIRCUIT_FILE).write_text(text)
+    (d / verify.ENVELOPE_FILE).write_text(json.dumps(valid_envelope("rz-entry", circuit, text), indent=1) + "\n")
+
+    def run(command, as_json):
+        assert command(argparse.Namespace(task_id=SMOKE, json=as_json)) == 0
+        out = capsys.readouterr().out
+        return json.loads(out) if as_json else out
+    row = next(t for t in run(synth.cmd_tasks, True)["tasks"] if t["task_id"] == SMOKE)
+    assert (row["best_rotation_count"], row["best_rotation_depth"]) == (2, 2) and "best_t_count" not in row
+    assert "R 2" in run(synth.cmd_tasks, False)
+    figures = {"rotation_count": 2, "rotation_depth": 2, "ancillas": 0}
+    assert figures.items() <= run(synth.cmd_frontier, True)["frontier"][0].items()
+    assert "(rotation count, rotation depth, ancillas)" in (shown := run(synth.cmd_frontier, False)) and "R=" in shown
+    monkeypatch.setattr(synth, "significance_points", lambda _tid, entries: entries)
+    cell = run(synth.cmd_targets, True)["tasks"][0]["cells"]["0"]
+    assert figures.items() <= cell["advance"][0].items()
+    assert [b["axis"] for b in cell["significant"]] == ["rotation_count", "rotation_depth"]
+    assert (cell["significant"][0]["max_rotation_count"], cell["significant"][0]["max_rotation_depth"]) == (1, 2)
+    assert "on rotation count or rotation depth" in run(synth.cmd_targets, False)
+
+    # The board: this circuit misses epsilon, so give its receipt a pass to have it listed.
+    receipt = verify.verify_submission_dir
+    monkeypatch.setattr(verify, "verify_submission_dir", lambda *a, **k: {**receipt(*a, **k), "passed": True, "reason": None})
+    build.build(tmp_path / "site", root=tmp_path)
+    page = (tmp_path / "site" / "tasks" / f"{SMOKE}.html").read_text()
+    assert "Best rotation count after each merge" in page and "<th class=num>Rotation count</th>" in page
+    assert "T-count</th>" not in page and "<svg class=chart" in page
+    assert "<dt>Best rotation count</dt><dd>2</dd>" in (tmp_path / "site" / "index.html").read_text()

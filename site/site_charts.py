@@ -68,7 +68,8 @@ def running_best_svg(task_board, width=640, height=220, axis="t_count"):
     subs = [e for e in task_board["submissions"] if e["receipt"].get("passed")]
     if not subs:
         return ""
-    label = {"t_count": "T-count", "t_depth": "T-depth"}[axis]
+    label = {"t_count": "T-count", "t_depth": "T-depth", "rotation_count": "rotation count",
+             "rotation_depth": "rotation depth"}[axis]
     pts = [(0, min(e["receipt"]["resources"][axis] for e in bases), "baselines", False)] if bases else []
     for i, e in enumerate(subs, start=1):
         pts.append((i, e["receipt"]["resources"][axis], e["id"], e.get("level") == "significant_record"))

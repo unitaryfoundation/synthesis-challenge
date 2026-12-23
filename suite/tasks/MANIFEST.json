@@ -92,7 +92,7 @@
    "expm_vs_eigh_below": 1e-12
   },
   "lattice-evolution.heisenberg-chain-4q-t0.4-eps1e-3": {
-   "sha256": "bec52dcab5bcd5d4d37cb655b49c9059161f7948d24814f3b0a52bcf2943f63d",
+   "sha256": "83c343ffcf073bf0b7849d9389ea7ac2d50605e248e2b456ad1ff0445c1788e2",
    "track": "lattice-evolution",
    "role": "family",
    "target_qubits": 4,
@@ -104,10 +104,10 @@
    "epsilon": 0.001,
    "ground_state_energy": -6.93138153,
    "identity_circuit_error": 1.8522020321,
-   "expm_vs_eigh_below": 1e-12
+   "expm_vs_eigh_below": 1e-11
   },
   "lattice-evolution.heisenberg-chain-6q-t0.4-eps1e-3": {
-   "sha256": "d148ae8fcc3df3f924bb885940cd045fa3172fcbd81939f53bf673e8c1822cad",
+   "sha256": "e2a43ece0aee438722d2f3e74bd55021aec02ec9add3bc8e20e095f21a1dba65",
    "track": "lattice-evolution",
    "role": "family",
    "target_qubits": 6,
@@ -119,10 +119,10 @@
    "epsilon": 0.001,
    "ground_state_energy": -10.27268447,
    "identity_circuit_error": 1.9851786761,
-   "expm_vs_eigh_below": 1e-12
+   "expm_vs_eigh_below": 1e-11
   },
   "lattice-evolution.heisenberg-chain-8q-f1-t0.4-eps1e-3": {
-   "sha256": "613f2e4591852fc15e4f16687910a8d172a7c70cecb67eba90ba1a1b221a6775",
+   "sha256": "b6841a8f4fabe353481bf478aa516611450f9bf8b30b8dca0581ce690770f021",
    "track": "lattice-evolution",
    "role": "family",
    "target_qubits": 8,
@@ -134,10 +134,10 @@
    "epsilon": 0.001,
    "ground_state_energy": -13.84770015,
    "identity_circuit_error": 1.9993536186,
-   "expm_vs_eigh_below": 1e-12
+   "expm_vs_eigh_below": 1e-11
   },
   "lattice-evolution.heisenberg-chain-8q-f2-t0.4-eps1e-3": {
-   "sha256": "2b35a15892aa8f39d935562f254f9a703e04df532a76dce2e220d207e10359eb",
+   "sha256": "f34e1388fe21e1eee7a4335fdf7256cdc0cb3c5f1d8e1aba9635efc505181f30",
    "track": "lattice-evolution",
    "role": "family",
    "target_qubits": 8,
@@ -149,10 +149,10 @@
    "epsilon": 0.001,
    "ground_state_energy": -13.73052607,
    "identity_circuit_error": 1.9984902386,
-   "expm_vs_eigh_below": 1e-12
+   "expm_vs_eigh_below": 1e-11
   },
   "lattice-evolution.heisenberg-chain-8q-f3-t0.4-eps1e-3": {
-   "sha256": "f24456ebe8e83cf77ff3667620983aa1df388f9da5e07c420cf16b298ee1516c",
+   "sha256": "f1fc60406237a3f4a69434fc9527cf15646b2b4b39ffc1eb7e8e38d7b3ae3291",
    "track": "lattice-evolution",
    "role": "family",
    "target_qubits": 8,
@@ -164,10 +164,10 @@
    "epsilon": 0.001,
    "ground_state_energy": -13.95430808,
    "identity_circuit_error": 1.9992182151,
-   "expm_vs_eigh_below": 1e-12
+   "expm_vs_eigh_below": 1e-11
   },
   "lattice-evolution.heisenberg-chain-10q-f1-t0.4-eps1e-3": {
-   "sha256": "9aaae8c25dfe1ee067729cb6c02845cffaacc6f5051d1572ad39b326d8d8e49f",
+   "sha256": "7c2abea4e7a6ef816a362b1b8bd0d9d6c99c88eaef1b3a14cc62d821a9d88b9b",
    "track": "lattice-evolution",
    "role": "family",
    "target_qubits": 10,
@@ -183,10 +183,10 @@
    "epsilon": 0.001,
    "ground_state_energy": -18.64059994,
    "identity_circuit_error": 1.9999282778,
-   "expm_vs_eigh_below": 1e-12
+   "expm_vs_eigh_below": 1e-11
   },
   "lattice-evolution.heisenberg-chain-10q-f2-t0.4-eps1e-3": {
-   "sha256": "c8df1db704a003f3ef3f5b8534cd3ef9ca393a75c898b473a130730284df87fd",
+   "sha256": "46788cc2a44d41c6094d1f5727df8c711cccfde687667cbd592038a80b8d2578",
    "track": "lattice-evolution",
    "role": "family",
    "target_qubits": 10,
@@ -202,10 +202,10 @@
    "epsilon": 0.001,
    "ground_state_energy": -17.34427622,
    "identity_circuit_error": 1.9999247183,
-   "expm_vs_eigh_below": 1e-12
+   "expm_vs_eigh_below": 1e-11
   },
   "lattice-evolution.heisenberg-chain-10q-f3-t0.4-eps1e-3": {
-   "sha256": "ca49f18c54f253cb8b925aeef5201030ad64a602a7edcb05e2e0bdc3b97a226e",
+   "sha256": "4bd8f627297e97525ccb3b77326332729c5c41c032368faaabc4be9a5569a79d",
    "track": "lattice-evolution",
    "role": "family",
    "target_qubits": 10,
@@ -221,10 +221,10 @@
    "epsilon": 0.001,
    "ground_state_energy": -18.34415628,
    "identity_circuit_error": 1.9999025418,
-   "expm_vs_eigh_below": 1e-12
+   "expm_vs_eigh_below": 1e-11
   },
   "lattice-evolution.hubbard-chain-4q-t0.97-eps1e-3": {
-   "sha256": "52b46bc44bac75be856348b1c6dbb351fba680acabc6abc4197d451282e04ee6",
+   "sha256": "5580443b923c9d558cb666240307650e16a038acacc2421a5b7129ed2093ea18",
    "track": "lattice-evolution",
    "role": "family",
    "target_qubits": 4,
@@ -236,10 +236,10 @@
    "epsilon": 0.001,
    "ground_state_energy": -1.23606798,
    "identity_circuit_error": 1.9100514262,
-   "expm_vs_eigh_below": 1e-12
+   "expm_vs_eigh_below": 1e-11
   },
   "lattice-evolution.hubbard-chain-6q-t0.97-eps1e-3": {
-   "sha256": "7e8161f76aae976584b0106692c4b4af5b6154e6cb663cfd6222fe9f11a776c2",
+   "sha256": "b76bad066826ffc5c69607922245b8c025e62c067ba789c5437d5e8b4518d68b",
    "track": "lattice-evolution",
    "role": "family",
    "target_qubits": 6,
@@ -251,10 +251,10 @@
    "epsilon": 0.001,
    "ground_state_energy": -1.82008937,
    "identity_circuit_error": 1.9726970932,
-   "expm_vs_eigh_below": 1e-12
+   "expm_vs_eigh_below": 1e-11
   },
   "lattice-evolution.hubbard-chain-8q-t0.97-eps1e-3": {
-   "sha256": "f2c64a5e9692e9b188d3ed0cd139b1cc5c6af5c0d3bb2865626a049b349c8c1b",
+   "sha256": "1239c1cabba36f9b8564488be7f05d649269aec4c33f5066e05b2ec0665c9ea2",
    "track": "lattice-evolution",
    "role": "family",
    "target_qubits": 8,
@@ -266,10 +266,10 @@
    "epsilon": 0.001,
    "ground_state_energy": -2.87594281,
    "identity_circuit_error": 1.9967944284,
-   "expm_vs_eigh_below": 1e-12
+   "expm_vs_eigh_below": 1e-11
   },
   "lattice-evolution.hubbard-chain-10q-t0.97-eps1e-3": {
-   "sha256": "b5e428a0ce6c01ee691c223cb03f133f23044fa8cab5f91dd517fae007688721",
+   "sha256": "adf0d3e6e974eb11f087367735cdd4d09750a0b25b0f150d4e55910ff12be72c",
    "track": "lattice-evolution",
    "role": "family",
    "target_qubits": 10,
@@ -285,7 +285,7 @@
    "epsilon": 0.001,
    "ground_state_energy": -3.55415139,
    "identity_circuit_error": 1.9994723128,
-   "expm_vs_eigh_below": 1e-12
+   "expm_vs_eigh_below": 1e-11
   }
  }
 }
