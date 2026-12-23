@@ -188,3 +188,106 @@ def test_the_published_reference_and_the_tree_point_that_beats_it_on_depth():
     assert got == {"rows": (447, 81, 561), "tree": (434, 75, 565)}
     c, _ = ap.rsqrt_poly(2, 10, 20, 2, keep="arith")
     assert ap.check(c.n, c.ops, c.k, c.out, *spec) is None
+
+
+# ----------------------------------------------------------------------------------------------------------------
+# The correction: constructions and figures the first published note missed
+
+
+def rsqrt_figures(d, bits_v, F, guard, joint=False, **options):
+    """Build one 1/sqrt(x) circuit, check it on all 2^16 inputs, and return its figures."""
+    segs = ap.adaptive_segments(d, bits_v, F, guard, joint=joint)
+    c, _ = ap.rsqrt_poly(d, bits_v, F, guard, segs=segs, joint=joint, **options)
+    assert ap.check(c.n, c.ops, c.k, c.out, *ap.rsqrt_spec()) is None
+    return ap.figures(c.n, c.ops, c.k, 16)
+
+
+CLEAN, KEPT = dict(out_of_place=True), dict(keep=True, mult="tree", out_of_place=True)
+JOINT = dict(out_of_place=True, joint=True)
+
+
+@pytest.mark.parametrize("want,config,options", [
+    # the first version's published construction, with F and guard tuned
+    ((312, 108, 506), (1, 9, 18, 1), dict(keep=True)),
+    ((373, 79, 484), (2, 10, 19, 1), dict(keep=True)),
+    ((627, 554, 73), (1, 9, 19, 1), {}),
+    # the strengthened baseline
+    ((307, 42, 401), (1, 9, 18, 1), KEPT | dict(fan=8)),
+    ((309, 69, 367), (1, 9, 18, 2), KEPT | dict(fan=2)),
+    ((453, 213, 317), (1, 8, 18, 1), CLEAN | dict(keep="lookup", fan=8)),
+    ((492, 378, 181), (1, 9, 17, 2), CLEAN | dict(mult="tree")),
+    ((620, 557, 64), (1, 9, 17, 2), CLEAN),
+    ((664, 515, 144), (2, 10, 18, 2), CLEAN | dict(keep="lookup", fan=1)),
+    # the joint coefficient search
+    ((298, 68, 359), (1, 9, 19, 0), KEPT | dict(fan=2, joint=True)),
+    ((299, 73, 358), (1, 9, 18, 1), KEPT | dict(fan=2, joint=True)),
+    ((502, 388, 179), (1, 9, 18, 0), JOINT | dict(keep="arith")),
+    ((622, 567, 64), (1, 9, 18, 0), JOINT),
+    ((594, 531, 64), (1, 9, 17, 2), JOINT),
+    ((399, 190, 308), (2, 10, 18, 1), JOINT | dict(mult="tree")),
+    ((593, 461, 140), (2, 10, 18, 1), JOINT | dict(keep="lookup", fan=1)),
+    ((397, 191, 302), (2, 10, 17, 2), JOINT | dict(mult="tree")),
+    ((584, 454, 137), (2, 10, 17, 2), JOINT | dict(keep="lookup", fan=1)),
+])
+def test_the_rsqrt_figures_quoted_in_the_note(want, config, options):
+    assert rsqrt_figures(*config, **options) == want
+
+
+def test_the_joint_search_fits_where_rounding_each_coefficient_misses():
+    segs = ap.uniform_segments(10)
+    assert ap.fit_poly(segs, 2, 18, 1, 10) is None
+    assert ap.fit_poly(segs, 2, 18, 1, 10, joint=True) is not None
+
+
+@pytest.mark.parametrize("fan", [1, 2, 8])
+def test_split_nodes_select_the_segment_with_one_qubit_and_one_and_per_node(fan):
+    leaves = [(0,), (1, 0), (1, 1, 0), (1, 1, 1)]
+    words = [1, 2, 3, 0]
+    c = ap.Circuit(4, 2)
+    ap.bennett(c, lambda c: ap.load(c, c.inp[::-1], words, 2, leaves=leaves, fan=fan))
+    x = np.arange(16)
+    want = np.where(x < 8, 1, np.where(x < 12, 2, np.where(x < 14, 3, 0)))
+    assert ap.check(c.n, c.ops, c.k, c.out, want, want) is None
+    # two nodes below the root, two root qubits, a two-bit word; each of these levels has one node, so no copies
+    assert ap.figures(c.n, c.ops, c.k, 2)[::2] == (2, 6)
+
+
+@pytest.mark.parametrize("n,m,lo,w", [(3, 3, 0, 4), (2, 4, 1, 3), (3, 5, 2, 3), (4, 4, 1, 3)])
+def test_the_out_of_place_adder(n, m, lo, w):
+    c = ap.Circuit(n + m, w)
+    ap.add_out(c, c.inp[:n], c.inp[n:], c.out, lo)
+    x = np.arange(1 << (n + m))
+    want = (((x & ((1 << n) - 1)) + (x >> n)) >> lo) & ((1 << w) - 1)
+    assert ap.check(c.n, c.ops, c.k, c.out, want, want) is None
+    assert sum(op[0] == "AND" for op in c.ops) == lo + w - 1
+
+
+@pytest.mark.parametrize("n", range(3, 13))
+def test_the_squarers_are_exact_and_leave_no_garbage(n):
+    k, want = ap.product_spec(n, True)
+    for fold, wide in [(False, False), (False, True), (True, False), (True, True)]:
+        c = ap.square_inner(n, fold, wide)
+        assert ap.check(c.n, c.ops, c.k, c.out, want, want) is None
+        ands, depth, _ = ap.figures(c.n, c.ops, c.k, 2 * n)
+        # Cho, Lee and Seo's count, and one or two fewer when folded
+        assert ands == n * n - n - (2 - n % 2 if fold else 0)
+        if wide and not fold:
+            assert depth == 1 + n * (n - 1) // 2  # one layer of products, then the adders one after another
+
+
+def test_the_squaring_figures_quoted_in_the_note():
+    got = {(n, fold, wide): ap.figures(*_nk(ap.square_inner(n, fold, wide)), 2 * n)
+           for n in (8, 12) for fold in (False, True) for wide in (False, True)}
+    assert got == {(8, False, False): (56, 35, 14), (8, False, True): (56, 29, 73),
+                   (8, True, False): (54, 38, 19), (8, True, True): (54, 27, 66),
+                   (12, False, False): (132, 75, 22), (12, False, True): (132, 67, 181),
+                   (12, True, False): (130, 82, 31), (12, True, True): (130, 65, 170)}
+    # the pilot's first squarer loses to the published rows on every axis
+    assert ap.figures(*_nk(ap.square_rows_tight(8)), 16) == (62, 57, 16)
+
+
+def test_wins_needs_a_gain_with_no_loss_and_no_close_rival():
+    old = [(100, 100, 100), (90, 120, 100)]
+    assert ap.wins([(94, 100, 100)], old) == [((94, 100, 100), (100, 100, 100))]
+    assert ap.wins([(94, 101, 100)], old) == []  # worse than each on some axis, if only slightly
+    assert ap.wins([(96, 100, 100)], old) == []  # a 4% gain
