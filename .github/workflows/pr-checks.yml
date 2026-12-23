@@ -122,10 +122,19 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
+      # The time budget in CONTRIBUTING.md, well below timeout-minutes: a shard over
+      # it still passes, with a warning that it is time to add a shard.
       - name: compatibility sweep
+        env:
+          BUDGET_SECONDS: 900
         run: |
           uv sync --frozen --no-dev
-          uv run --frozen --no-dev python verify/verify_changed.py --root . --all --shard ${{ matrix.shard }}
+          rc=0
+          uv run --frozen --no-dev python verify/verify_changed.py --root . --all --shard ${{ matrix.shard }} || rc=$?
+          if [ "$SECONDS" -gt "$BUDGET_SECONDS" ]; then
+            echo "::warning::this sweep shard took $SECONDS s, over its budget of $BUDGET_SECONDS s; add a shard (CONTRIBUTING.md, 'Time budget')"
+          fi
+          exit "$rc"
 
   # The required check. always(): GitHub counts a skipped required job as passed,
   # so this one must run, and fail, when a job it needs failed or never ran.

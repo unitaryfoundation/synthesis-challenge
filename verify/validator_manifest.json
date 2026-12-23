@@ -18,7 +18,7 @@
     ".github/workflows/drift.yml": "a6294e73d4b42212744bf451abcba9fdd63f7ee8621cbd46d63aea9958fde3fb",
     ".github/workflows/hygiene.yml": "b890c17fa1b9dc04c5aadd2de397643c81e8ae322da031a8239aec6ed27f86aa",
     ".github/workflows/main-health.yml": "725d2d84ac3b3461e8d6c83f4a17d53f784e9b5cdd92cac3815831f1e7354b9b",
-    ".github/workflows/pr-checks.yml": "648610a384e8030ae4e8db54720a890d1845dbadf5543f2b7d2847e89b31df4b",
+    ".github/workflows/pr-checks.yml": "4e3dcd9a09426763d7b63fe5a7a254d44668c0437cf333c53bbab0c1a4a3ed1f",
     ".github/workflows/pr-diagnosis.yml": "9e16c0030dffd25829fe128d72c8a1c2dd603e68f71f8d49dfb81634bf798b43",
     ".github/workflows/reverify.yml": "be614d6955c1e29fbea6242643a80a2dd00155ea513fbf7b4c83d8359d43df55",
     ".github/workflows/site.yml": "d7f5df60eae623d31ade589f9b74f24534e16281033f34bb8809a88a4a034360",
