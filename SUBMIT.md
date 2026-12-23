@@ -2,7 +2,7 @@
 
 A submission is one pull request that adds one directory, `submissions/<id>/`, holding exactly two files: `circuit.txt` and `submission.json`. CI verifies it with the trusted verifier from `main`. Once it merges, the board rebuilds and ranks it.
 
-New here? [`starter/`](starter/) runs the whole loop on the smoke task, and the [FAQ](FAQ.md) covers common questions.
+New here? [`starter/`](starter/) runs the whole loop on the smoke task, and the [FAQ](FAQ.md) covers common questions. To search for a better circuit, [`research/AUTORESEARCH.md`](research/AUTORESEARCH.md) goes from the frontier to a dry run with a small toolkit.
 
 ## What makes a submission interesting
 

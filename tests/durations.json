@@ -43,6 +43,7 @@
  "tests/test_main_health_issue.py": 0.1,
  "tests/test_pr_pipeline.py": 13.7,
  "tests/test_recipes.py": 4.2,
+ "tests/test_research_kit.py": 16.0,
  "tests/test_rotations.py": 0.7,
  "tests/test_select_rotations.py": 15.0,
  "tests/test_shards.py": 1.6,
