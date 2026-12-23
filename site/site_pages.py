@@ -12,7 +12,7 @@ import pathlib
 import re
 from fractions import Fraction
 
-from site_charts import OTHER, SERIES, running_best_svg, size_chart_svg
+from site_charts import KINDS, OTHER, SERIES, running_best_svg, scatter_svg, size_chart_svg
 from site_data import BADGE_INFO, ROOT, best, cheapest_reference, frontier, frontmatter, layout, leading_sizes
 from site_render import REPO, SITE_NAME, SITE_URL, authors_compact, authors_html, draft_banner, formulas, head, \
     json_for_html, md_to_html, page_footer, page_hero, safe_url
@@ -516,6 +516,52 @@ def ancilla_budgets(tb, ents, axes, rel=""):
     return "".join(P)
 
 
+def chart_box(svg):
+    """A chart that scrolls sideways on a narrow screen, where shrinking it would make its text too small to read."""
+    return f"<div class=chartbox tabindex=0 role=region aria-label='Chart, scrolls sideways on a narrow screen'>{svg}</div>"
+
+
+KIND_NAMES = {"instance_specific": "tuned on this task", "general": "general method", "baseline": "baseline",
+              "": "no regime declared"}
+
+
+def cost_scatter(ents, on_frontier, axes, rel=""):
+    """Every valid entry on the task's two cost axes, or nothing where there are fewer than two to compare."""
+    points = [{"id": e["id"], "href": entry_href(e["id"], rel), "kind": _regime(e), "x": e["receipt"]["resources"][axes[0]],
+               "y": e["receipt"]["resources"][axes[1]], "ancillas": e["receipt"]["resources"]["ancillas"],
+               "frontier": e["id"] in on_frontier} for e in ents if e["receipt"].get("passed")]
+    if len(points) < 2:
+        return ""
+    present = [k for k in KIND_NAMES if any(p["kind"] == k for p in points)]
+    key = "".join(f"<li><svg viewBox='-8 -8 16 16' aria-hidden=true><path d='{KINDS[k][1]}' fill='{KINDS[k][0]}' /></svg>"
+                  f"{KIND_NAMES[k]}</li>" for k in present)
+    declared = " Whether a method is general or tuned is self-reported." if {"general", "instance_specific"} & set(present) else ""
+    x, y = _axis_label(axes[0]), _axis_label(axes[1])
+    return (f"<h2>{y} against {x}</h2><p>Cheaper is down and to the left. The outlined, named entries are on the Pareto "
+            f"frontier, which also counts ancillas.{declared} Each point links to its entry. Points can "
+            f"overlap: the table of <a href='#entries'>all entries</a> lists every one.</p>"
+            f"<ul class=chartkey>{key}</ul>" + chart_box(scatter_svg(points, x, y)))
+
+
+def running_best(tb, axis):
+    """The chart of the best value after each merge, with its key, or a line saying that nothing has merged."""
+    head = f"<h2>Best {frontier.AXIS_NAME[axis]} after each merge</h2>"
+    subs = [e for e in tb["submissions"] if e["receipt"].get("passed")]
+    if not subs:
+        return head + "<p>No merged submissions yet: the baselines set the bar.</p>"
+    bases = [e["receipt"]["resources"][axis] for e in tb["baselines"] if e["receipt"].get("passed")]
+    line = "<svg viewBox='-8 -8 16 16' aria-hidden=true class=chart><path class={} d='M-8,0H8' /></svg>"
+    dot = "<svg viewBox='-8 -8 16 16' aria-hidden=true class=chart><circle class='{}' r=5 /></svg>"
+    key = [line.format("run") + f"best so far, now {num(best(tb, axis))}"]
+    if bases:
+        key.append(line.format("ref") + f"best baseline, {num(min(bases))}")
+    if any(e["level"] == "significant_record" for e in subs):
+        key.append(dot.format("pt sig") + "significant record when it merged")
+    if any(e["level"] != "significant_record" for e in subs):
+        key.append(dot.format("pt") + "other entry")
+    return head + "<ul class=chartkey>" + "".join(f"<li>{k}</li>" for k in key) + "</ul>" + chart_box(running_best_svg(tb, axis=axis))
+
+
 def task_page(board, tid):
     tb = board["tasks"][tid]
     task = tb["task"]
@@ -552,12 +598,12 @@ def task_page(board, tid):
     P.append(table_head(axes, rel) + "".join(entry_row(ents[s], rel, axes=axes) for s in tb["frontier"]) + "</tbody></table>")
     if task["role"] == "scored":
         P.append(reference_comparison(tb, axes, rel))
+    P.append(cost_scatter(all_entries, tb["frontier"], axes, rel))
     P.append(ancilla_budgets(tb, ents, axes, rel))
-    P.append(f"<h2>Best {frontier.AXIS_NAME[axes[0]]} after each merge</h2>" + (running_best_svg(tb, axis=axes[0]) if any(e["receipt"].get("passed") for e in tb["submissions"]) else
-             "<p>No merged submissions yet: the baselines set the bar.</p>"))
+    P.append(running_best(tb, axes[0]))
     vocab = suite.get("method_tags") or {}
     present_tags = sorted({t for e in all_entries for t in _entry_tags(e) if t in vocab})
-    P.append("<h2>All entries</h2>")
+    P.append("<h2 id=entries>All entries</h2>")
     if present_tags:
         P.append(_filter_bar("data-tags", "method tag", [(t, vocab[t]) for t in present_tags]))
     present_regimes = [r for r in REGIMES if any(_regime(e) == r for e in all_entries)]
@@ -658,7 +704,7 @@ def family_page(board, fid):
         for axis in axes:
             for s in series:
                 s["points"] = [(n, figures[s["id"]][n][axis]) for n in sizes]
-            P.append(f"<h3>{_axis_label(axis)}</h3>" + size_chart_svg(series, axis, _axis_label(axis), scored))
+            P.append(f"<h3>{_axis_label(axis)}</h3>" + chart_box(size_chart_svg(series, axis, _axis_label(axis), scored)))
 
     P.append("<h2>Entries</h2>")
     everyone = fb["baselines"] + list(reversed(fb["submissions"]))

@@ -6,7 +6,7 @@ Prototypes behind the dated v0.2 fieldnotes. They are not trusted code: the veri
 - `oracles.py`: unary iteration, QROM, state preparation and block encodings, with their checks.
 - `erasure.py`: the published lookup that erases a whole register by measurement, with an exact check. Run it to build and check both circuits at 101,475 words, in one to two minutes.
 - `lookup_pilot.py`: whether anything beats the published lookup on AND count, AND depth and ancillas, with parallel and compressed variants. Builds and checks every circuit of `fieldnotes/2026-12-23-v02-lookup-pilot.md` in about twenty minutes.
-- `arith_pilot.py`: whether a quantum-arithmetic track has room to improve on published circuits, for `fieldnotes/2026-12-23-v02-arithmetic-pilot.md`. A bit check over every input for circuits of X, CNOT, AND and measured AND uncomputation, and the 1/sqrt(x), multiplication and squaring circuits it compares. `rsqrt`, `products` and `timing` each take a few minutes.
+- `arith_pilot.py`: whether a quantum-arithmetic track has room to improve on published circuits, for `fieldnotes/2026-12-23-v02-arithmetic-pilot.md`. A bit check over every input for circuits of X, CNOT, AND and measured AND uncomputation, and the 1/sqrt(x), multiplication and squaring circuits it compares. `rsqrt`, `products` and `timing` each take a few minutes. Tested in `tests/test_arith_pilot.py`.
 - `select_rotations.py`: a checked bound for whole block encodings with basis rotations inside SELECT, at any width, and a simulator to test it.
 - `double_factorization.py`: the circuits it checks, for H4 and longer hydrogen chains, with their T-counts. Prints the figures of `fieldnotes/2026-12-23-v03-select-basis-rotations.md` in one to three minutes; `--only` runs one part.
 - `v03_candidates.py`: whether a 2D lattice, the Schwinger chain or SYK would make v0.3 tasks, for `fieldnotes/2026-12-23-v03-hamiltonian-candidates.md`. `census` takes minutes, one `tune` up to half an hour.
@@ -18,6 +18,7 @@ Prototypes behind the dated v0.2 fieldnotes. They are not trusted code: the veri
 - `certified_bound.py`: the same bound without the 2^n matrix, on sums of Pauli strings, to see whether it can be checked at 100 qubits. Seconds for a chain; the 8x8 Hubbard lattice takes over ten minutes.
 - `hamming_weight.py`: Hamming-weight phasing on the best Hubbard circuits, which trades ancillas for T gates. It searches for as long as `--seconds` says.
 - `exchange_ancilla.py`: the same question for a proposed Heisenberg family member. Minutes at 8 sites.
+- `molecular_candidates.py`: molecules past 8 qubits (10-qubit and Z2-tapered active spaces, and two growing families): tapered Hamiltonians, spectra and what product formulas cost. The molecules need PySCF and OpenFermion, in a separate environment described at the top of the file.
 - `paired_rotations.py`: the chain families with equal rotations paired into one parity-controlled gate built from axis words, and the choice of its splitting on held-out Hamiltonians (`select`). Its circuits are the family entries `heisenberg-chain-o4-paired-rotations` and `hubbard-chain-o4-paired-rotations`. Minutes to an hour per member.
 - `public_compilers.py`: Qiskit, TKET and PyZX on the scored tasks. It needs its own environment, described at the top of the file and pinned in `public_compilers.txt`.
 
@@ -27,4 +28,4 @@ uv run --frozen --group dev python spikes/rotation_track.py lattice-evolution.hu
 uv run --frozen --group dev python spikes/rotation_track.py --verify
 ```
 
-The claims and the refused circuits are tested in `tests/test_spikes.py`, `tests/test_erasure_spike.py`, `tests/test_lookup_pilot.py`, `tests/test_arith_pilot.py`, `tests/test_select_rotations.py`, `tests/test_high_precision.py` and `tests/test_v03_candidates.py`.
+The claims and the refused circuits are tested in `tests/test_spikes.py`, `tests/test_erasure_spike.py`, `tests/test_lookup_pilot.py`, `tests/test_select_rotations.py`, `tests/test_high_precision.py`, `tests/test_molecular_candidates.py` and `tests/test_v03_candidates.py`.
