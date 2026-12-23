@@ -1,0 +1,42 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.2.0",
+ "track_id": "lattice-evolution",
+ "task_ids": [
+  "lattice-evolution.heisenberg-chain-100q-t0.4-eps1e-3@0.2.0"
+ ],
+ "submission_id": "baseline-heisenberg-chain-100q-bm4-certified",
+ "authors": [
+  "@mathysrennela"
+ ],
+ "baseline": true,
+ "method": {
+  "name": "fourth-order Blanes-Moan + gridsynth (Ross-Selinger), certified by a commutator bound",
+  "tags": [
+   "commuting-groups",
+   "higher-order-product"
+  ]
+ },
+ "recipe": {
+  "script": "baselines/baselines.py",
+  "check": "bound",
+  "order": "bm4",
+  "grouping": "even-odd",
+  "middle": 2,
+  "steps": 7,
+  "rotation_precision": 5.124256653968604e-08,
+  "pygridsynth": "2.0.0",
+  "max_error_over_epsilon": 0.98
+ },
+ "training_regime": "general",
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "sha256": "85630ddf83e7cf655e57876a054451b859c7c430f386c1f24324f255d0f689c0"
+ },
+ "provenance": {
+  "source_repository": "https://github.com/unitaryfoundation/synthesis-challenge",
+  "source_revision": "2e24b3dd04e98c781d80335a1eeb72c48ab1006f"
+ }
+}
