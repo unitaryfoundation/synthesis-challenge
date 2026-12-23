@@ -1,5 +1,5 @@
 {
- "suite_version": "0.1.0",
+ "suite_version": "0.2.0",
  "tasks": {
   "molecular-evolution.h2-4q-uncontrolled-t1.5-eps1e-3": {
    "sha256": "f92fff0ac1f98ac5977e61c97326c73f247dda60f65e82baf2e62d47a9d9ec5f",

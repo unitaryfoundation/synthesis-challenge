@@ -1,4 +1,4 @@
-"""The draft families in suite.json: pinned fields, one time per family, caps per ancilla count, calibration."""
+"""The families in suite.json: pinned fields, one time per family, caps per ancilla count, calibration."""
 
 import json
 import math
@@ -33,8 +33,8 @@ def test_the_committed_fields_reproduce_from_their_seeds_and_differ():
 def test_members_share_time_precision_and_version(family):
     tasks = [verify.load_task(m["task_id"])[0] for m in family["members"]]
     assert {(t["t"], t["epsilon"], t["controlled"]) for t in tasks} == {(family["t"], SUITE["epsilon"], False)}
-    assert {t["suite_version"] for t in tasks} == {family["suite_version"]} != {SUITE["version"]}
-    assert family["status"] == "draft"
+    assert {t["suite_version"] for t in tasks} == {family["suite_version"]}
+    assert family["status"] == "open"
     # Two scored sizes at least, or there is nothing to compare across sizes.
     assert len({m["size"] for m in family["members"] if m["scored"]}) >= 2
 
