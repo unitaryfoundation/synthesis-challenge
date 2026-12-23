@@ -13,7 +13,7 @@ The entry `submissions/h4-chain-8q-diagonalised-groups/` uses 4 Trotter steps an
 ## Key parameters and reproducibility
 
 - **Task:** `molecular-evolution.h4-chain-8q-uncontrolled-t0.62-eps1e-3`
-- **Search:** 107 sweeps in 12 minutes on one CPU core, after about 17 minutes on 3 or 4 cores for the candidate words.
+- **Search:** 107 sweeps in 12 minutes on one CPU core, after about 14 minutes on 4 cores for the candidate words.
 - **Memory:** the model keeps one 256 by 256 matrix per set, about 130 MB, because the errors of a set share the same ideal prefix.
 - **Clifford synthesis:** stim 1.16.0, `to_circuit("elimination")` on the tableau between consecutive sets, then `peephole_circuit` from `baselines/baselines.py`.
 - **Source code:** the fit and search scripts are not published. The 680 fitted angles and the chosen words are what a rebuild would need.
@@ -22,7 +22,7 @@ The entry `submissions/h4-chain-8q-diagonalised-groups/` uses 4 Trotter steps an
 
 T-count 27,298, T-depth 5,247, no ancillas, verified error 9.978e-4. Against `submissions/h4-chain-8q-diagonalised-groups/` (65,812 and 13,620), that is 59% fewer T gates and 61% less T-depth.
 
-Halving the steps removes 46% of the rotations. Choosing the words together takes the average from 52.6 to 40.1 T gates per rotation. On the 4-step formula without fitted angles, the same search stopped near a T-count of 51,000, so most of the gain comes from the fit, which makes 2 steps usable.
+Halving the steps removes 46% of the rotations. Choosing the words together takes the average from 52.6 to 40.1 T gates per rotation. On the 4-step formula without fitted angles, an earlier version of the search levelled off near a T-count of 51,000. That version had a sign error in its error model and its circuit was not verified, so the figure is only indicative, but it suggests that most of the gain comes from the fit, which makes 2 steps usable.
 
 Two neighbouring choices were tried. The size thresholds of the entry above (0.07 and 0.025) with 2 steps and fitted angles gave nearly the same T-count, 27,305, but 142 sets and a T-depth of 5,942. A 3-step formula fitted to 1.9e-4, with 934 rotations, was not searched to the end.
 
