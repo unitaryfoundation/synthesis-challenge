@@ -1,0 +1,53 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.2.0",
+ "track_id": "lattice-evolution",
+ "family_id": "lattice-evolution.heisenberg-chain-t0.4-eps1e-3",
+ "task_ids": [
+  "lattice-evolution.heisenberg-chain-4q-t0.4-eps1e-3@0.2.0",
+  "lattice-evolution.heisenberg-chain-6q-t0.4-eps1e-3@0.2.0",
+  "lattice-evolution.heisenberg-chain-8q-f1-t0.4-eps1e-3@0.2.0",
+  "lattice-evolution.heisenberg-chain-8q-f2-t0.4-eps1e-3@0.2.0",
+  "lattice-evolution.heisenberg-chain-8q-f3-t0.4-eps1e-3@0.2.0",
+  "lattice-evolution.heisenberg-chain-10q-f1-t0.4-eps1e-3@0.2.0",
+  "lattice-evolution.heisenberg-chain-10q-f2-t0.4-eps1e-3@0.2.0",
+  "lattice-evolution.heisenberg-chain-10q-f3-t0.4-eps1e-3@0.2.0"
+ ],
+ "submission_id": "heisenberg-chain-o4-paired-rotations",
+ "authors": [
+  "@MathysRennela"
+ ],
+ "method": {
+  "name": "fourth-order O4 bond blocks, equal ZZ and field rotations paired into one parity-controlled gate",
+  "tags": [
+   "higher-order-product",
+   "commuting-groups",
+   "symmetry-reduction",
+   "rotation-merging",
+   "unitary-synthesis"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit-family",
+  "path": ".",
+  "sha256": "af9ed55a08e1ab1150456ec476083b8d3df7cada174dd9e9adab4cf9bf445c02",
+  "files": {
+   "circuit.10q-f1.txt": "5644127a4a6ad4efa0bfa959aa7821bd37d1b71c2ab76f1dbbd321a854e346a0",
+   "circuit.10q-f2.txt": "3feffa0fc1d87508b2144b61d4de2095728b921f70e7791c7bd72fa0904411f6",
+   "circuit.10q-f3.txt": "12ba386c0f809c2ae8bd4b2cfac1854c93c14c7cc0c3833f40b6ef3aaf890f4a",
+   "circuit.4q.txt": "bc1231a4f0842903b8e5824895b367aaa70ddf8c31941059c66e72236312f28f",
+   "circuit.6q.txt": "3cb5227bde8fc33a837f9c06b430ce0fd81b55058454aedf690b39e36c1fa790",
+   "circuit.8q-f1.txt": "ce42f96af6ff7b9a8370fcbacbaf78d7795a6d5c2c6d388aa84ab0a6242af55b",
+   "circuit.8q-f2.txt": "5e593381daaf59f8eb843adbfb6c3e433d285c574ed6c6ab645b403e82d952f4",
+   "circuit.8q-f3.txt": "98b22f29fbeb97398d63cc56688c871c2bf2952f5d8e003a1a8ddb3c9655536c"
+  }
+ },
+ "provenance": {
+  "source_repository": "https://github.com/unitaryfoundation/synthesis-challenge",
+  "source_revision": "e3b94aaace98ca14a9635b8207122a5d93406648",
+  "agent_model": "Claude Sonnet 5.6",
+  "agent_harness": "Claude Code"
+ },
+ "training_regime": "general"
+}
