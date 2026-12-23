@@ -1,8 +1,11 @@
 name: pr-checks
 
-# Pull requests and the merge queue, read-only, no secrets. Two jobs:
+# Pull requests and the merge queue, read-only, no secrets. Two required checks:
 #
 # - tests: the pull request's own tests on its own tree. Nothing trusted runs here.
+#   `scope` reads which paths changed, `unit` runs the test suite and `sweep`
+#   verifies every committed submission, each split over parallel runners, and
+#   `tests` passes only if every one of those jobs did what `scope` asked for.
 # - checks: the base branch is checked out as trusted/ and the pull request as
 #   submitted/. Every repository check, and the verifier for added submissions,
 #   runs from trusted/ against --root ../submitted, so a pull request cannot
@@ -11,13 +14,13 @@ name: pr-checks
 #
 # In the merge queue (merge_group), the base is the queue's base commit (main
 # plus the pull requests ahead in the queue) and the submitted tree is the
-# queued merge commit. Both jobs run again there, so a pull request is judged
+# queued merge commit. Every job runs again there, so a pull request is judged
 # against the main it actually merges into, without a branch update first.
 # Every check runs in the queue as on the pull request: the job reads the PR
 # number from the queue's branch name, and the author and current body from
 # the API, since a merge_group event carries neither.
 #
-# uv's cache is off in both jobs: a pull request could otherwise seed a cache
+# uv's cache is off in every job: a pull request could otherwise seed a cache
 # that a later trusted step restores.
 on:
   pull_request:
@@ -35,9 +38,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  tests:
+  scope:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 10
+    outputs:
+      data_only: ${{ steps.scope.outputs.data_only }}
+      trusted_changed: ${{ steps.scope.outputs.trusted_changed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -71,19 +77,90 @@ jobs:
           else
             echo "trusted_changed=false" >> "$GITHUB_OUTPUT"
           fi
+
+  # Three runners, not three processes on one, which would compete for its CPUs.
+  # Each shard computes the whole split and keeps its part (verify/shards.py), so
+  # `shard` below must list every K/N once; tests/test_shards.py checks that.
+  unit:
+    needs: scope
+    if: needs.scope.outputs.data_only == 'false'
+    name: unit ${{ matrix.shard }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/3, 2/3, 3/3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        if: steps.scope.outputs.data_only != 'true'
         with:
           enable-cache: false
       - name: run unit tests
-        if: steps.scope.outputs.data_only != 'true'
         run: |
           uv sync --frozen --group dev
-          uv run --frozen pytest -q
-      - name: compatibility sweep (all committed submissions under the PR verifier)
-        if: steps.scope.outputs.trusted_changed == 'true'
+          uv run --frozen pytest -q --durations=25 --shard ${{ matrix.shard }}
+
+  # All committed submissions under the pull request's verifier and suite.
+  sweep:
+    needs: scope
+    if: needs.scope.outputs.trusted_changed == 'true'
+    name: sweep ${{ matrix.shard }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/3, 2/3, 3/3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - name: compatibility sweep
         run: |
-          uv run --frozen --no-dev python verify/verify_changed.py --root . --all
+          uv sync --frozen --no-dev
+          uv run --frozen --no-dev python verify/verify_changed.py --root . --all --shard ${{ matrix.shard }}
+
+  # The required check. always(): GitHub counts a skipped required job as passed,
+  # so this one must run, and fail, when a job it needs failed or never ran.
+  tests:
+    needs: [scope, unit, sweep]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: every test job did its part
+        env:
+          SCOPE: ${{ needs.scope.result }}
+          DATA_ONLY: ${{ needs.scope.outputs.data_only }}
+          TRUSTED_CHANGED: ${{ needs.scope.outputs.trusted_changed }}
+          UNIT: ${{ needs.unit.result }}
+          SWEEP: ${{ needs.sweep.result }}
+        run: |
+          case "$DATA_ONLY/$TRUSTED_CHANGED" in
+            true/false) unit=skipped sweep=skipped ;;
+            false/false) unit=success sweep=skipped ;;
+            false/true) unit=success sweep=success ;;
+            *) unit=unknown sweep=unknown ;;
+          esac
+          rc=0
+          expect() {
+            echo "$1: $2 (expected $3)"
+            if [ "$2" != "$3" ]; then
+              echo "FAIL: the $1 job ended as '$2', expected '$3'"
+              rc=1
+            fi
+          }
+          expect scope "$SCOPE" success
+          expect unit "$UNIT" "$unit"
+          expect sweep "$SWEEP" "$sweep"
+          exit "$rc"
 
   checks:
     if: github.event_name == 'pull_request' || github.event_name == 'merge_group'

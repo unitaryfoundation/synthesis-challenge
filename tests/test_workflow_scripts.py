@@ -42,6 +42,14 @@ def test_diagnosis_captures_verifier_fail_and_check_reasons():
     assert "unrelated indented noise" not in joined
 
 
+def test_diagnosis_drops_passing_lines_before_failures():
+    log = ("unit 1/3\trun\t2026-12-19T10:00:00.1Z FAILED tests/test_x.py::test_y - AssertionError\n"
+           + "".join(f"sweep 2/3\tsweep\t2026-12-19T10:00:01.{i}Z ok    entry-{i}: T-count 1\n" for i in range(80))
+           + "sweep 2/3\tsweep\t2026-12-19T10:00:02.1Z FAIL  entry-z: no\n")
+    lines = P.summary(log)
+    assert len(lines) == P.MAX_LINES and lines[0].startswith("FAILED tests/test_x.py") and lines[-1] == "FAIL  entry-z: no"
+
+
 def test_diagnosis_existing_comment_handles_multiple_pages(monkeypatch):
     import json
 
