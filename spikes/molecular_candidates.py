@@ -21,7 +21,8 @@ Costs are those of untuned product formulas over greedy commuting groups. "group
 Pauli gadget, as the baselines do. "diagonalised" rotates a whole group into the Z basis once. Trotter errors are
 exact, steps take half of epsilon and rotations one shared gridsynth precision. Dense ops are exact. T-counts
 are a sample of real words times the number of rotations, except where the circuit is built in full and checked
-by the trusted verifier, which the second-order diagonalised circuits are.
+by the trusted verifier, which the second-order diagonalised circuits are, and the two N2 circuits built in a
+searched group order (ORDERED). The second of those declares one ancilla and leaves it idle.
 """
 
 import argparse
@@ -178,23 +179,30 @@ def water(r, angle=104.52):
             ("H", (0.0, -r * math.sin(a), r * math.cos(a)))]
 
 
-# name: (atoms, point group, active orbitals, active electrons)
+# Stretched N2 has more than one RHF solution. PySCF's default run fills the pi_x and pi_y bonding orbitals and is
+# a saddle point of the energy. Filling pi_x and pi_x* is 179 mHa lower and keeps D2h; it is stable among the
+# solutions that keep D2h. The lowest solution found, 17 mHa below that, breaks D2h and is not used.
+N2_OCCUPATION = {"Ag": 6, "B1u": 4, "B3u": 2, "B2g": 2, "B2u": 0, "B3g": 0}
+
+# name: (atoms, point group, active orbitals, active electrons[, RHF electrons for each irrep])
 MOLECULES = {
-    "n2-2.0A-6e6o": (linear(("N", 0.0), ("N", 2.0)), "D2h", [4, 5, 6, 7, 8, 9], 6),
+    "n2-2.0A-6e6o": (linear(("N", 0.0), ("N", 2.0)), "D2h", [4, 5, 6, 7, 8, 9], 6, N2_OCCUPATION),
     "h2o-1.9A-8e6o": (water(1.9), "C2v", [1, 2, 3, 4, 5, 6], 8),
     "beh2-2.0A-4e5o": (linear(("H", -2.0), ("Be", 0.0), ("H", 2.0)), "D2h", [1, 2, 3, 4, 5], 4),
 }
 LIH = linear(("Li", 0.0), ("H", 1.595))
 BEH2 = MOLECULES["beh2-2.0A-4e5o"][0]
-# Growing active spaces of one molecule. Degenerate pi orbitals are taken together, so the sets are not all nested.
+# Growing active spaces of one molecule. A degenerate pi pair (orbitals 3 and 4 of LiH, 4 and 5 of BeH2) is taken
+# whole or left out. So LiH's sets are not all nested, and BeH2's are. A member past 10 qubits is taken with its
+# spin parities removed.
 FAMILIES = {
     "lih-2e": [(LIH, "C2v", [1, 2], 2), (LIH, "C2v", [1, 2, 5], 2), (LIH, "C2v", [1, 2, 3, 4], 2),
                (LIH, "C2v", [1, 2, 3, 4, 5], 2)],
-    "beh2-4e": [(BEH2, "D2h", [1, 2, 5], 4), (BEH2, "D2h", [1, 2, 5, 6], 4), (BEH2, "D2h", [1, 2, 3, 4, 5], 4)],
+    "beh2-4e": [(BEH2, "D2h", [1, 2, 3], 4), (BEH2, "D2h", [1, 2, 3, 6], 4), (BEH2, "D2h", [1, 2, 3, 4, 5, 6], 4)],
 }
 
 
-def molecular_terms(atoms, group, active, n_electrons):
+def molecular_terms(atoms, group, active, n_electrons, occupation=None):
     """(Jordan-Wigner terms, irrep id of each active orbital, CASCI energy). As make_hamiltonians.py."""
     import openfermion as of
     from pyscf import ao2mo, gto, mcscf, scf
@@ -202,6 +210,8 @@ def molecular_terms(atoms, group, active, n_electrons):
     mol = gto.M(atom=atoms, basis="sto-3g", symmetry=group, verbose=0)
     mf = scf.RHF(mol)
     mf.conv_tol = 1e-12
+    if occupation:
+        mf.irrep_nelec = occupation
     mf.kernel()
     if not mf.converged:
         raise RuntimeError("RHF did not converge")
@@ -315,10 +325,14 @@ def invariant_blocks(n, terms):
 class Formula:
     """Symmetric formulas of order 2 and 4 over greedy commuting groups, with exact errors, block by block."""
 
-    def __init__(self, n, terms, t):
+    def __init__(self, n, terms, t, group_order=None):
         self.n, self.t = n, t
         self.terms = [(p, c) for p, c in terms if set(p) != {"I"}]
         self.groups = baselines.commuting_groups(self.terms)
+        if group_order is not None:
+            if sorted(group_order) != list(range(len(self.groups))):
+                raise ValueError("the group order is not a permutation of the groups")
+            self.groups = [self.groups[k] for k in group_order]
         self.blocks = []  # for each block: (target, group eigenvectors, eigenvalues, changes of basis)
         for states in invariant_blocks(n, self.terms):
             w, V = np.linalg.eigh(matrix_on(n, self.terms, states))
@@ -415,12 +429,67 @@ class Formula:
         return out
 
 
-def check(n, terms, t, gates):
+def search_order(n, terms, t, steps, *, order=2, rounds=4, seed=0):
+    """A group order with a small error at `steps` steps, as (permutation, error): from the greedy order and its
+    reverse, move one group or reverse a run while the error falls, then restart from a perturbed best."""
+    f = Formula(n, terms, t)
+    m = len(f.groups)
+    rng = np.random.default_rng(seed)
+    base = f.groups
+    # The hops between every ordered pair of groups, so that a permutation needs no new eigendecomposition.
+    hops = [{(a, b): vectors[a].conj().T @ vectors[b] for a in range(m) for b in range(m) if a != b}
+            for _, vectors, _, _ in f.blocks]
+    blocks = f.blocks
+    known = {}
+
+    def err(perm):
+        key = tuple(perm)
+        if key not in known:
+            f.blocks = [(target, [vectors[k] for k in perm], [values[k] for k in perm],
+                         {(i, j): h[perm[i], perm[j]] for i in range(m) for j in (i - 1, i + 1) if 0 <= j < m})
+                        for (target, vectors, values, _), h in zip(blocks, hops)]
+            f.groups = [base[k] for k in perm]
+            known[key] = f.error(steps, order)
+        return known[key]
+
+    def moves(perm):
+        for i in range(m):
+            for j in range(m):
+                if i != j:
+                    moved = perm[:i] + perm[i + 1:]
+                    yield moved[:j] + [perm[i]] + moved[j:]
+                if j > i + 1:
+                    yield perm[:i] + perm[i:j + 1][::-1] + perm[j + 1:]
+
+    def descend(perm):
+        best = err(perm)
+        improved = True
+        while improved:
+            improved = False
+            for other in moves(perm):
+                if err(other) < best * (1 - 1e-3):
+                    perm, best, improved = other, err(other), True
+                    break
+        return perm, best
+
+    best_perm, best = min((descend(p) for p in (list(range(m)), list(range(m))[::-1])), key=lambda x: x[1])
+    for _ in range(rounds):
+        perm = list(best_perm)
+        for _ in range(3):
+            i, j = rng.choice(m, 2, replace=False)
+            perm[i], perm[j] = perm[j], perm[i]
+        perm, value = descend(perm)
+        if value < best:
+            best_perm, best = perm, value
+    return [int(k) for k in best_perm], best
+
+
+def check(n, terms, t, gates, ancillas=0):
     """The trusted verifier's receipt for the circuit, with caps that do not bind."""
     task = {"id": "spike", "track": "molecular-evolution", "system_qubits": n, "target_qubits": n,
             "controlled": False, "t": t, "epsilon": EPSILON, "terms": [[p, c] for p, c in terms],
-            "max_ancillas": 0, "max_gates": 10 ** 9, "max_dense_ops": 10 ** 9}
-    circuit = {"submission_id": "spike", "task_id": "spike", "n_qubits": n, "gates": gates}
+            "max_ancillas": ancillas, "max_gates": 10 ** 9, "max_dense_ops": 10 ** 9}
+    circuit = {"submission_id": "spike", "task_id": "spike", "n_qubits": n + ancillas, "gates": gates}
     start = time.perf_counter()
     receipt = verify.verify_circuit(circuit, task=task)
     return receipt, time.perf_counter() - start
@@ -517,9 +586,9 @@ def spectrum(n, terms, sectors):
     return np.sort(np.concatenate([np.linalg.eigvalsh(matrix_on(n, terms, s)) for s in sectors]))
 
 
-def describe(atoms, group, active, n_electrons):
+def describe(atoms, group, active, n_electrons, occupation=None):
     """The Hamiltonian before and after tapering, with its energies. Returns (record, {label: (n, terms)})."""
-    terms, irreps, casci = molecular_terms(atoms, group, active, n_electrons)
+    terms, irreps, casci = molecular_terms(atoms, group, active, n_electrons, occupation)
     n = 2 * len(active)
     everything, reference = symmetries(len(active), irreps, n_electrons)
     variants = {"untapered": (n, terms, list(range(1 << n)))}
@@ -579,19 +648,61 @@ def survey(name, spec, *, run_verifier):
                 rows.append(cost(n, terms, t, style, order, formula=formula,
                                  run_verifier=run_verifier and style == "diagonalised" and order == 2))
                 print(f"    {label} {json.dumps(rows[-1])}", flush=True)
+    for style, steps, ancillas in ORDERED.get(name, ()):
+        v = record["variants"]["spin-tapered"]
+        n, terms = variants["spin-tapered"]
+        v.setdefault("ordered", []).append(ordered(n, terms, v["t"], style, steps, ancillas,
+                                                   run_verifier=run_verifier))
+        print(f"    ordered {json.dumps(v['ordered'][-1])}", flush=True)
     return record
 
 
+def ordered(n, terms, t, style, steps, ancillas, *, run_verifier=True):
+    """One second-order circuit of `steps` steps with a searched group order, and the verifier's verdict.
+    The ancillas are declared and left idle: they buy the task's smaller dense-op cap, nothing else."""
+    group_order, trotter = search_order(n, terms, t, steps)
+    f = Formula(n, terms, t, group_order)
+    rotations = f.rotations(steps, 2)
+    # What the formula leaves of epsilon, shared by the rotations (rotation_track.py's rule). The rule can fall
+    # short when little is left, so the precision is tightened until the circuit passes.
+    precision = max(EPSILON - trotter, 1e-4) / (1.7 * math.sqrt(rotations))
+    synth = Synth()
+    row = {"style": style, "order": 2, "steps": steps, "ancillas": ancillas, "group_order": group_order,
+           "trotter_error": trotter, "rotations": rotations,
+           **circuit_counts(f, steps, 2, style, synth, precision)}
+    if run_verifier and trotter < EPSILON:
+        for _ in range(3):
+            gates = f.circuit(steps, 2, style, synth, precision)
+            receipt, seconds = check(n, terms, t, gates, ancillas)
+            if "error" not in receipt:
+                raise RuntimeError(receipt["reason"])
+            row.update(t_count=receipt["resources"]["t_count"], gates=len(gates),
+                       dense_ops=verify.count_dense_ops(n + ancillas, [(g[0], tuple(g[1:])) for g in gates]),
+                       achieved_error=receipt["error"]["achieved_error"], passed=receipt["passed"],
+                       t_depth=receipt["resources"]["t_depth"], precision=precision,
+                       verify_seconds=round(seconds, 2))
+            if receipt["passed"]:
+                break
+            precision /= 4
+    return row
+
+
+# name: (style, steps, declared ancillas) of the circuits built with a searched group order.
+ORDERED = {"n2-2.0A-6e6o": (("grouped", 4, 0), ("diagonalised", 3, 1))}
+
+
 def survey_family(name, members):
-    """Every member of at most 10 qubits, untapered, at the one t of the largest."""
+    """Every member at the one t of the largest: untapered, or with spin parities removed past 10 qubits."""
     described = [describe(*m) for m in members]
-    out = {"t": described[-1][0]["variants"]["untapered"]["t"], "members": []}
+    label_of = lambda record: "untapered" if record["qubits"] <= 10 else "spin-tapered"  # noqa: E731
+    out = {"t": described[-1][0]["variants"][label_of(described[-1][0])]["t"], "members": []}
     print(f"\nfamily {name} at t = {out['t']}", flush=True)
     for record, variants in described:
-        n, terms = variants["untapered"]
+        label = label_of(record)
+        n, terms = variants[label]
         if n <= 10:
-            own = record["variants"]["untapered"]
-            print(f"  {n:2d}q {len(terms):4d} terms, correlation {record['correlation_mHa']} mHa, spread "
+            own = record["variants"][label]
+            print(f"  {n:2d}q {label} {len(terms):4d} terms, correlation {record['correlation_mHa']} mHa, spread "
                   f"{own['spread']:.3f}, own t {own['t']}", flush=True)
             formula = Formula(n, terms, out["t"])
             own["at_family_t"] = []
