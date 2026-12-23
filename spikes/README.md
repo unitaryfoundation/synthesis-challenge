@@ -16,6 +16,7 @@ Prototypes behind the dated v0.2 fieldnotes. They are not trusted code: the veri
 - `certified_bound.py`: the same bound without the 2^n matrix, on sums of Pauli strings, to see whether it can be checked at 100 qubits. Seconds for a chain; the 8x8 Hubbard lattice takes over ten minutes.
 - `hamming_weight.py`: Hamming-weight phasing on the best Hubbard circuits, which trades ancillas for T gates. It searches for as long as `--seconds` says.
 - `exchange_ancilla.py`: the same question for a proposed Heisenberg family member. Minutes at 8 sites.
+- `paired_rotations.py`: the chain families with equal rotations paired into one parity-controlled gate built from axis words, and the choice of its splitting on held-out Hamiltonians (`select`). Its circuits are the family entries `heisenberg-chain-o4-paired-rotations` and `hubbard-chain-o4-paired-rotations`. Minutes to an hour per member.
 - `public_compilers.py`: Qiskit, TKET and PyZX on the scored tasks. It needs its own environment, described at the top of the file and pinned in `public_compilers.txt`.
 
 ```sh
