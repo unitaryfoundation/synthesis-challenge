@@ -33,6 +33,7 @@
  "tests/test_family_baselines.py::test_bond_blocks_keep_the_formula_and_cost_less_than_three_groups": 7.8,
  "tests/test_family_suite.py": 0.1,
  "tests/test_main_health_issue.py": 0.1,
+ "tests/test_molecular_candidates.py": 25.0,
  "tests/test_pr_pipeline.py": 13.7,
  "tests/test_recipes.py": 4.2,
  "tests/test_rotations.py": 0.7,
