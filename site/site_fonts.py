@@ -1,7 +1,4 @@
-# Provenance: copied from unitaryfoundation/decoder-challenge
-#   path: site/site_fonts.py
-#   commit: a73fd2b29174b0268a94e8da278d378a751fe289
-#   adapted: unchanged
+# Provenance: copied unchanged from the Decoder Challenge's site builder, by the same maintainers.
 """The board's three font families, served from the site itself.
 
 The repository takes no binary files, so the fonts are not committed. The deploy downloads each file once,
