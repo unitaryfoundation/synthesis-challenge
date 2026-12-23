@@ -491,6 +491,31 @@ def reference_comparison(tb, axes, rel=""):
             "general method may already be listed below.</p>")
 
 
+def ancilla_budgets(tb, ents, axes, rel=""):
+    """The frontier under each ancilla budget (ancillas <= k), shown only where it is not the task's own frontier.
+
+    Consecutive budgets with one frontier are shown once, under the largest of them.
+    """
+    groups = []  # [smallest budget, largest budget, ids]
+    for k, ids in sorted(tb["cells"].items()):
+        if groups and groups[-1][2] == ids:
+            groups[-1][1] = k
+        else:
+            groups.append([k, k, ids])
+    if not groups or groups[-1][1] == 0:
+        return ""  # the task allows no ancillas, so there is one budget
+    P = ["<h2>By ancilla budget</h2>"]
+    for lo, hi, ids in groups:
+        if ids == tb["frontier"]:
+            P.append(f"<p>Every budget, from no ancillas to {hi}, has the frontier above.</p>" if len(groups) == 1 else
+                     f"<p>With {lo}{'' if lo == hi else ' or more'} allowed, it is the task's full <a href='#frontier'>Pareto "
+                     "frontier</a>.</p>")
+        else:
+            P.append(f"<h3>{f'At most {count(hi, 'ancilla', 'ancillas')}' if hi else 'No ancillas'}</h3>"
+                     + table_head(axes, rel) + "".join(entry_row(ents[s], rel, axes=axes) for s in ids) + "</tbody></table>")
+    return "".join(P)
+
+
 def task_page(board, tid):
     tb = board["tasks"][tid]
     task = tb["task"]
@@ -522,17 +547,12 @@ def task_page(board, tid):
     if task["role"] != "scored":
         P.append("<p><b>Smoke test:</b> entries here are verified and listed, but this task has no significant "
                  "records.</p>")
-    P.append(f"<h2>{term('pareto-frontier', 'Pareto frontier', rel)}</h2><p>No listed entry is at least as good on all of "
+    P.append(f"<h2 id=frontier>{term('pareto-frontier', 'Pareto frontier', rel)}</h2><p>No listed entry is at least as good on all of "
              f"{frontier.AXIS_NAME[axes[0]]}, {frontier.AXIS_NAME[axes[1]]} and ancillas and better on one. Ties are co-records.</p>")
     P.append(table_head(axes, rel) + "".join(entry_row(ents[s], rel, axes=axes) for s in tb["frontier"]) + "</tbody></table>")
     if task["role"] == "scored":
         P.append(reference_comparison(tb, axes, rel))
-    P.append("<h2>By ancilla budget</h2><div class=cells>")
-    for k, ids in sorted(tb["cells"].items()):
-        P.append(f"<details{' open' if k == 0 else ''}><summary>ancillas &le; {k}: {len(ids)} on the "
-                 f"frontier</summary>{table_head(axes, rel)}{''.join(entry_row(ents[s], rel, axes=axes) for s in ids)}</tbody></table>"
-                 "</details>")
-    P.append("</div>")
+    P.append(ancilla_budgets(tb, ents, axes, rel))
     P.append(f"<h2>Best {frontier.AXIS_NAME[axes[0]]} after each merge</h2>" + (running_best_svg(tb, axis=axes[0]) if any(e["receipt"].get("passed") for e in tb["submissions"]) else
              "<p>No merged submissions yet: the baselines set the bar.</p>"))
     vocab = suite.get("method_tags") or {}
@@ -866,7 +886,16 @@ def significant_records_page(board):
     return "\n".join(P)
 
 
+# A link to a note, such as fieldnotes.html#<slug>, opens it.
+OPEN_NOTE_SCRIPT = (
+    "<script>(function(){function show(){var id;try{id=decodeURIComponent(location.hash.slice(1));}catch(e){return;}"
+    "var n=id&&document.getElementById(id);if(n&&n.tagName==='DETAILS'){n.open=true;n.scrollIntoView();}}"
+    "addEventListener('hashchange',show);show();})();</script>"
+)
+
+
 def fieldnotes_page(board):
+    """Every note, collapsed to its title, date and tasks, so that the closed page is the index."""
     P = _shell("Fieldnotes", "fieldnotes.html", "Dated research notes on synthesis attempts, including approaches "
                "that did not advance the frontier.", board["suite"].get("status"), "")
     P.append("<main class=wrap id=main tabindex=-1>")
@@ -874,22 +903,25 @@ def fieldnotes_page(board):
     if not notes:
         P.append("<p>No fieldnotes yet. See <a href='" + REPO + "/SUBMIT.md'>SUBMIT.md</a> for how to add one.</p>")
     else:
+        P.append(f"<p>{count(len(notes), 'note', 'notes')}, newest first. Select a title to read one.</p>")
         for fn in notes:
-            meta = fn["meta"]
+            meta, slug = fn["meta"], esc(fn["slug"])
             title = meta.get("title") or fn["slug"]
+            tasks = [task_title(board["tasks"][t]["task"]) if t in board["tasks"] else t for t in frontmatter.task_ids(meta)]
+            about = [b for b in (meta.get("date"), "; ".join(tasks)) if b]
             bits = []
-            if meta.get("date"):
-                bits.append(esc(meta["date"]))
             if meta.get("author"):
                 bits.append(authors_html([meta["author"]]))
             for tid in frontmatter.task_ids(meta):
                 code = f"<code>{esc(tid)}</code>"
                 bits.append(f"<a href='{task_href(tid)}'>{code}</a>" if tid in board["tasks"] else code)
-            P.append("<article class=fieldnote>"
-                     f"<h3>{esc(title)}</h3>"
-                     + (f"<p class=fnmeta>{' &middot; '.join(bits)}</p>" if bits else "")
+            bits.append(f"<a href='#{slug}'>link to this note</a>")
+            P.append(f"<details class=fieldnote id='{slug}'><summary><h2>{esc(title)}</h2>"
+                     + (f"<span class=fnmeta>{' &middot; '.join(map(esc, about))}</span>" if about else "")
+                     + f"</summary><p class=fnmeta>{' &middot; '.join(bits)}</p>"
                      + md_to_html(fn["body"])
-                     + "</article>")
+                     + "</details>")
+        P.append(OPEN_NOTE_SCRIPT)
     P.append(_close())
     return "\n".join(P)
 

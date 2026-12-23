@@ -350,6 +350,37 @@ def test_navigation_marks_the_current_page():
     assert "aria-current" not in site_render.page_hero("Title", "Lead")
 
 
+def test_ancilla_budgets_show_only_the_frontiers_that_differ():
+    def entry(sid, t, a):
+        return {"id": sid, "baseline": True, "level": "record", "envelope": {},
+                "receipt": {"resources": {"t_count": t, "t_depth": 1, "ancillas": a}}}
+
+    ents = {e["id"]: e for e in (entry("none", 9, 0), entry("two", 5, 2))}
+
+    def show(cells):
+        tb = {"cells": cells, "frontier": cells[max(cells)]}
+        return site_pages.ancilla_budgets(tb, ents, site_pages.frontier.OBJECTIVES)
+
+    assert show({0: ["none"]}) == ""
+    same = show({0: ["none"], 1: ["none"]})
+    assert "from no ancillas to 1, has the frontier above" in same and "<table" not in same
+    html = show({0: ["none"], 1: ["none"], 2: ["none", "two"], 3: ["none", "two"]})
+    assert html.count("<table") == 1 and "<h3>At most 1 ancilla</h3>" in html and "two.html" not in html
+    assert "With 2 or more allowed, it is the task's full <a href='#frontier'>" in html
+    assert "<h3>No ancillas</h3>" in show({0: ["none"], 1: ["none", "two"]})
+
+
+def test_fieldnotes_are_collapsed_and_each_has_an_anchor():
+    notes = [{"slug": "2026-01-02-b", "meta": {"title": "B <i>", "date": "2026-01-02", "task": SMOKE}, "body": "Text."},
+             {"slug": "2026-01-01-a", "meta": {}, "body": "Text."}]
+    task = verify.load_task(SMOKE)[0]
+    page = site_pages.fieldnotes_page({"suite": {"status": "frozen"}, "fieldnotes": notes, "tasks": {SMOKE: {"task": task}}})
+    assert page.count("<details class=fieldnote id=") == 2 and "<details open" not in page and "2 notes" in page
+    assert "id='2026-01-02-b'" in page and "href='#2026-01-02-b'" in page and "B &lt;i&gt;" in page
+    summary = page.split("<summary>")[1].split("</summary>")[0]
+    assert "2026-01-02" in summary and site_pages.esc(site_pages.task_title(task)) in summary and "<a " not in summary
+
+
 def test_t_depth_example_follows_the_verifier():
     gates = [(name, qubits) for name, qubits, _ in site_pages.T_DEPTH_EXAMPLE]
     for k, counters in enumerate(site_pages.t_depth_trace(site_pages.T_DEPTH_EXAMPLE, 3), start=1):
@@ -772,7 +803,7 @@ def test_the_home_page_carries_dataset_markup_naming_real_exports(built):
 
 def test_a_fieldnote_links_each_of_its_tasks():
     import site_pages
-    board = {"suite": {"status": "frozen"}, "tasks": {"t.one": {}},
+    board = {"suite": {"status": "frozen"}, "tasks": {"t.one": {"task": {"id": "t.one"}}},
              "fieldnotes": [{"slug": "s", "meta": {"task": "t.one, <b>"}, "body": "x"}]}
     page = site_pages.fieldnotes_page(board)
     assert "<a href='tasks/t.one.html'><code>t.one</code></a>" in page
