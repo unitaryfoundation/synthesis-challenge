@@ -1083,7 +1083,6 @@ dl.facts .hint{{color:#666;margin-left:8px}}
 .taskgrid{{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}}
 .taskcard{{border:1px solid #e5e5e5;border-radius:10px;padding:14px}}
 .taskcard h3{{margin:0 0 6px;font-size:16px}}
-.cells summary{{cursor:pointer;font-weight:700;margin:10px 0}}
 .chart{{max-width:640px}}
 .chart .ax{{stroke:#999;stroke-width:1}}
 .chart .run{{fill:none;stroke:{ACCENT};stroke-width:2}}
@@ -1119,7 +1118,12 @@ table.board .recipe{{font-size:11px;font-weight:400;white-space:nowrap;padding:1
  background:#fff;color:#222;cursor:pointer}}
 .tagfilter button.active{{background:{ACCENT};color:#fff;border-color:{ACCENT}}}
 .note,.fieldnote{{border:1px solid #e5e5e5;border-radius:10px;padding:14px 18px;margin:14px 0;background:#fafafa}}
-.fieldnote h3{{margin:0 0 6px}}
+details.fieldnote{{margin:10px 0}}
+.fieldnote summary{{color:inherit}}
+.fieldnote summary h2{{display:inline;font-size:16px;margin:0}}
+.fieldnote summary:hover h2{{color:{ACCENT}}}
+.fieldnote summary .fnmeta{{display:block;margin:4px 0 0 18px}}
+.fieldnote[open] summary{{margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid #e5e5e5}}
 .fnmeta{{font-size:12.5px;color:#666;margin:0 0 10px}}
 /* The shared narrow-screen card layout (each cell labelled by data-label), without the desktop cells' padding and
    borders. Everything in a card wraps, so that no page is wider than a phone. */
