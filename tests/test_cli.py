@@ -1,6 +1,7 @@
 """The synth CLI: it writes a submission the verifier and the format check accept, and refuses bad ids."""
 
 import json
+import math
 import os
 import pathlib
 import subprocess
@@ -781,3 +782,133 @@ def test_targets_command(capsys):
         assert bool(t["cells"]["0"]["significant"]) == (t["role"] == "scored")
     assert synth.main(["targets", SMOKE]) == 0
     assert "to move the frontier" in capsys.readouterr().out
+
+
+def _check_rz(tmp_path, capsys, gates, task_id=SMOKE):
+    """(exit code, result) of check-rz --json on a gate list."""
+    p = tmp_path / "rz.json"
+    p.write_text(json.dumps(gates))
+    rc = synth.main(["check-rz", task_id, "--gates", str(p), "--json"])
+    return rc, json.loads(capsys.readouterr().out)
+
+
+def _formula(task, steps=12):
+    c = baselines.build_trotter_circuit(task, baselines.ExactRz(), steps=steps, precision=None,
+                                        variant="trotter2-gridsynth")
+    return [["RZ", g[1], g[0][1]] if isinstance(g[0], tuple) else g for g in c["gates"]]
+
+
+@pytest.fixture
+def controlled_smoke(monkeypatch):
+    """The smoke task with a control on qubit 0, so that a relative phase matters on a small task."""
+    real = verify.load_task
+    task = {**real(SMOKE)[0], "controlled": True, "target_qubits": 5}
+    monkeypatch.setattr(verify, "load_task", lambda tid: (task, real(tid)[1]) if tid == SMOKE else real(tid))
+    return task
+
+
+def test_check_rz_measures_the_formula_and_predicts_the_synthesized_circuit(tmp_path, gates, capsys):
+    task, _ = verify.load_task(SMOKE)
+    formula = _formula(task)
+    rc, r = _check_rz(tmp_path, capsys, formula)
+    assert rc == 0 and r["within_epsilon"] is True and r["hint"] is None
+    assert not {"passed", "receipt", "resources"} & set(r)
+    assert r["left_for_synthesis"] == pytest.approx(r["epsilon"] - r["error"], abs=1e-9)
+    assert r["left_per_rotation"] == pytest.approx(r["left_for_synthesis"] / r["rotations_to_synthesize"])
+    # The gates fixture is the same formula with every rotation synthesized to 1e-5.
+    done = verify.verify_circuit({"task_id": SMOKE, "n_qubits": 4, "gates": json.loads(gates.read_text())})
+    assert abs(done["error"]["achieved_error"] - r["error"]) <= 1e-5 * r["rotations_to_synthesize"]
+    assert done["dense_ops"] == r["dense_ops_after_synthesis"]
+
+    p = tmp_path / "rz.json"
+    assert synth.main(["check-rz", SMOKE, "--gates", str(p)]) == 0
+    out = capsys.readouterr().out
+    assert "within epsilon" in out and "not a submission check" in out and "passed" not in out
+    rc, r = _check_rz(tmp_path, capsys, _formula(task, steps=1))
+    assert rc == 1 and r["within_epsilon"] is False and r["left_per_rotation"] is None
+
+
+def test_check_rz_takes_family_members_and_names_them_for_a_family(tmp_path, capsys):
+    member = "lattice-evolution.heisenberg-chain-4q-t0.4-eps1e-3"
+    task, _ = verify.load_task(member)
+    c = baselines.build_suzuki_circuit(task, baselines.ExactRz(), order=4, grouping="even-odd", steps=4)
+    rc, r = _check_rz(tmp_path, capsys, c["gates"], member)
+    assert rc == 0 and r["task_id"] == member
+    with pytest.raises(SystemExit, match=member):
+        _check_rz(tmp_path, capsys, c["gates"], "lattice-evolution.heisenberg-chain-t0.4-eps1e-3")
+
+
+def test_check_rz_finds_a_reversed_qubit_order(tmp_path, capsys):
+    task, _ = verify.load_task(SMOKE)
+    formula = [[g[0], 3 - g[1], g[2]] if g[0] == "RZ" else [g[0], *(3 - q for q in g[1:])] for g in _formula(task)]
+    rc, r = _check_rz(tmp_path, capsys, formula)
+    assert rc == 1 and r["error"] > 100 * r["epsilon"] and "reverse order" in r["hint"]
+
+
+def test_check_rz_finds_a_wrong_relative_phase_on_a_controlled_task(tmp_path, capsys, controlled_smoke):
+    formula = _formula(controlled_smoke)
+    rc, right = _check_rz(tmp_path, capsys, formula)
+    assert rc == 0 and right["within_epsilon"]
+    identity = sum(c for p, c in controlled_smoke["terms"] if set(p) == {"I"})
+    # Undo the identity term: without a control this would be a global phase.
+    rc, r = _check_rz(tmp_path, capsys, formula + [["RZ", 0, identity * controlled_smoke["t"]]])
+    assert rc == 1 and r["error"] > 50 * r["epsilon"] and "identity term" in r["hint"]
+    # An arbitrary phase is reported as an error, without a made-up cause.
+    rc, r = _check_rz(tmp_path, capsys, formula + [["RZ", 0, 0.5]])
+    assert rc == 1 and r["error"] > 100 * r["epsilon"] and r["hint"] is None
+    order = [0, 4, 3, 2, 1]
+    system_reversed = [["RZ", order[g[1]], g[2]] if g[0] == "RZ" else [g[0], *(order[q] for q in g[1:])] for g in formula]
+    rc, r = _check_rz(tmp_path, capsys, system_reversed)
+    assert rc == 1 and "system qubits are in reverse order" in r["hint"]
+
+
+def test_check_rz_normalises_angles_and_t_gates_exactly(tmp_path, capsys, controlled_smoke):
+    """Out-of-range angles, Clifford angles and T gates leave the circuit the same up to a global phase."""
+    formula = _formula(controlled_smoke)
+    _, want = _check_rz(tmp_path, capsys, formula)
+    odd = [["RZ", g[1], g[2] + 6 * math.pi] if g[0] == "RZ" else g for g in formula]
+    odd += [["T", 0], ["RZ", 0, -math.pi / 4], ["S", 1], ["RZ", 1, 3 * math.pi / 2], ["RZ", 2, 0], ["RZ", 2, -math.pi],
+            ["Z", 2], ["Tdg", 3], ["RZ", 3, 9 * math.pi / 4]]
+    rc, got = _check_rz(tmp_path, capsys, odd)
+    assert rc == 0 and got["error"] == pytest.approx(want["error"], abs=1e-10)
+    assert got["rotations_to_synthesize"] == want["rotations_to_synthesize"] and got["t_gates"] == want["t_gates"] + 4
+
+
+@pytest.mark.parametrize("bad, says", [
+    ([["RZ", 0, float("nan")]], "not an angle"), ([["RZ", 0, True]], "not an angle"), ([["RZ", 0, "pi"]], "not an angle"),
+    ([["RZ", 0]], "gate[0]"), ([["H", 0], ["RX", 0, 0.3]], "gate[1]"), ([["CNOT", 1, 1]], "gate[0]"),
+    ([[]], "gate[0]"), ([3], "gate[0]"), ({}, "list of gates"), ([["H", 9]], "max_ancillas")])
+def test_check_rz_refuses_what_it_cannot_read(tmp_path, capsys, bad, says):
+    rc, r = _check_rz(tmp_path, capsys, bad)
+    assert rc == 1 and r["within_epsilon"] is None and says in r["reason"]
+
+
+def test_rz_is_read_from_qasm_for_check_rz_only(sandbox, tmp_path, capsys):
+    import qasm_import
+
+    head = "OPENQASM 2.0;\nqreg q[4];\n"
+    text = head + "rz(-3*pi/8) q[1];\nrz(2.5e-1) q[0];\nh q[2];\n"
+    assert qasm_import.parse_qasm2(text, rotations=True) == (4, [["RZ", 1, -3 * math.pi / 8], ["RZ", 0, 0.25], ["H", 2]])
+    for bad in ("rz(theta) q[0];", "rz(1/0) q[0];", "rz(__import__) q[0];", "rz(2**9) q[0];", "rz() q[0];",
+                "rx(0.3) q[0];", "rz q[0];"):
+        with pytest.raises(ValueError, match="line 3"):
+            qasm_import.parse_qasm2(head + bad, rotations=True)
+
+    qasm, gate_list = tmp_path / "rz.qasm", tmp_path / "rz.json"
+    qasm.write_text(text)
+    gate_list.write_text(json.dumps([["RZ", 0, 0.3]]))
+    assert synth.main(["check-rz", SMOKE, "--qasm", str(qasm), "--json"]) == 1
+    assert json.loads(capsys.readouterr().out)["rotations_to_synthesize"] == 2
+    # Nothing that leads to a submission accepts it.
+    assert synth.main(["import-qasm", str(qasm)]) == 1
+    for src in (["--qasm", str(qasm)], ["--gates", str(gate_list)]):
+        with pytest.raises(SystemExit, match="synthesize"):
+            synth.main(["new", SMOKE, "rz-entry", *src, "--author", "a", "--method", "m", "--training-regime", "general"])
+    assert not (sandbox / "submissions" / "rz-entry").exists()
+    circuit = {"task_id": SMOKE, "n_qubits": 4, "gates": [["RZ", 0, 0.3]]}
+    assert "forbidden gate 'RZ'" in verify.verify_circuit(circuit)["reason"]
+
+
+def test_check_rz_refuses_a_task_checked_by_a_bound(tmp_path, capsys):
+    rc, r = _check_rz(tmp_path, capsys, [["RZ", 0, 0.3]], "lattice-evolution.heisenberg-chain-100q-t0.4-eps1e-3")
+    assert rc == 1 and r["within_epsilon"] is None and "takes a formula" in r["reason"]

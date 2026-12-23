@@ -77,6 +77,18 @@ text = verify.dumps_circuit(task_id, n_qubits, gates)  # gates: [["H", 0], ["CNO
 
 Gates are H, S, Sdg, X, Y, Z, T, Tdg, CNOT and CZ. Qubits 0 to `target_qubits − 1` are the target; any qubit above that is an ancilla, which starts in |0⟩ and must end in |0⟩.
 
+### Check a circuit before synthesis
+
+If your circuit is a product formula with `RZ` rotations, `check-rz` measures its error before you synthesize them, for a single task or for one member of a family (by the member's task id):
+
+```sh
+uv run --frozen python cli/synth.py check-rz <task id> --gates rotations.json
+```
+
+- **Input:** the gates above plus `["RZ", q, angle]`, meaning diag(e^(−iθ/2), e^(iθ/2)) with the angle in radians, or `--qasm` with `rz(angle)`. Any angle will do. Write other rotations and controlled rotations in terms of these gates.
+- **Output:** the error of the formula alone, how much of ε it leaves for synthesis, and the dense ops the circuit will need once each rotation is a Clifford+T word, against the task's cap. If the error is far over ε, it also tests for reversed qubits and, on a controlled task, for a missing identity term.
+- **It is not a submission check.** Entries for these tasks are Clifford+T only, and `new` and `import-qasm` refuse `RZ`.
+
 ## 3. Write `submission.json`
 
 ```json

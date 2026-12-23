@@ -10,7 +10,8 @@ Supported gates (case-insensitive):
   2-qubit: cx (or cnot), cz
 
 Any other gate (e.g. rz, rx, ry, u3, ccx, measure, reset) raises ValueError
-naming the line and gate.
+naming the line and gate. Only `cli/synth.py check-rz`, which never writes a
+submission, also reads rz(angle), with an angle made of numbers, pi and + - * /.
 
 Qubit order: `q[i]` becomes qubit i, with several qregs numbered on in
 declaration order. Tasks are big-endian: qubit 0 is the most significant bit,
@@ -21,6 +22,9 @@ error check; reverse the qubit indices, or the Pauli strings, before building.
 A qreg wider than the task's target qubits counts the extra qubits as ancillas.
 """
 
+import ast
+import math
+import operator
 import re
 
 GATES_1Q = {
@@ -94,11 +98,33 @@ def _resolve_arg(token: str, qregs: dict, line_no: int):
     return [offset + idx]
 
 
-def parse_qasm2(text: str):
-    """Parse OpenQASM 2.0 Clifford+T circuit text.
+_ARITHMETIC = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv,
+               ast.UAdd: operator.pos, ast.USub: operator.neg}
+
+
+def _angle(text: str, line_no: int) -> float:
+    """The value of an rz parameter such as `-3*pi/4` or `0.25`."""
+    def value(node):
+        if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+            return float(node.value)
+        if isinstance(node, ast.Name) and node.id == "pi":
+            return math.pi
+        if isinstance(node, ast.BinOp) and type(node.op) in _ARITHMETIC:
+            return _ARITHMETIC[type(node.op)](value(node.left), value(node.right))
+        if isinstance(node, ast.UnaryOp) and type(node.op) in _ARITHMETIC:
+            return _ARITHMETIC[type(node.op)](value(node.operand))
+        raise ValueError
+    try:
+        return value(ast.parse(text.strip(), mode="eval").body)
+    except (ValueError, SyntaxError, ArithmeticError):
+        raise ValueError(f"line {line_no}: cannot read the angle {text[:40]!r}; use numbers, pi and + - * /") from None
+
+
+def parse_qasm2(text: str, *, rotations: bool = False):
+    """Parse OpenQASM 2.0 Clifford+T circuit text, and with `rotations` also rz(angle).
 
     Returns (n_qubits, gates) where `gates` is a list of `["H", q]` and
-    `["CNOT"|"CZ", a, b]` entries.
+    `["CNOT"|"CZ", a, b]` entries, plus `["RZ", q, angle]` if `rotations` is set.
     """
     qregs = {}
     n_qubits = 0
@@ -135,6 +161,13 @@ def parse_qasm2(text: str):
         if not gm:
             raise ValueError(f"line {line_no}: cannot parse OpenQASM statement {stmt[:50]!r}")
         op, params, args_s = gm.group(1).lower(), gm.group(2), gm.group(3)
+        if op == "rz" and params and rotations:
+            theta = _angle(params.strip()[1:-1], line_no)
+            gates.extend(["RZ", q, theta] for q in _resolve_arg(args_s, qregs, line_no))
+            continue
+        if params and rotations:
+            raise ValueError(f"line {line_no}: parameterized gate {op!r} is not supported; write it with rz and "
+                             f"{{{ALLOWED_NAMES}}}")
         if params:
             raise ValueError(
                 f"line {line_no}: parameterized gate {op!r} is not in the Clifford+T gate set "
