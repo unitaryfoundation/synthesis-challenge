@@ -596,7 +596,7 @@ def running_best(tb, axis):
 
 
 def _pauli_rule_fact(task):
-    problem = site_problems.PROBLEMS.get(task["model"])
+    problem = site_problems.PROBLEMS.get(task.get("model", ""))
     return f"<dt>In Pauli strings</dt><dd>{problem.pauli_rule}</dd>" if problem and problem.pauli_rule else ""
 
 
@@ -642,12 +642,12 @@ def related_boards(board, own, rel=""):
     listed = {tid: ([tb["task"]], task_title(tb["task"]), task_href(tid, rel)) for tid, tb in board["tasks"].items()}
     listed |= {fid: ([m["task"] for m in fb["family"]["members"]], family_title(fb["family"]), family_href(fid, rel))
                for fid, fb in board["families"].items()}
-    if kind(listed[own][0][0]["model"]) not in ("heisenberg", "hubbard"):
+    if kind(listed[own][0][0].get("model", "")) not in ("heisenberg", "hubbard"):
         return ""
 
     def traits(tasks):
         t = tasks[0]
-        out = [f"t = {t['t']}", "controlled" if t["controlled"] else "", "a ring" if t["model"] == "hubbard_2x2_jw" else "",
+        out = [f"t = {t['t']}", "controlled" if t["controlled"] else "", "a ring" if t.get("model", "") == "hubbard_2x2_jw" else "",
                "checked by a bound" if t.get("check") == "bound" else
                count(t["max_ancillas"], "ancilla", "ancillas") if t["max_ancillas"] else "no ancillas",
                "one circuit per size" if len(tasks) > 1 else ""]
@@ -655,7 +655,7 @@ def related_boards(board, own, rel=""):
 
     mine = listed[own][0]
     out = [f"<a href='{href}'>{esc(title)}</a> ({traits(tasks)})" for i, (tasks, title, href) in listed.items()
-           if i != own and kind(tasks[0]["model"]) == kind(mine[0]["model"])]
+           if i != own and kind(tasks[0].get("model", "")) == kind(mine[0].get("model", ""))]
     text = "; ".join(out) + f". This one: {traits(mine)}."
     # The same H can appear twice, as the 1x4 chain and as a family's member: say so, since the figures still differ.
     for i, (tasks, title, _) in listed.items():

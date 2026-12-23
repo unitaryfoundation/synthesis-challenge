@@ -104,6 +104,17 @@ def test_the_qubit_order_is_the_verifiers():
     assert "acts on qubit k + 1." in site_problems.qubit_order(controlled)
 
 
+def test_a_task_file_need_not_name_its_model(board):
+    bare = lambda task: {k: v for k, v in task.items() if k != "model"}  # noqa: E731
+    fid = next(iter(FAMILIES))
+    family = {**FAMILIES[fid], "members": [{**m, "task": bare(m["task"])} for m in FAMILIES[fid]["members"]]}
+    changed = {**board, "tasks": {**board["tasks"], HUBBARD_2X2: {**board["tasks"][HUBBARD_2X2], "task": bare(TASKS[HUBBARD_2X2])}},
+               "families": {**board["families"], fid: {**board["families"][fid], "family": family}}}
+    assert "28 Pauli terms" in site_pages.task_page(changed, HUBBARD_2X2)
+    assert "Pauli terms" in site_pages.family_page(changed, fid)
+    assert site_pages.prose(TASKS[HUBBARD_2X2]["description"]) in site_pages.home_page(changed)
+
+
 def test_a_sectors_lowest_energy_is_not_called_the_ground_state(board):
     page = site_pages.task_page(board, HUBBARD_2X2)
     assert "Ground state" not in page and "&minus;2.8284271247 among states with 4 electrons" in page

@@ -99,7 +99,7 @@ def pass_condition(task):
 
 def source_note(task, rel=""):
     """Where the model comes from and how the task departs from it, or an empty string."""
-    return SOURCE_NOTE.get(task["model"], "").format(rel=rel, t=task["t"])
+    return SOURCE_NOTE.get(task.get("model"), "").format(rel=rel, t=task["t"])
 
 
 def lowest_energy(task):
@@ -314,7 +314,7 @@ def bonds(problem, sites):
 
 def lead(tasks, family=False):
     """One plain sentence on what the task simulates, with a second on how it is judged if that is unusual, or None."""
-    problem = PROBLEMS.get(tasks[0]["model"])
+    problem = PROBLEMS.get(tasks[0].get("model", ""))
     if problem is None:
         return None
     sizes = sorted({t["system_qubits"] for t in tasks})
@@ -408,7 +408,7 @@ def first_command(tasks, family=None, worked_entry=None):
 
     tests/test_site_problems.py runs every one of them when SYNTH_FIRST_COMMANDS is set.
     """
-    problem = PROBLEMS.get(tasks[0]["model"])
+    problem = PROBLEMS.get(tasks[0].get("model", ""))
     if problem is None:
         return None
     if tasks[0].get("check") == "bound":
@@ -450,7 +450,7 @@ def ask(tasks, family=False):
 
 def block(tasks, *, max_total_qubits, best="", related="", family=None, worked_entry=None, rel="../"):
     """The "The problem" section. `best` and `related` are HTML from the board; `family` is given on a family's page."""
-    task, problem = tasks[0], PROBLEMS.get(tasks[0]["model"])
+    task, problem = tasks[0], PROBLEMS.get(tasks[0].get("model", ""))
     bound = task.get("check") == "bound"
     rows = []
     if problem:
