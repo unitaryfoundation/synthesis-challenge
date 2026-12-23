@@ -122,7 +122,7 @@ Gates are H, S, Sdg, X, Y, Z, T, Tdg, CNOT and CZ. Qubits 0 to `target_qubits âˆ
   - `"instance_specific"`: anything else. Example: a term order found by annealing against the exact Trotter error. Fitted splitting coefficients, separate precisions for different rotations and searched gate words count too.
   - **Trying a few variants of a method** is `"instance_specific"` when the verifier, or this task's own unitary or error, decided which one you kept, however short the list was. Examples: the formula order, the order of the groups, or a threshold picked from a grid of three. It is `"general"` when the choice was fixed in advance, or follows from a rule that looks only at the Hamiltonian's terms, such as "group by Pauli type" or "apply terms below 1% of the largest once".
   - Merged entries keep what they declared before this rule, so some that would now be `"general"` say `"instance_specific"`.
-  - The board shows the value as self-reported, filters on it and exports it in `leaderboard.json`; it never affects the ranking.
+  - The board shows the value as self-reported, filters on it and exports it in `leaderboard.json`. Below each task's frontier it names the cheapest T-count and T-depth among the baselines and the entries that declare `"general"`, as an unranked comparison. The value never affects the ranking.
 - The method, any self-reported numbers and the provenance are shown on the board as declared by you. Everything ranked is recomputed by the verifier.
 
 ### Family entries

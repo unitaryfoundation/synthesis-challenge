@@ -834,3 +834,92 @@ def test_every_table_cell_is_labelled_for_the_phone_layout(built):
                                 "envelope": {"authors": ["@alice", "@bob"]},
                                 "receipt": {"passed": True, "resources": {}}})
     assert "<td data-label=Authors><span><a href=\"https://github.com/alice\">@alice</a> and " in row
+
+
+def _board_entry(sid, count, depth, *, baseline=False, regime=None, passed=True, **more):
+    env = {"authors": ["@a"], **({"training_regime": regime} if regime else {})}
+    return {"id": sid, "baseline": baseline, "level": "valid", "envelope": env, **more,
+            "receipt": {"passed": passed, "resources": {"t_count": count, "t_depth": depth, "ancillas": 0}}}
+
+
+def _task_page(built, baselines_, submissions, frontier_, role="scored"):
+    _, board = built
+    tb = board["tasks"][SMOKE]
+    tb = {**tb, "task": {**tb["task"], "role": role}, "baselines": baselines_, "submissions": submissions,
+          "frontier": frontier_, "cells": {0: frontier_}}
+    page = site_pages.task_page({**board, "tasks": {**board["tasks"], SMOKE: tb}}, SMOKE)
+    found = re.findall(r"<p class=reference>.*?</p>", page)
+    return page, (found[0] if found else "")
+
+
+def test_the_reference_comparison_names_the_cheapest_baseline_or_general_entry(built):
+    base = _board_entry("baseline-x", 1000, 900, baseline=True)
+    general = _board_entry("compiler", 1200, 600, regime="general")
+    tuned = _board_entry("tuned", 200, 100, regime="instance_specific")
+    unknown = _board_entry("undeclared", 300, 200)
+    failed = _board_entry("failed", 1, 1, regime="general", passed=False)
+    _, text = _task_page(built, [base], [general, tuned, unknown, failed], ["tuned"])
+    assert "lowest T-count is 1,000, 5.0 times the frontier's 200" in text
+    assert "lowest T-depth is 600, 6.0 times the frontier's 100" in text
+    assert "baseline-x</a>, a baseline)" in text and "compiler</a>, self-reported)" in text
+    assert "not ranked" in text and "Nobody checks the declared regime" in text
+    assert not any(s in text for s in ("tuned.html", "undeclared", "failed", "class='lvl"))
+    # A general entry that holds one end of the frontier has no gap there.
+    lead = _board_entry("lead", 150, 700, regime="general")
+    assert "lowest T-count is 150, the frontier's lowest too" in _task_page(built, [base], [tuned, lead], ["lead", "tuned"])[1]
+
+
+def test_the_reference_comparison_is_left_out_where_it_says_nothing(built):
+    base = _board_entry("baseline-x", 1000, 900, baseline=True)
+    general = _board_entry("compiler", 1200, 600, regime="general")
+    tuned = _board_entry("tuned", 200, 100, regime="instance_specific")
+    assert _task_page(built, [base], [general], ["baseline-x", "compiler"])[1] == ""  # the frontier is the comparison
+    assert _task_page(built, [], [tuned], ["tuned"])[1] == ""  # nothing to compare with
+    assert _task_page(built, [base], [tuned], ["tuned"], role="smoke")[1] == ""  # not ranked
+    assert _task_page(built, [base], [tuned], ["tuned"])[1] != ""
+
+
+def test_the_declared_regime_and_a_recipe_change_no_ranked_figure(tmp_path, smoke_circuit, monkeypatch):
+    monkeypatch.setattr(verify, "load_suite", lambda s=no_baselines()[1]: s)
+
+    def ranked(name, regime, recipe):
+        root = tmp_path / name
+        for sid in ("alpha-entry", "beta-entry"):
+            add(root, sid, smoke_circuit)
+        p = root / "submissions" / "alpha-entry" / "submission.json"
+        p.write_text(json.dumps({**json.loads(p.read_text()), "training_regime": regime}, indent=1) + "\n")
+        if recipe:
+            (root / "recipes").mkdir()
+            (root / "recipes" / "alpha-entry.py").write_text("")
+        board = build.build(tmp_path / f"{name}-site", root=root)
+        rows = json.loads((tmp_path / f"{name}-site" / "leaderboard.json").read_text())["entries"]
+        for r in rows:
+            assert r.pop("training_regime") == (regime if r["submission_id"] == "alpha-entry" else None)
+        page = (tmp_path / f"{name}-site" / "tasks" / f"{SMOKE}.html").read_text()
+        assert ("class=recipe" in page) is recipe
+        tb = board["tasks"][SMOKE]
+        return (rows, (tmp_path / f"{name}-site" / "stats.json").read_text(),
+                [tb[k] for k in ("frontier", "cells", "significance_frontier")],
+                {s: (e["level"], e["board_advancing"], e["badges"]) for s, e in board["entries"].items()})
+    assert ranked("a", "general", True) == ranked("b", "instance_specific", False)
+
+
+def test_a_recipe_is_linked_and_told_apart_from_what_the_submitter_declares(built):
+    _, board = built
+    row = site_pages.entry_row(_board_entry("x", 1, 1, has_recipe=True))
+    assert f"<a class=recipe href='{site_pages.REPO}/recipes/x.py'" in row
+    assert "class=recipe" not in site_pages.entry_row(_board_entry("x", 1, 1, has_recipe=False))
+
+    def page(repository, **more):
+        e = board["entries"]["alpha-entry"]
+        env = {**e["envelope"], "provenance": {"source_repository": repository, "source_revision": "abc"}}
+        return site_pages.entry_page({**board, "entries": {"alpha-entry": {**e, "envelope": env, **more}}}, "alpha-entry")
+    plain = page("unpublished")
+    assert "not published (self-reported)" in plain and "<h2>Rebuild</h2>" not in plain
+    # A link to a repository is a claim, even to this one: it never earns the rebuild section.
+    linked = page(site_pages.REPO)
+    assert "(self-reported, not checked)" in linked and "<h2>Rebuild</h2>" not in linked
+    built_again = page("unpublished", has_recipe=True)
+    assert "recipes/alpha-entry.py</a> builds this entry's circuit again" in built_again
+    assert built_again.index("<h2>Rebuild</h2>") < built_again.index("<h2>Declared by the submitter</h2>")
+    assert "baselines/baselines.py --rebuild alpha-entry" in page("unpublished", baseline=True)
