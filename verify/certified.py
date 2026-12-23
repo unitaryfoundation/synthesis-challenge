@@ -34,7 +34,9 @@ factors and steps follow one another.
 Operators are sums of Pauli strings. A string is a pair of bit masks (x, z) for
 i^|x&z| X^x Z^z. Only strings that share a qubit can fail to commute, so the
 work grows with the number of qubits, not with 2^n. It is counted and capped
-by the task, since the order and the number of factors are the entrant's.
+by the task, since the order and the number of factors are the entrant's. One
+unit is one string read, copied, summed or multiplied, so the count also
+bounds the memory.
 
 Arithmetic is in doubles with nothing dropped, and the result is inflated by
 ROUNDING, an empirical allowance (not a proven rounding bound).
@@ -210,6 +212,7 @@ def _anticommute(x1, z1, x2, z2):
 
 def _commutator(B, X, work):
     """-i [B, X] for Hermitian sums of Pauli strings, as {(x, z): real coefficient}."""
+    work.add(len(X))  # the index below reads every string once
     at, out = _by_qubit(X), {}
     for (x1, z1), cb in B.items():
         seen = _touching(at, x1, z1)
@@ -247,6 +250,7 @@ def formula_rows(factors, H, order, work):
     X = [{}] + [None] * (order - 1)
     rest = []
     for B in factors:
+        work.add(sum(len(x) for x in X if x))  # the copies
         new = [None if x is None else dict(x) for x in X]
         for m, x in enumerate(X):
             if not x:
@@ -256,6 +260,7 @@ def formula_rows(factors, H, order, work):
                 ad = _commutator(B, ad, work)
                 if not ad:
                     break
+                work.add(len(ad))  # its norm, or its sum into the next row
                 if m + q == order:
                     rest.append(_norm(ad) / math.factorial(q))
                 else:
