@@ -10,6 +10,7 @@ Prototypes behind the dated v0.2 fieldnotes. They are not trusted code: the veri
 - `size_scaling.py`: whether rankings on small members of a family hold on larger ones.
 - `rotation_track.py`: step and rotation counts at longer evolution times. Heisenberg takes a few minutes, the other tasks seconds.
 - `error_bounds.py`: a provable error bound for the board's methods, and the T-count each needs when it is tuned to that bound. Minutes per task.
+- `certified_bound.py`: the same bound without the 2^n matrix, on sums of Pauli strings, to see whether it can be checked at 100 qubits. Seconds for a chain; the 8x8 Hubbard lattice takes over ten minutes.
 - `hamming_weight.py`: Hamming-weight phasing on the best Hubbard circuits, which trades ancillas for T gates. It searches for as long as `--seconds` says.
 - `exchange_ancilla.py`: the same question for a proposed Heisenberg family member. Minutes at 8 sites.
 - `public_compilers.py`: Qiskit, TKET and PyZX on the scored tasks. It needs its own environment, described at the top of the file and pinned in `public_compilers.txt`.

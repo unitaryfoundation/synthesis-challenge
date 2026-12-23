@@ -347,9 +347,14 @@ def task_page(board, tid):
              f"<dt>Operation</dt><dd>{'controlled ' if task['controlled'] else ''}e<sup>&minus;iHt</sup>, "
              f"t = {esc(task['t'])}, &epsilon; = {esc(task['epsilon'])}</dd>"
              f"<dt>Target qubits</dt><dd>{task['target_qubits']}</dd>"
-             f"<dt>Caps</dt><dd>{task['max_ancillas']} ancillas, {task['max_gates']:,} gates, "
-             f"{dense_cap_text(task)} dense ops</dd>"
-             f"<dt>Ground state</dt><dd>{esc(task['ground_state_energy'])} ({esc(task.get('ground_state_sector', 'lowest over the full space'))})</dd>"
+             + (f"<dt>Check</dt><dd>a provable error bound on a declared product formula, not a simulation: "
+                f"the error shown for an entry is an upper bound</dd>"
+                f"<dt>Caps</dt><dd>no ancillas, {task['max_terms']:,} terms in a step, "
+                f"{task['max_work']:,} units of work for the bound</dd>"
+                if task.get("check") == "bound" else
+                f"<dt>Caps</dt><dd>{task['max_ancillas']} ancillas, {task['max_gates']:,} gates, "
+                f"{dense_cap_text(task)} dense ops</dd>"
+                f"<dt>Ground state</dt><dd>{esc(task['ground_state_energy'])} ({esc(task.get('ground_state_sector', 'lowest over the full space'))})</dd>") +
              f"<dt>Scenario</dt><dd>{prose(task.get('scenario') or 'none stated')}</dd>"
              f"<dt>Task file</dt><dd><a href='{REPO}/suite/tasks/{esc(tid)}.json'>suite/tasks/{esc(tid)}.json</a>"
              "</dd></dl>")

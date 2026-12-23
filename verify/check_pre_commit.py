@@ -31,6 +31,7 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+import certified  # noqa: E402
 import check_submission_scope as scope  # noqa: E402
 import check_submissions_format as fmt  # noqa: E402
 import layout  # noqa: E402
@@ -151,6 +152,12 @@ def check_circuit_bytes(raw: bytes):
     lines = text[:-1].split("\n")
     if len(lines) < 3:
         return "the file needs the three header lines"
+    if lines[0] == certified.MAGIC:  # a formula, for a task that is checked by a bound
+        try:
+            certified.parse(text, "the file")
+        except ValueError as e:
+            return str(e)
+        return None
     rz = lines[0] == RZ_MAGIC
     if lines[0] != CIRCUIT_MAGIC and not rz:
         return f"line 1: expected {CIRCUIT_MAGIC!r}, or {RZ_MAGIC!r} for a Clifford+Rz task"
