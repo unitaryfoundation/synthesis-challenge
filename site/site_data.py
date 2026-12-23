@@ -452,3 +452,16 @@ def best(task_board, axis):
     vals = [e["receipt"]["resources"][axis] for e in task_board["baselines"] + task_board["submissions"]
             if e["receipt"].get("passed")]
     return min(vals) if vals else None
+
+
+def cheapest_reference(task_board, axes):
+    """{axis: entry} for T-count and T-depth: the cheapest baseline or entry that declares the general regime.
+
+    Only for a comparison beside the frontier: the regime is self-reported, so nothing ranked may read this.
+    Ties go to the entry that is cheaper on the other axis, then to a baseline. Empty if there is no such entry.
+    """
+    pool = [e for e in task_board["baselines"] + task_board["submissions"] if e["receipt"].get("passed")
+            and (e["baseline"] or e["envelope"].get("training_regime") == "general")]
+    count, depth = axes[:2]
+    return {a: min(pool, key=lambda e: (e["receipt"]["resources"][a], e["receipt"]["resources"][b]))
+            for a, b in ((count, depth), (depth, count))} if pool else {}

@@ -13,7 +13,7 @@ import re
 from fractions import Fraction
 
 from site_charts import OTHER, SERIES, running_best_svg, size_chart_svg
-from site_data import BADGE_INFO, ROOT, best, frontier, frontmatter, layout, leading_sizes
+from site_data import BADGE_INFO, ROOT, best, cheapest_reference, frontier, frontmatter, layout, leading_sizes
 from site_render import REPO, SITE_NAME, SITE_URL, authors_compact, authors_html, draft_banner, formulas, head, \
     json_for_html, md_to_html, page_footer, page_hero, safe_url
 
@@ -112,6 +112,14 @@ def entry_href(sid, rel=""):
     return f"{rel}entries/{esc(sid)}.html"
 
 
+def recipe_link(e, text):
+    """A link to the script that rebuilds the entry, or an empty string. A missing recipe is not marked."""
+    if not e.get("has_recipe"):
+        return ""
+    return (f"<a class=recipe href='{REPO}/recipes/{esc(e['id'])}.py' title='A script rebuilds this circuit byte for "
+            f"byte, and the tests check it'>{esc(text)}</a>")
+
+
 def dense_cap_text(task):
     """The dense-op cap, or the caps for 0, 1, ... ancillas."""
     cap = task["max_dense_ops"]
@@ -138,12 +146,13 @@ def entry_row(e, rel="", *, axes=frontier.OBJECTIVES, show_tags=False):
     if r.get("error") and r["error"].get("achieved_error") is not None:
         ratio = f"{r['error']['achieved_error'] / r['error']['epsilon_target']:.3f}"
     badges = badge_chips(e)
+    recipe = recipe_link(e, "recipe")
     lvl_cell = level_chip(e) + (f" {badges}" if badges else "")
     tag_attr = f" data-tags='{esc(' '.join(tags))}' data-regime='{_regime(e)}'" if show_tags else ""
     tag_cell = (f"<td data-label='Method tags'><span>{''.join(f'<span class=tagpill>{esc(t)}</span>' for t in tags) or '-'}</span></td>"
                 if show_tags else "")
     return (f"<tr{tag_attr}>"
-            f"<td data-label=Entry><a href='{entry_href(e['id'], rel)}'>{esc(e['id'])}</a></td>"
+            f"<td data-label=Entry><a href='{entry_href(e['id'], rel)}'>{esc(e['id'])}</a>{' ' + recipe if recipe else ''}</td>"
             f"<td data-label=Level><span>{lvl_cell}</span></td>"
             + "".join(f"<td class=num data-label='{_axis_label(a)}'>{num(res.get(a, '-'))}</td>" for a in axes) +
             f"<td class=num data-label='2q gates'>{num(res.get('two_qubit_count', '-'))}</td>"
@@ -298,6 +307,29 @@ def home_page(board):
     return "\n".join(P)
 
 
+def reference_comparison(tb, axes, rel=""):
+    """One sentence that sets the frontier beside the baselines and the entries declared `general`, or nothing.
+
+    A sentence and not a second frontier: the regime is self-reported, and a table of levels would read as a ranking.
+    """
+    cheapest = cheapest_reference(tb, axes)
+    ents = {e["id"]: e for e in tb["baselines"] + tb["submissions"]}
+    if not cheapest or all(ents[s]["baseline"] or _regime(ents[s]) == "general" for s in tb["frontier"]):
+        return ""
+    parts = []
+    for axis, e in cheapest.items():
+        value, lead = e["receipt"]["resources"][axis], best(tb, axis)
+        gap = ("the frontier's lowest too" if value == lead else
+               f"{value / lead:.1f} times the frontier's {num(lead)}" if lead else f"against the frontier's {num(lead)}")
+        kind = "a baseline" if e["baseline"] else "self-reported"
+        parts.append(f"the lowest {frontier.AXIS_NAME[axis]} is {num(value)}, {gap} "
+                     f"(<a href='{entry_href(e['id'], rel)}'>{esc(e['id'])}</a>, {kind})")
+    return ("<p class=reference><b>For comparison, not ranked:</b> among the baselines and the entries that declare "
+            f"themselves <code>general</code>, {', and '.join(parts)}. Nobody checks the declared regime, and some older "
+            "entries say <code>instance_specific</code> where today's rule would say <code>general</code>, so a cheaper "
+            "general method may already be listed below.</p>")
+
+
 def task_page(board, tid):
     tb = board["tasks"][tid]
     task = tb["task"]
@@ -332,6 +364,8 @@ def task_page(board, tid):
     P.append("<h2>Pareto frontier</h2><p>No listed entry is at least as good on all of "
              f"{frontier.AXIS_NAME[axes[0]]}, {frontier.AXIS_NAME[axes[1]]} and ancillas and better on one. Ties are co-records.</p>")
     P.append(table_head(axes) + "".join(entry_row(ents[s], rel, axes=axes) for s in tb["frontier"]) + "</tbody></table>")
+    if task["role"] == "scored":
+        P.append(reference_comparison(tb, axes, rel))
     P.append("<h2>By ancilla budget</h2><div class=cells>")
     for k, ids in sorted(tb["cells"].items()):
         P.append(f"<details{' open' if k == 0 else ''}><summary>ancillas &le; {k}: {len(ids)} on the "
@@ -536,6 +570,11 @@ def entry_page(board, sid):
                  f"<dt>Advances by</dt><dd>{esc(', '.join(sig.get('advances_by') or []) or '-')}</dd>"
                  + (f"<dt>Advances at</dt><dd>{esc(_advances_at(sig))}</dd>" if sig.get("advances_at") else "")
                  + f"<dt>Reason</dt><dd>{esc(sig.get('reason') or '-')}</dd></dl>")
+    if e["baseline"] or e.get("has_recipe"):
+        how = (f"<code>baselines/baselines.py --rebuild {esc(sid)}</code>" if e["baseline"]
+               else recipe_link(e, f"recipes/{sid}.py"))
+        P.append(f"<h2>Rebuild</h2><p>{how} builds this entry's circuit again, byte for byte, and the repository's tests "
+                 "check that it does. It rebuilds the circuit, not the search that chose its settings.</p>")
     authors = env.get("authors") if isinstance(env.get("authors"), list) else []
     method = env.get("method") if isinstance(env.get("method"), dict) else {}
     tags = method.get("tags") if isinstance(method.get("tags"), list) else []
@@ -547,10 +586,13 @@ def entry_page(board, sid):
     if isinstance(env.get("training_regime"), str) and env["training_regime"]:
         P.append(f"<dt>Regime</dt><dd class=selfrep>{esc(env['training_regime'])} (self-reported)</dd>")
     src = prov.get("source_repository")
-    if isinstance(src, str):
+    if src == "unpublished":
+        P.append("<dt>Source</dt><dd class=selfrep>not published (self-reported)</dd>")
+    elif isinstance(src, str):
         try:
             P.append(f"<dt>Source</dt><dd><a href='{safe_url(src, allow_relative=False)}' rel=nofollow>"
-                     f"{esc(src)}</a> at <code>{esc(prov.get('source_revision', '?'))}</code></dd>")
+                     f"{esc(src)}</a> at <code>{esc(prov.get('source_revision', '?'))}</code> "
+                     "<span class=selfrep>(self-reported, not checked)</span></dd>")
         except ValueError:
             P.append(f"<dt>Source</dt><dd>{esc(src)} (not a web link)</dd>")
     for key, label in (("agent_model", "AI model"), ("agent_harness", "AI tool")):
@@ -573,7 +615,6 @@ def entry_page(board, sid):
     P.append("<p>" + "".join(f"<a href='{REPO}/submissions/{esc(sid)}/{c}'>{c}</a> &middot; " for c in circuits)
              + f"<a href='{REPO}/submissions/{esc(sid)}/submission.json'>submission.json</a> &middot; "
              f"<a href='{rel}receipts/{esc(sid)}.json'>verifier receipt</a>"
-             + (f" &middot; <a href='{REPO}/recipes/{esc(sid)}.py'>rebuild recipe</a>" if e.get("has_recipe") else "")
              + "</p>")
     P.append(_close(rel))
     return "\n".join(P)

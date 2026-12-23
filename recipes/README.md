@@ -1,6 +1,6 @@
 # Rebuild recipes (`recipes/`)
 
-A recipe is a short script that builds a merged entry's circuit again, from the task file and the functions in [`baselines/baselines.py`](../baselines/baselines.py). The tests rebuild every recipe and compare it with `submissions/<id>/circuit.txt` byte for byte, and the entry's page on the board links to it.
+A recipe is a short script that builds a merged entry's circuit again, from the task file and the functions in [`baselines/baselines.py`](../baselines/baselines.py). The tests rebuild every recipe and compare it with `submissions/<id>/circuit.txt` byte for byte, and the board links to it from the entry's page and from its row in every task table.
 
 It is optional, and it changes nothing about an entry's rank. It is worth writing because a circuit alone does not say how to get the next one.
 
