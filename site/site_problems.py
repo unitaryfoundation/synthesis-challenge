@@ -182,8 +182,9 @@ _HEISENBERG_KINDS = (lambda p: sum(ch != "I" for ch in p) == 2, "coupling neighb
 _HEISENBERG_WHY = ("Spin chains in a random field are a standard test bed for how, and whether, a quantum system reaches "
                    "thermal equilibrium. Classical simulation gets hard with a few dozen spins.")
 
-_MOLECULE = ("H = &Sigma;<sub>k</sub> c<sub>k</sub> P<sub>k</sub>, where each P<sub>k</sub> is a string of Pauli matrices and the "
-             "numbers c<sub>k</sub>, in hartree, come from a chemistry calculation")
+_MOLECULE = "H = &Sigma;<sub>k</sub> c<sub>k</sub> P<sub>k</sub>"
+_MOLECULE_SYMBOLS = ("Each P<sub>k</sub> is a string of Pauli matrices, and the numbers c<sub>k</sub>, in hartree, come from a "
+                     "chemistry calculation.")
 _MOLECULE_KINDS = (lambda p: set(p) <= {"I", "Z"}, "made of Z only", "with X and Y in them")
 _MOLECULE_WHY = ("An estimate of a molecule's energy runs this evolution many times over, so whatever it costs once is "
                  "multiplied.")
@@ -231,7 +232,7 @@ def _and(parts):
 PROBLEMS = {
     "h2_sto3g_jw": Problem(
         lead="Simulate the two electrons of a hydrogen molecule. The smallest task, and the place to start.",
-        formula=_MOLECULE,
+        formula=_MOLECULE, symbols=_MOLECULE_SYMBOLS,
         qubits="Qubits 0 and 1 are the molecule's lower orbital, holding a spin-up and a spin-down electron. Qubits 2 and 3 "
                "are the upper orbital. |1&#10217; means the electron is there.",
         why="It is for learning the workflow. Entries are checked and listed like any other, but none is a significant record.",
@@ -241,7 +242,7 @@ PROBLEMS = {
         example=_molecule_example(2, "Both electrons start in the lower orbital")),
     "h4_chain_sto3g_jw": Problem(
         lead="Simulate the four electrons of a row of four hydrogen atoms.",
-        formula=_MOLECULE,
+        formula=_MOLECULE, symbols=_MOLECULE_SYMBOLS,
         qubits="Qubit 2p is \u201ca spin-up electron in orbital p\u201d and qubit 2p + 1 \u201ca spin-down electron in orbital p\u201d, "
                "for the four molecular orbitals in order of energy. |1&#10217; means it is there.",
         why=_MOLECULE_WHY,
@@ -252,7 +253,7 @@ PROBLEMS = {
         example=_molecule_example(4, "The four electrons start in the two lowest orbitals")),
     "lih_sto3g_fc_2e4o_jw": Problem(
         lead="Simulate the two bonding electrons of lithium hydride, switched on and off by a control qubit.",
-        formula=_MOLECULE,
+        formula=_MOLECULE, symbols=_MOLECULE_SYMBOLS,
         qubits="Qubit 0 is the control. Behind it, qubit 2p + 1 is \u201ca spin-up electron in orbital p\u201d and qubit 2p + 2 "
                "\u201ca spin-down electron in orbital p\u201d, for the four orbitals the task keeps. |1&#10217; means it is there.",
         why="This is the step that phase estimation, the standard way to read out an energy, repeats. " + _MOLECULE_WHY,
