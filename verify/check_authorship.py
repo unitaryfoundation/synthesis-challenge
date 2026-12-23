@@ -227,9 +227,17 @@ def _login(value, flag):
     return login
 
 
+def _pr_author(value):
+    """The PR author's login. Dependabot is let through by its exact name: it can
+    be no entry's author, so a submission or note it touches is still refused."""
+    if value.strip() == attribution.DEPENDABOT:
+        return attribution.DEPENDABOT
+    return _login(value, "--author")
+
+
 def parse_args(argv):
     ap = argparse.ArgumentParser(description="Bind added submissions to the PR author.")
-    ap.add_argument("--author", required=True, type=lambda v: _login(v, "--author"),
+    ap.add_argument("--author", required=True, type=_pr_author,
                     help="GitHub login of the PR author (with or without @)")
     ap.add_argument("--root", default=ROOT, type=os.path.abspath, help="repository root (default: this checkout)")
     ap.add_argument("--base", default="origin/main", help="base revision to diff against (default: origin/main)")

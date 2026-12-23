@@ -32,7 +32,8 @@ open it), in the PR body and notes and, on a pull request, in every line the
 change adds and every commit message it carries; leftover tool
 scaffolding (an unedited `synth submit` draft footer, HTML comments, unticked
 checklist boxes, TODO markers, the pull request template's unfilled
-placeholders); session URLs; and a note `notes/<id>.md` whose
+placeholders), except in the description of a Dependabot pull request, which
+quotes other projects' release notes; session URLs; and a note `notes/<id>.md` whose
 `<id>` names no `submissions/<id>/` entry in the tree.
 
 When `--pr-author` is given (CI always passes it), every fieldnote the PR
@@ -79,6 +80,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import attribution  # noqa: E402
 import frontmatter  # noqa: E402  the one fieldnote parser, shared with the site
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -361,7 +363,7 @@ def unlisted_repositories(text):
     return owned + refs + bare
 
 
-def check_text(text, label, root, problems, note_id=None, near=None):
+def check_text(text, label, root, problems, note_id=None, near=None, scaffolding=True):
     external_ok = bool(EXTERNAL_MARKERS.search(text))
     ignore = gitignore_patterns(root)
 
@@ -382,7 +384,7 @@ def check_text(text, label, root, problems, note_id=None, near=None):
     for name in unlisted_repositories(text):
         add("names a repository that is not listed as public", name)
 
-    for why, pat in SCAFFOLDING:
+    for why, pat in SCAFFOLDING if scaffolding else ():
         if pat.search(text):
             add("leftover scaffolding", why)
 
@@ -731,7 +733,10 @@ def main(argv):
 
     if args.body_file and os.path.exists(args.body_file):
         with open(args.body_file, encoding="utf-8") as f:
-            check_text(f.read(), BODY_LABEL, root, problems)
+            # Dependabot's description quotes other projects' release notes, whose
+            # comments and checklists are not scaffolding anyone here left behind.
+            check_text(f.read(), BODY_LABEL, root, problems,
+                       scaffolding=args.pr_author != attribution.DEPENDABOT)
 
     if args.pr_author:
         touched = touched_fieldnotes(args.base, root)

@@ -209,6 +209,21 @@ def test_missing_or_malformed_author_is_a_usage_error(repo):
     assert check_authorship.main(["--author", "bob", "--maintainers", "a b", "--root", repo]) == 2
 
 
+def test_dependabot_may_open_a_pull_request_but_never_add_an_entry(repo, capsys):
+    bot = "dependabot[bot]"
+    write_file(repo, ".github/workflows/site.yml", "on: push\n")
+    assert run(repo, bot) == 0
+    # Only that exact login: another bot, or the bot named as a maintainer, is a usage error.
+    assert check_authorship.main(["--author", "other[bot]", "--root", repo, "--base", "main"]) == 2
+    assert check_authorship.main(["--author", "bob", "--maintainers", bot, "--root", repo]) == 2
+    write_file(repo, "notes/alice-h2.md", "Not the bot's note.\n")
+    assert run(repo, bot) == 1
+    os.remove(os.path.join(repo, "notes/alice-h2.md"))
+    for authors in (["@bob"], ["@dependabot"], ["@dependabot[bot]"]):
+        write_submission(repo, "bob-h2", envelope(authors=authors))
+        assert run(repo, bot) == 1, authors
+
+
 def test_explicit_paths_skip_the_diff(tmp_path):
     write_submission(str(tmp_path), "bob-h2", envelope())
     sub = tmp_path / "submissions" / "bob-h2"
