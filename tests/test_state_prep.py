@@ -1,5 +1,6 @@
-"""State-preparation spike: the two simulators agree, every builder is exact, and bad circuits are refused."""
+"""State-preparation spike: the two simulators agree, the builders work, and bad circuits are refused."""
 
+import itertools
 import math
 import pathlib
 import sys
@@ -95,6 +96,83 @@ def test_a_measured_and_is_accepted_only_when_it_erases_the_and():
     assert "AND" in sp.check(2, 1, broken, plus)["reason"]
 
 
+def records(n, ops):
+    """[(probability, normalised state)] for every record of measurement outcomes, by a dense simulation."""
+    live = [np.eye(1, 1 << n, dtype=complex).reshape([2] * n)]
+    for op in ops:
+        name, qs = op[0], op[1:]
+        out = []
+        for v in live:
+            v = np.moveaxis(v, qs, range(len(qs))).copy()
+            if name == "AND_UNC":  # a, b, t come first
+                for sign in (1, -1):
+                    w = np.zeros_like(v)
+                    w[:, :, 0] = (v[:, :, 0] + sign * v[:, :, 1]) / math.sqrt(2)
+                    w[1, 1] *= sign
+                    out.append(np.moveaxis(w, range(3), qs))
+                continue
+            if name == "CNOT":
+                v[1] = v[1, ::-1].copy()
+            elif name == "CZ":
+                v[1, 1] *= -1
+            else:
+                v = np.tensordot(sp.verify.G1Q[name], v, 1)
+            out.append(np.moveaxis(v, range(len(qs)), qs))
+        live = out
+    return [(np.linalg.norm(v) ** 2, v.reshape(-1) / np.linalg.norm(v)) for v in live]
+
+
+def record_errors(n_sys, n_anc, ops, psi):
+    """(worst error of one record, root mean square over the records), each up to its own phase."""
+    want = np.kron(psi, np.eye(1, 1 << n_anc)[0])
+    p, d = np.array([(p, math.sqrt(max(0.0, 2 - 2 * abs(np.vdot(want, v)))))
+                     for p, v in records(n_sys + n_anc, ops)]).T
+    assert p.sum() == pytest.approx(1)
+    return d.max(), math.sqrt(p @ d ** 2)
+
+
+def piled_up(later, tau):
+    """A small wrong part, on which every later measurement has a target that is not the AND: |+> instead of |0>.
+
+    Qubit 0 is the system, 1 and 2 stay 0, 3 gets the wrong amplitude tau and flags it on qubit 0.
+    """
+    ops = m.words([m.ry(3, 2 * tau)], tau / 8) + [("CNOT", 3, 0), ("AND_UNC", 1, 2, 3)]
+    for t in range(4, 4 + later):
+        controlled_h = [("S", t), ("H", t), ("T", t), ("CNOT", 0, t), ("Tdg", t), ("H", t), ("Sdg", t)]
+        ops += [*controlled_h, ("AND_UNC", 1, 2, t)]
+    return 3 + later, ops
+
+
+def test_a_wrong_part_that_piles_up_in_one_record_is_refused():
+    # The first version of the check charged 2 tau = 8e-4 and accepted this, for every record.
+    zero, tau, later = np.array([1.0, 0.0]), 4e-4, 4
+    n_anc, ops = piled_up(later, tau)
+    worst, mean = record_errors(1, n_anc, ops, zero)
+    assert worst > 1.5e-3 and mean < 5e-4
+    r = sp.check(1, n_anc, ops, zero)
+    assert not r["passed"] and r["error"] + r["margin"] >= worst
+    average = sp.check(1, n_anc, ops, zero, every_branch=False)
+    assert average["passed"] and mean <= math.sqrt(2) * (average["error"] + average["margin"])
+
+
+def test_both_bounds_hold_on_random_circuits_with_measurements():
+    rng = np.random.default_rng(4)
+    for _ in range(6):
+        ops = []
+        for _ in range(4):
+            a, b = (int(q) for q in rng.permutation(3)[:2])
+            tilt = m.words([m.ry(3, float(rng.uniform(2e-4, 1e-3)))], 1e-5)
+            ops += [("H", a), ("T", a), ("H", b), ("CNOT", a, b), *tilt, ("AND", a, b, 3), ("AND_UNC", a, b, 3)]
+        flat = sp.flatten(ops, True)
+        lab, amp, _ = sp.sparse_column(4, flat)
+        psi = np.zeros(8, dtype=complex)
+        psi[lab >> 1] = amp  # the state the check keeps, with the ancilla clear, is the target here
+        worst, mean = record_errors(3, 1, flat, sp._unit(psi))
+        every, average = (sp.check(3, 1, flat, sp._unit(psi), 1.0, every_branch=e) for e in (True, False))
+        assert worst <= every["error"] + every["margin"]
+        assert mean <= math.sqrt(2) * (average["error"] + average["margin"])
+
+
 def test_many_idle_ancillas_cost_nothing():
     # 40 ancillas hold copies of the state and are cleared again: far past any dense check.
     copies = [("CNOT", q % 2, 2 + q) for q in range(40)]
@@ -148,6 +226,60 @@ def test_amplified_dicke_circuits_are_exact(n, k, merge):
     assert m.exact_error(total, sp.flatten(ops), sp.dicke(n, k)) < 1e-11
 
 
+@pytest.mark.parametrize("n,k,start", [(6, 3, "even"), (7, 2, "even"), (7, 3, "even"), (6, 1, "tilted")])
+def test_dicke_circuits_without_rotations_leave_every_ancilla_clean(n, k, start):
+    for measured in (False, True):
+        total, ops = m.dicke_exact(n, k, start, measured)
+        flat = sp.flatten(ops, measured)
+        lab, amp, _ = sp.sparse_column(total, flat)
+        spare = total - n - 1  # the first ancilla holds the short word; the others are exactly clean
+        assert np.linalg.norm(amp[lab & ((1 << spare) - 1) != 0]) < 1e-12
+        r = sp.check(n, total - n, flat, sp.dicke(n, k))
+        assert r["passed"] and bool(r["measurements"]) == measured
+        if not measured and total <= 15:
+            assert sp.check(n, total - n, flat, sp.dicke(n, k), method="dense")["error"] == pytest.approx(r["error"], abs=1e-7)
+
+
+@pytest.mark.parametrize("n,k", [(8, 2), (10, 3)])
+def test_dicke_circuits_with_one_or_two_ancillas(n, k):
+    for ancillas in (1, 2):
+        total, ops = m.dicke_frugal(n, k, ancillas, (1e-3,))
+        dense, sparse = (sp.check(n, ancillas, ops, sp.dicke(n, k), method=method) for method in ("dense", "sparse"))
+        assert total == n + ancillas and dense["passed"] and sparse["passed"]
+        assert abs(dense["error"] - sparse["error"]) <= sparse["margin"]
+    with pytest.raises(ValueError, match="land"):
+        m.dicke_frugal(8, 4, grid=(1e-3,))
+
+
+def test_the_figures_of_the_correction_on_14_qubits():
+    # T-count, T-depth, ancillas. The circuits of the first version took (1730, 324, 13) and (2618, 1114, 2).
+    total, ops = m.dicke_exact(14, 4)
+    flat = sp.flatten(ops)
+    assert sp.check(14, total - 14, flat, sp.dicke(14, 4))["passed"]
+    frugal = m.dicke_frugal(14, 4, grid=(10 ** -2.7,))  # returned only if it passes the check
+    for (n, gates), want in (((total, flat), (425, 72, 11)), (frugal, (664, 514, 2))):
+        f = sp.figures(n, 14, gates)
+        assert (f["t_count"], f["t_depth"], f["ancillas"]) == want
+
+
+def test_the_word_and_counter_helpers():
+    for t, z, word in m.one_qubit_words(5):
+        for i in range(len(z)):
+            U = sp._matrix(word(i))
+            assert sum(g == "T" for g in word(i)) == t
+            assert abs(U[0, 0]) ** 2 - abs(U[1, 0]) ** 2 == pytest.approx(z[i])
+    for n, parity in itertools.product((4, 5, 6, 7), (0, 1)):
+        ops, bits = m.popcount(range(n), iter(range(n, 2 * n)), parity)
+        for x in range(1 << n):
+            if x.bit_count() % 2 == parity:
+                b = [x >> q & 1 for q in range(n)] + [0] * n
+                for g in ops:
+                    if g[0] == "AND":
+                        assert b[g[3]] == 0  # every target is clean when it is used
+                    b[g[-1]] ^= 1 if g[0] == "X" else b[g[1]] if g[0] == "CNOT" else b[g[1]] & b[g[2]]
+                assert sum(b[q] << i for i, q in enumerate(bits)) == x.bit_count() >> 1
+
+
 def test_tree_and_matrix_product_circuits():
     psi = sp.gaussian(8)
     assert m.exact_error(8, m.tree(psi, 1e-9), psi) < 1e-8
@@ -161,10 +293,10 @@ def test_tree_and_matrix_product_circuits():
     assert m.exact_error(5, m.matrix_product(ghz, 1), ghz) < 1e-9
 
 
-@pytest.mark.parametrize("swap", [0, 1])
-def test_loaded_angles_reach_their_resolution(swap):
+@pytest.mark.parametrize("swap,merge", [(0, False), (1, False), (0, True), (1, True)])
+def test_loaded_angles_reach_their_resolution(swap, merge):
     psi = sp._unit(np.random.default_rng(1).random(32))
-    total, ops = m.loaded_tree(psi, 5, 3, swap)
+    total, ops = m.loaded_tree(psi, 5, 3, swap, merge)
     # Each angle is off by at most pi / 2^6, and turns the state by at most half of that.
     assert m.exact_error(total, sp.flatten(ops), psi) < 2 * math.pi / 2 ** 7
 
