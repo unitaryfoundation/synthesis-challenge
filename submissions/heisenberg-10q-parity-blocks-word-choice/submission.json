@@ -1,0 +1,35 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.1.0",
+ "track_id": "lattice-evolution",
+ "task_ids": [
+  "lattice-evolution.heisenberg-10q-uncontrolled-t0.11-eps1e-3@0.1.0"
+ ],
+ "submission_id": "heisenberg-10q-parity-blocks-word-choice",
+ "authors": [
+  "@MathysRennela"
+ ],
+ "method": {
+  "name": "brick-wall product formula with 8 layers of two-qubit blocks and all angles fitted to the exact evolution (damped Gauss-Newton); in each block one parity-controlled single-qubit gate applies XX+YY and the field difference of the bond together, built as V, CZ, V^dag, CNOT with V found by meeting in the middle; all Clifford+T words chosen by a search in which their errors cancel each other and the remaining formula error",
+  "tags": [
+   "trotter-product",
+   "symmetry-reduction",
+   "error-budget-allocation",
+   "unitary-synthesis",
+   "search"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "sha256": "0ad4275d5c7270b10b454507cf2bac0316e43c7132ff39fc56bb3476bb729fdd"
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "Claude Opus 5.6",
+  "agent_harness": "Claude Code"
+ },
+ "training_regime": "instance_specific"
+}
