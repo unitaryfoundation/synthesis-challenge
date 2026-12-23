@@ -6,6 +6,7 @@
     python cli/synth.py recent [--limit N] [--json]
     python cli/synth.py negatives [--task <task-id>] [--json]
     python cli/synth.py import-qasm <file.qasm> [--out gates.json]
+    python cli/synth.py check-rz <task-id> (--gates gates.json | --qasm circuit.qasm) [--json]
     python cli/synth.py new <task-id> <id> (--gates gates.json | --qasm circuit.qasm)
         --author @you --method "what you did" [--tag T ...]
         --training-regime general|instance_specific [--dry-run] [--json]
@@ -18,7 +19,9 @@
 `new` writes submissions/<id>/circuit.txt from a JSON gate list or OpenQASM 2.0
 Clifford+T file using the verifier's own writer, writes the envelope in
 canonical form, verifies the result, and compares it against the task's local
-Pareto frontier. For a family it takes one circuit per member. `preflight` runs exactly the checks CI runs on a pull request
+Pareto frontier. For a family it takes one circuit per member. `check-rz`
+measures the error of a circuit whose rotations are not synthesized yet, and
+writes nothing. `preflight` runs exactly the checks CI runs on a pull request
 and then the verifier on every added submission. `hooks` points git at
 `.githooks/`, installing both `.githooks/pre-commit` (fast staged submission
 check) and `.githooks/pre-push` (offline preflight).
@@ -37,6 +40,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(ROOT / "verify"))
 sys.path.insert(0, str(HERE))
+import check_rz  # noqa: E402
 import frontier  # noqa: E402
 import frontmatter  # noqa: E402
 import layout  # noqa: E402
@@ -265,11 +269,11 @@ def _read_input(path):
         sys.exit(f"cannot read {path}: {e}")
 
 
-def _load_gates(path, *, qasm):
+def _load_gates(path, *, qasm, rotations=False):
     raw = _read_input(path)
     if qasm:
         try:
-            qasm_qubits, gates = qasm_import.parse_qasm2(raw)
+            qasm_qubits, gates = qasm_import.parse_qasm2(raw, rotations=rotations)
         except ValueError as e:
             sys.exit(f"OpenQASM import error in {path}: {e}")
         return gates, qasm_qubits
@@ -280,9 +284,12 @@ def _load_gates(path, *, qasm):
 
 
 def _circuit_text(task, gates, qasm_qubits):
+    gate_set = verify.task_gate_set(task)
+    if gate_set == verify.CLIFFORD_T and any(isinstance(g, list) and g[:1] == ["RZ"] for g in gates):
+        sys.exit(f"{task['id']} takes Clifford+T gates only: synthesize the RZ gates first "
+                 "(`check-rz` measures the error of the circuit before that)")
     n_qubits = 1 + max(q for g in gates for q in (g[1:2] if g[0] == "RZ" else g[1:])) if gates else task["target_qubits"]
-    return verify.dumps_circuit(task["id"], max(n_qubits, qasm_qubits, task["target_qubits"]), gates,
-                                verify.task_gate_set(task))
+    return verify.dumps_circuit(task["id"], max(n_qubits, qasm_qubits, task["target_qubits"]), gates, gate_set)
 
 
 def _member_paths(family, given):
@@ -677,6 +684,26 @@ def _positive_int(text):
     return n
 
 
+def cmd_check_rz(args):
+    if args.task_id in _family_ids():
+        members = verify.load_family(verify.load_suite(), args.task_id)["members"]
+        sys.exit(f"{args.task_id} is a family: check one member at a time, by its task id:\n"
+                 + "\n".join(f"  {m['task_id']}" for m in members))
+    gates, qasm_qubits = _load_gates(args.qasm or args.gates, qasm=bool(args.qasm), rotations=True)
+    try:
+        task, _ = verify.load_task(args.task_id)
+        result = check_rz.check(task, gates, qasm_qubits)
+    except ValueError as e:
+        if args.json:
+            print(json.dumps({"check": "pre-synthesis", "task_id": args.task_id, "within_epsilon": None,
+                              "reason": str(e)}, indent=1))
+        else:
+            print(f"cannot check this circuit: {e}")
+        return 1
+    print(json.dumps(result, indent=1) if args.json else check_rz.describe(result))
+    return 0 if result["within_epsilon"] else 1
+
+
 def cmd_import_qasm(args):
     raw = _read_input(args.qasm)
     try:
@@ -1008,6 +1035,14 @@ def main(argv=None):
     p.add_argument("qasm", help="path to an OpenQASM 2.0 file")
     p.add_argument("--out", help="output JSON path (prints to stdout if omitted)")
     p.set_defaults(fn=cmd_import_qasm)
+
+    p = sub.add_parser("check-rz", help="measure the error of a circuit before its RZ rotations are synthesized")
+    p.add_argument("task_id", help="a task id; for a family, the task id of one member")
+    src = p.add_mutually_exclusive_group(required=True)
+    src.add_argument("--gates", help="JSON file: a list of Clifford+T gates and [\"RZ\", qubit, angle], in radians")
+    src.add_argument("--qasm", help="OpenQASM 2.0 file using Clifford+T gates and rz(angle)")
+    p.add_argument("--json", action="store_true", help="output machine-readable JSON")
+    p.set_defaults(fn=cmd_check_rz)
 
     p = sub.add_parser("new", help="write and verify a new submission from a JSON gate list or OpenQASM 2.0 file")
     p.add_argument("task_id", help="a task id, or a family id with --member")
