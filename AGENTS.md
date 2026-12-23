@@ -29,7 +29,7 @@ Decide which one you are making before you act.
 4. **Verify:** `make verify ID=<id>` (or `python cli/synth.py verify <id> --json`). The receipt must say `"passed": true`, with no warning about `training_regime`.
 5. **Check it is worth filing.** Compare the receipt's T-count, T-depth and ancillas with `python cli/synth.py frontier <task-id>` (after pulling main: it reads the local checkout) or, authoritatively, the task's entries on the board.
    - A circuit that an existing entry matches or beats on all three is valid, but it adds nothing; don't file it. The one exception is a public compiler run as it is and declared `"general"`, at most one entry per compiler and task.
-   - Never file a circuit byte-identical to an existing one: the duplicate check refuses it.
+   - Never file a circuit that is already there, whether byte for byte or with two-qubit gates on disjoint qubits listed in another order: the duplicate check refuses it.
 6. **Install hooks and run the pull-request checks locally:** `python cli/synth.py hooks` enables `.githooks/pre-commit` (fast offline check on staged submission layout, canonical JSON, and circuit grammar) and `.githooks/pre-push` (offline preflight). Commit and run `make preflight AUTHOR=<login of whoever will open the PR>`. The duplicate check calls the GitHub API, so it needs `gh` signed in.
 7. **Open the pull request** with the template in `.github/pull_request_template.md`. The prose check reads the description: cite only paths that exist in this repository.
 

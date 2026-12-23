@@ -6,6 +6,8 @@ Prototypes behind the dated v0.2 fieldnotes. They are not trusted code: the veri
 - `oracles.py`: unary iteration, QROM, state preparation and block encodings, with their checks.
 - `erasure.py`: the published lookup that erases a whole register by measurement, with an exact check. Run it to build and check both circuits at 101,475 words, in one to two minutes.
 - `lookup_pilot.py`: whether anything beats the published lookup on AND count, AND depth and ancillas, with parallel and compressed variants. Builds and checks every circuit of `fieldnotes/2026-12-23-v02-lookup-pilot.md` in about twenty minutes.
+- `select_rotations.py`: a checked bound for whole block encodings with basis rotations inside SELECT, at any width, and a simulator to test it.
+- `double_factorization.py`: the circuits it checks, for H4 and longer hydrogen chains, with their T-counts. Prints the figures of `fieldnotes/2026-12-23-v03-select-basis-rotations.md` in one to three minutes; `--only` runs one part.
 - `run.py`: prints the figures quoted in the measured-uncomputation and block-encoding notes, in under a minute.
 - `size_scaling.py`: whether rankings on small members of a family hold on larger ones.
 - `rotation_track.py`: step and rotation counts at longer evolution times. Heisenberg takes a few minutes, the other tasks seconds.
@@ -21,4 +23,4 @@ uv run --frozen --group dev python spikes/rotation_track.py lattice-evolution.hu
 uv run --frozen --group dev python spikes/rotation_track.py --verify
 ```
 
-The claims and the refused circuits are tested in `tests/test_spikes.py` and `tests/test_erasure_spike.py`.
+The claims and the refused circuits are tested in `tests/test_spikes.py`, `tests/test_erasure_spike.py`, `tests/test_lookup_pilot.py` and `tests/test_select_rotations.py`.

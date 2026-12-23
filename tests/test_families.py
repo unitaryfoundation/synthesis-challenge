@@ -512,7 +512,7 @@ def test_a_family_is_a_duplicate_only_if_every_scored_circuit_is(entry, repo, su
     on_base = check_pr_duplicates.base_circuits(str(repo), "main")
     found = check_pr_duplicates.base_collisions(check_pr_duplicates.fingerprints(mine), on_base)
     assert found == [("submissions/chain-copy/", "submissions/chain-a/")]
-    assert "same circuit at every scored size" in check_pr_duplicates.verdict([], 1, {}, found)[1][0]
+    assert "the same gates at every scored size" in check_pr_duplicates.verdict([], 1, {}, found)[1][0]
     assert any("duplicate" in p for p in check_submission_tree.problems(repo))
     # An unscored circuit does not make a new entry.
     p = copy_dir / "circuit.2q.txt"

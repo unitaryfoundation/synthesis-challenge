@@ -1,17 +1,24 @@
 # Provenance: copied from unitaryfoundation/qldpc-challenge
 #   path: verify/check_pr_duplicates.py
 #   commit: 738f95693dc8998f7218c45760931ae613e00c85
-#   adapted: the identity is the SHA-256 of circuit.txt, compared with the base branch as well as open PRs; code identities, WL signatures and the (n, k) filter dropped
+#   adapted: the identity is layout.duplicate_fingerprint of the circuit files, compared with the base branch as well as open PRs; code identities, WL signatures and the (n, k) filter dropped
 """Refuse a submission whose circuit is already on the board or in another open PR.
 
 The circuit grammar is strict (ASCII, LF line endings, one space between
-fields, no blank lines or comments), so each circuit has exactly one valid
-spelling and the SHA-256 of circuit.txt's bytes is its fingerprint. Two
-submissions with the same fingerprint are one circuit filed twice. A family
-entry has one fingerprint for its circuits at every scored size
-(layout.duplicate_fingerprint), so it is a duplicate only if all of those are
+fields, no blank lines or comments) and fixes where single-qubit gates go, but a
+Clifford+T circuit may list two-qubit gates on disjoint qubits in any order. The
+fingerprint is therefore the SHA-256 of the circuit with those gates in one
+fixed order (layout.duplicate_fingerprint). Two submissions with the same
+fingerprint are one circuit filed twice. A family entry has one fingerprint for
+its circuits at every scored size, so it is a duplicate only if all of those are
 the same. Which sizes are scored is read from this checkout's suite.json, never
 from the submitted one.
+
+This catches a circuit filed twice, by accident or through a tool that lists its
+gates in another order. It is no defence against someone who sets out to
+disguise a copy: an inserted XX, relabelled ancillas or any rewriting gives
+another fingerprint. For those the verifier warns that an existing entry matches
+or beats the new one on every ranked figure, and a maintainer decides.
 
 This runs on a submission PR and compares the fingerprint of every submission
 whose circuits the PR adds or changes with:
@@ -50,7 +57,6 @@ given.
 """
 
 import argparse
-import hashlib
 import json
 import os
 import re
@@ -91,21 +97,25 @@ def _run_text(cmd, cwd=None):
     return _run(cmd, cwd=cwd).decode("utf-8")
 
 
-def fingerprint(data):
-    """Return the SHA-256 of a circuit's bytes."""
-    return hashlib.sha256(data).hexdigest()
-
-
 def is_circuit(path):
     """Return whether a changed path is a submission's circuit."""
     m = _SUBMISSION_PATH.fullmatch(path)
     return m is not None and layout.is_circuit(m.group(1))
 
 
-def fingerprints(blobs):
+# Bytes of circuits to reorder for one other open PR, so that no PR can slow this
+# check down for everyone else: reordering takes up to half a second per MB. A PR
+# adds one entry, and the largest merged so far is a family of 0.8 MB. A copy that
+# is missed here is still refused once the other PR is on the base branch.
+MAX_REORDERED_BYTES = 16 * 1024 * 1024
+
+
+def fingerprints(blobs, max_reordered=None):
     """{path: fingerprint} for the submissions in {circuit path: bytes}.
 
-    A single circuit is named by its path, a family entry by its directory.
+    A single circuit is named by its path, a family entry by its directory. Once
+    the entries come to more than `max_reordered` bytes, the rest are
+    fingerprinted by their bytes as they are.
     """
     entries = {}
     for path, data in blobs.items():
@@ -115,7 +125,12 @@ def fingerprints(blobs):
         else:
             entries.setdefault(directory + "/", {})[name] = data
     unscored = layout.unscored_tasks(SUITE_FILE)
-    return {where: layout.duplicate_fingerprint(circuits, unscored) for where, circuits in entries.items()}
+    found, spent = {}, 0
+    for where, circuits in entries.items():
+        spent += sum(map(len, circuits.values()))
+        found[where] = layout.duplicate_fingerprint(circuits, unscored,
+                                                    reorder=max_reordered is None or spent <= max_reordered)
+    return found
 
 
 def changed_circuits(root, base):
@@ -295,7 +310,14 @@ def drop_heads(store, numbers=()):
 
 
 def pr_circuit(store, number, path):
-    """Return the bytes of `path` in PR `number`'s head, fetched into `store`."""
+    """Return the bytes of `path` in PR `number`'s head, fetched into `store`, or None if it is a submodule.
+
+    A submodule holds no circuit and the scope check refuses it, so it must not
+    make this check fail closed for every other PR.
+    """
+    entry = _run(["git", f"--git-dir={store}", "ls-tree", "-z", f"{_REF_PREFIX}{number}", "--", path], env=_clean_env())
+    if entry.startswith(b"160000 "):
+        return None
     return _read_blobs(None, [f"{_REF_PREFIX}{number}:{path}"], git_dir=store)[0]
 
 
@@ -320,8 +342,8 @@ def collisions(mine, others):
     `mine` maps a path to its fingerprint; `others` is a list of (number,
     path, fingerprint). Returns one dict per pair with the same fingerprint.
     Unlike entries on a mutable board, two PRs adding the same path are not
-    one entry edited twice: submissions are immutable, so the same bytes
-    under any path are compared.
+    one entry edited twice: submissions are immutable, so circuits are
+    compared under any path.
     """
     found = []
     for path, fp in sorted(mine.items()):
@@ -333,15 +355,15 @@ def collisions(mine, others):
 
 def _same(path):
     """How a colliding entry matches; fingerprints() names a family entry by its directory."""
-    return "same circuit at every scored size" if path.endswith("/") else "same SHA-256"
+    return layout.same_circuit(path.endswith("/"))
 
 
 def verdict(found, pr_number, prs, on_base=()):
     """Return (exit code, lines to print) for the collisions found.
 
-    A circuit already on the base branch, or identical to one in a
+    A circuit already on the base branch, or the same as one in a
     lower-numbered open PR (or any open PR during local preflight, where
-    `pr_number <= 0`), refuses this one (exit 1); an identical circuit
+    `pr_number <= 0`), refuses this one (exit 1); the same circuit
     in a higher-numbered PR is a warning. The lines carry GitHub's ::error::
     and ::warning:: prefixes so they surface as annotations on the run.
     """
@@ -349,12 +371,13 @@ def verdict(found, pr_number, prs, on_base=()):
     for path, other in on_base:
         code = 1
         lines.append(
-            f"::error::{path} is byte-identical to {other}, already on the board ({_same(path)}); "
+            f"::error::{path} is the same circuit as {other}, already on the board ({_same(path)}); "
             f"a circuit is submitted once"
         )
     for c in sorted(found, key=lambda c: (c["number"], c["path"])):
         who = prs.get(c["number"], {}).get("author", "?")
-        what = f"{c['path']} is byte-identical to open PR #{c['number']} by {who} as {c['other_path']} ({_same(c['path'])})"
+        what = (f"{c['path']} is the same circuit as {c['other_path']} in open PR #{c['number']} by {who} "
+                f"({_same(c['path'])})")
         if pr_number <= 0 or c["number"] < pr_number:
             code = 1
             if pr_number <= 0:
@@ -451,7 +474,8 @@ def main(argv=None):
                         print(f"::error::could not read {path} in #{number} ({type(e).__name__}: {e}); "
                               "failing closed")
                         return 1
-                others += [(number, where, fp) for where, fp in fingerprints(blobs).items()]
+                blobs = {path: data for path, data in blobs.items() if data is not None}
+                others += [(number, where, fp) for where, fp in fingerprints(blobs, MAX_REORDERED_BYTES).items()]
         finally:
             drop_heads(store, sorted(files))
 

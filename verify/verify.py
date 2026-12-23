@@ -5,7 +5,7 @@ holding submission.json (the common envelope) and circuit.txt (the circuit,
 one gate per line). The verifier:
   0. Reads both files strictly. circuit.txt must follow the grammar exactly
      (ASCII, LF, a three-line header, one gate per line, no blank lines,
-     comments or stray spaces), so its SHA-256 is its fingerprint.
+     comments or stray spaces). Its SHA-256 identifies the file.
      submission.json is standard JSON only (no duplicate keys, NaN or Infinity,
      bounded nesting) and must name this directory, this task and this
      circuit's hash. Only regular files under the size caps are read. Every
@@ -88,7 +88,7 @@ FAMILY_KIND = "synthesis-circuit-family"
 CLIFFORD_T = "clifford+t"  # a task without a gate_set uses this one
 CLIFFORD_RZ = "clifford+rz"
 RANKED_AXES = frontier.OBJECTIVES
-CIRCUIT_MAGIC = "synthesis-circuit 2"
+CIRCUIT_MAGIC = layout.CIRCUIT_MAGIC
 ALLOWED_1Q = {"H", "S", "Sdg", "X", "Y", "Z", "T", "Tdg"}
 ALLOWED_2Q = {"CNOT", "CZ"}
 ALLOWED_GATES = ALLOWED_1Q | ALLOWED_2Q
@@ -107,20 +107,17 @@ class Rz(float):
 # An angle this close to a multiple of pi/2 is a Clifford gate and must be written as one.
 CLIFFORD_ANGLE_TOL = 1e-12
 
-# A circuit at the 400k gate cap takes about 4.5 MB in circuit.txt.
-MAX_CIRCUIT_BYTES = 8 * 1024 * 1024
+MAX_CIRCUIT_BYTES = layout.MAX_CIRCUIT_BYTES
 MAX_ENVELOPE_BYTES = 256 * 1024
 # Submission ids are lowercase [a-z0-9-], so an id is also a safe directory name.
 SUBMISSION_ID_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,127}")
 TASK_ID_RE = re.compile(r"[a-z0-9][a-z0-9.-]{0,199}")
 # A GitHub handle with its "@": 1-39 letters, digits or single hyphens, no leading or trailing hyphen.
 AUTHOR_RE = re.compile(r"@[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}")
-_INDEX = r"(0|[1-9][0-9]{0,2})"
+_INDEX = layout.INDEX
 # One letter per single-qubit gate; a lowercase letter is the inverse of its capital.
 GATE_LETTER = {"H": "H", "S": "S", "Sdg": "s", "X": "X", "Y": "Y", "Z": "Z", "T": "T", "Tdg": "t"}
 LETTER_GATE = {v: k for k, v in GATE_LETTER.items()}
-RUN_RE = re.compile(_INDEX + r" ([HSsXYZTt]+)")
-GATE_2Q_RE = re.compile(r"(CNOT|CZ) " + _INDEX + " " + _INDEX)
 # Gates a parse may expand to before any task cap is known: above every task's
 # gate cap, and small enough that a hostile file cannot make the parser build
 # millions of gate objects.
@@ -159,7 +156,7 @@ def parse_angle(text):
 # two-qubit gates on disjoint qubits have one fixed order.
 Format = namedtuple("Format", "magic run_re tokens gates_1q fixed_order")
 FORMATS = {
-    CLIFFORD_T: Format(CIRCUIT_MAGIC, RUN_RE, None, ALLOWED_1Q, False),
+    CLIFFORD_T: Format(CIRCUIT_MAGIC, layout.RUN_RE, None, ALLOWED_1Q, False),
     CLIFFORD_RZ: Format("synthesis-circuit-rz 1", RZ_RUN_RE, RZ_TOKEN_RE, ALLOWED_1Q - T_GATES, True),
 }
 
@@ -346,7 +343,9 @@ def parse_circuit_text(raw: bytes, what: str = CIRCUIT_FILE):
     two-qubit gate; CZ, being symmetric, lists the smaller qubit first. Each
     run sits directly before the next two-qubit gate on its qubit, in that
     gate's operand order; runs with no later two-qubit gate come last, in
-    ascending qubit order. Two-qubit gates keep their submitted order.
+    ascending qubit order. Two-qubit gates keep their submitted order; where
+    two on disjoint qubits are swapped, the texts differ but the duplicate check
+    counts them as one circuit (layout.duplicate_fingerprint).
 
     Single-qubit gates on different qubits commute, and T-depth, the dense-op
     count and every other resource figure depend only on each qubit's own gate
@@ -410,7 +409,7 @@ def parse_circuit_text(raw: bytes, what: str = CIRCUIT_FILE):
             except ValueError as e:
                 raise ValueError(f"line {i}: {e}") from None
             continue
-        g = GATE_2Q_RE.fullmatch(line)
+        g = layout.GATE_2Q_RE.fullmatch(line)
         if g:
             a, b = int(g.group(2)), int(g.group(3))
             if a >= n_qubits or b >= n_qubits or a == b:
@@ -446,8 +445,7 @@ def dumps_circuit(task_id: str, n_qubits: int, gates, gate_set: str = CLIFFORD_T
     if not (isinstance(task_id, str) and TASK_ID_RE.fullmatch(task_id)) or not _is_index(n_qubits):
         raise ValueError("dumps_circuit: malformed task id or qubit count")
     pending = {}
-    out = []  # (layer, smallest qubit, lines) for each two-qubit gate and the runs before it
-    layer = [0] * n_qubits
+    out = []  # (qubit, qubit, lines) for each two-qubit gate and the runs before it
     for g in gates:
         if g[0] == "RZ" and gate_set == CLIFFORD_RZ:
             if len(g) != 3 or not _is_index(g[1]) or g[1] >= n_qubits or angle_problem(g[2]):
@@ -466,11 +464,8 @@ def dumps_circuit(task_id: str, n_qubits: int, gates, gate_set: str = CLIFFORD_T
         if name == "CZ" and a > b:
             a, b = b, a
         lines = [f"{q} {''.join(pending.pop(q))}\n" for q in (a, b) if pending.get(q)]
-        layer[a] = layer[b] = max(layer[a], layer[b]) + 1
-        out.append((layer[a], min(a, b), "".join(lines) + f"{name} {a} {b}\n"))
-    if fmt.fixed_order:
-        out.sort(key=lambda block: block[:2])  # gates of one layer are disjoint, so this order is unique
-    body = "".join(text for _, _, text in out)
+        out.append((a, b, "".join(lines) + f"{name} {a} {b}\n"))
+    body = layout.layer_order(out) if fmt.fixed_order else "".join(text for _, _, text in out)
     body += "".join(f"{q} {''.join(pending[q])}\n" for q in sorted(pending) if pending[q])
     return f"{fmt.magic}\ntask {task_id}\nqubits {n_qubits}\n{body}"
 

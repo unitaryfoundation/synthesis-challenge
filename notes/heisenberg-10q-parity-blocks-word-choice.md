@@ -17,7 +17,7 @@ The circuit is one layer of single-qubit Z rotations followed by 8 brick-wall la
 - **Search:** 31 sweeps in 14 minutes on one CPU core. The fit takes seconds per starting point.
 - **Layouts tried:** 5 to 9 layers, with and without ZZ in some layers, and one or two field layers.
 - **Clean-up:** `peephole_circuit` from `baselines/baselines.py`.
-- **Source code:** the fit and search scripts are not published. A rebuild needs the chosen words, which can be read from the circuit.
+- **Source code:** the fit and search scripts are not published. A rebuild needs the chosen words, which can be read from the circuit. The two-qubit block is public: `_bond_block` in `baselines/baselines.py` emits the same gates, and `submissions/baseline-heisenberg-chain-suzuki4-bond-blocks/` uses it in a fourth-order Suzuki formula with nothing fitted but the step count and one precision.
 
 ## Results and tradeoffs
 

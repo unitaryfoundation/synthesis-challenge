@@ -93,9 +93,10 @@ def test_no_page_is_wider_than_a_phone_screen(tmp_path, smoke_circuit, monkeypat
         "```text\n" + "x" * 120 + "\n```\n")
     out = tmp_path / "site"
     board = build.build(out, root=tmp_path / "repo")
-    # The widest row an entry can have: every badge and the longest level, on the home page and its own pages.
+    # The widest row an entry can have: every badge, the longest level and a recipe, on the home page and its own pages.
     for i, e in enumerate(board["entries"].values()):
         e.update(level="significant_record", board_advancing=True, badges=list(BADGE_INFO), merge_index=i,
+                 has_recipe=True,
                  significance={"advances_by": ["t_count", "t_depth"],
                                "significance_witness": "baseline-with-a-long-witness-identifier"})
     (out / "index.html").write_text(site_pages.home_page(board))

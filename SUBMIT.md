@@ -64,7 +64,7 @@ qubits <total qubits, ancillas included>
 <run lines and two-qubit lines>
 ```
 
-The format is strict, and each circuit has exactly one valid text. See [the README](README.md#a-submission) for the grammar and [`starter/`](starter/) for an end-to-end example. The easiest way is the `synth` CLI, which accepts either a JSON gate list (`--gates`) or an OpenQASM 2.0 Clifford+T file (`--qasm`), writes both files, verifies them, and reports whether your circuit advances the Pareto frontier of your local checkout, so pull main first (pass `--dry-run` to test without writing, or `--training-regime general|instance_specific` to record the compiler regime):
+The format is strict: only the order of two-qubit gates on disjoint qubits is yours to choose, and changing it does not make a new circuit. See [the README](README.md#a-submission) for the grammar and [`starter/`](starter/) for an end-to-end example. The easiest way is the `synth` CLI, which accepts either a JSON gate list (`--gates`) or an OpenQASM 2.0 Clifford+T file (`--qasm`), writes both files, verifies them, and reports whether your circuit advances the Pareto frontier of your local checkout, so pull main first (pass `--dry-run` to test without writing, or `--training-regime general|instance_specific` to record the compiler regime):
 
 ```sh
 uv run --frozen python cli/synth.py tasks
