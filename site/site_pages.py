@@ -599,7 +599,7 @@ def _family_figures(receipt):
             P.append(f"<tr><td data-label=Member>{esc(label)}</td><td data-label=Task>{esc(m['task_id'])}</td>"
                      f"<td data-label=Valid>{'yes' if m['passed'] else 'no'}</td>"
                      + "".join(f"<td class=num data-label='{_axis_label(a)}'>{num(res.get(a, '-'))}</td>" for a in axes)
-                     + f"<td class=num data-label=Error>{'-' if err is None else f'{err:.3e}'}</td></tr>")
+                     + f"<td class=num data-label=Error>{'-' if err is None else sci(err)}</td></tr>")
         P.append("</tbody></table>")
     return "".join(P)
 
@@ -627,7 +627,9 @@ def entry_page(board, sid):
     if e.get("family_id"):
         P.append(_family_figures(r))
     else:
-        P.append("<h2>Verified resources</h2>" + field_list(res, lambda k, v: num(v)))
+        # The receipt of an entry checked by a bound counts rotations as its total_gates, not the gates they expand to.
+        shown = {k: v for k, v in res.items() if not (k == "total_gates" and "rotations" in res)}
+        P.append("<h2>Verified resources</h2>" + field_list(shown, lambda k, v: num(v)))
     if r.get("error"):
         P.append("<h2>Verified error</h2>" + field_list(r["error"], error_figure))
     if e.get("badges"):

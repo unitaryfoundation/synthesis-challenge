@@ -1073,7 +1073,7 @@ header.hero .heroid{{font-size:13px;margin:4px 0 10px;overflow-wrap:anywhere}}
 .lvl.baseline{{background:#eee;color:#333}}
 .adv{{font-size:12px;color:{ACCENT};font-weight:700}}
 table.board{{width:100%;border-collapse:collapse;font-size:14px;table-layout:auto}}
-table.board td:first-child{{overflow-wrap:break-word;min-width:14ch}}
+table.board td:first-child{{overflow-wrap:anywhere;min-width:14ch}}
 table.board td{{overflow:visible;white-space:normal}}
 table.board th,table.board td{{padding:6px 8px;border-bottom:1px solid #e5e5e5;text-align:left}}
 table.board td.num,table.board th.num{{text-align:right;font-variant-numeric:tabular-nums}}
@@ -1122,7 +1122,7 @@ table.board td{{flex-wrap:wrap;gap:2px 16px;overflow-wrap:anywhere;text-align:ri
 table.board td>*{{min-width:0}}
 table.board td:first-child{{min-width:0;font-weight:700}}
 }}
-h1,h2,h3,dl.facts dd,code,.note,.fieldnote{{overflow-wrap:anywhere}}
+h1,h2,h3,main p,dl.facts dd,code,.note,.fieldnote{{overflow-wrap:anywhere}}
 dl.facts dd{{min-width:0;margin-left:0}}
 .note pre,.fieldnote pre{{overflow-x:auto}}
 """
