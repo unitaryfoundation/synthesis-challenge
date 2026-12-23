@@ -2,7 +2,7 @@
  "tests/test_attribution.py": 0.1,
  "tests/test_check_added_blobs.py": 0.5,
  "tests/test_check_authorship.py": 1.4,
- "tests/test_check_pr_duplicates.py": 0.5,
+ "tests/test_check_pr_duplicates.py": 8.0,
  "tests/test_check_prose.py": 2.2,
  "tests/test_check_size_budget.py": 0.2,
  "tests/test_check_submission_scope.py": 0.8,
