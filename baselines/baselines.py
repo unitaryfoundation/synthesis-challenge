@@ -36,7 +36,9 @@ that the recipe still reproduces it byte for byte.
 
 A family (families in suite.json) gets the Suzuki formulas of order 2 and 4 with
 each grouping of FAMILY_GROUPINGS, tuned the same way for every member. Only the
-number of steps and one shared precision per member depend on its error.
+number of steps and one shared precision per member depend on its error. The
+grouping "bond-blocks" of the Heisenberg chain has a circuit of its own
+(build_bond_block_circuit), with words from axis_words.py.
 
     python baselines/baselines.py [--task TASK_ID] [--variant NAME]   # tune and write
     python baselines/baselines.py --family FAMILY_ID [--order 4] [--grouping NAME] [--ancillas N]
@@ -60,6 +62,7 @@ ROOT = HERE.parent
 sys.path.insert(0, str(ROOT / "verify"))
 import layout  # noqa: E402
 import verify  # noqa: E402
+from axis_words import AxisWords  # noqa: E402
 from hamiltonian import hamiltonian_matrix  # noqa: E402
 
 SUBMISSIONS = ROOT / "submissions"
@@ -728,8 +731,91 @@ def _shared_suzuki_circuit(task, synth, *, order, grouping, steps, ancillas, pre
     return {"submission_id": submission_id, "task_id": task["id"], "n_qubits": n + ancillas, "gates": gates}
 
 
+# --- bond blocks: the Heisenberg chain with the field inside the bonds ---
+
+BOND_BLOCKS = "bond-blocks"
+_AXIS_WORDS = AxisWords()
+
+
+def heisenberg_chain_terms(task):
+    """(XX + YY couplings, ZZ couplings, fields) of an open chain, or ValueError if the task is not one."""
+    n = task["target_qubits"]
+    c = {p: float(x) for p, x in task["terms"] if set(p) != {"I"}}
+
+    def take(letters, q):
+        return c.pop("I" * q + letters + "I" * (n - q - len(letters)), 0.0)
+    xx, yy, zz = ([take(g + g, q) for q in range(n - 1)] for g in "XYZ")
+    h = [take("Z", q) for q in range(n)]
+    if task["controlled"] or c or xx != yy:
+        raise ValueError(f"{BOND_BLOCKS} needs an uncontrolled open chain with equal XX and YY couplings and Z fields")
+    return xx, zz, h
+
+
+def _axis_word(axis, synth, precision):
+    """V, in time order, with V^dag Z V = axis.sigma: a Clifford+T word, or two exact rotations."""
+    if not isinstance(synth, ExactRz):
+        return simplify_1q(_AXIS_WORDS.synthesize(axis, precision))
+    turn = synth.synthesize_rz(-math.atan2(axis[1], axis[0]))
+    tilt = synth.synthesize_rz(-math.acos(max(-1.0, min(1.0, axis[2]))))
+    return (*turn, "Sdg", "H", *tilt, "H", "S")
+
+
+def _inverse_word(word):
+    return tuple(("RZ", -g[1]) if isinstance(g, tuple) else INV_1Q[g] for g in reversed(word))
+
+
+def _bond_block(q, exchange, zz, difference, word, rz):
+    """exp(-i [exchange (XX + YY) + zz ZZ + difference (Z_q - Z_q+1)]) on qubits q and q + 1.
+
+    After CNOT(q, q+1), qubit q+1 holds the parity of the bond. ZZ is a Z on it. XX + YY
+    and Z_q - Z_q+1 vanish on even parity and are 2X and 2Z of qubit q on odd parity, so
+    they make one parity-controlled gate W = exp(-2i (exchange X + difference Z)). With
+    W = Y (n.sigma) and n.sigma = V^dag Z V, that is V, CZ, V^dag and a controlled Y.
+    """
+    a, d = 2.0 * exchange, 2.0 * difference
+    r = math.hypot(a, d)
+    s = math.sin(r) / r if r else 1.0
+    v = word((d * s, math.cos(r), -a * s))
+    p = q + 1
+    return [["CNOT", q, p], *rz(2.0 * zz, p), *([g, q] for g in v), ["CZ", p, q], *([g, q] for g in _inverse_word(v)),
+            ["Sdg", q], ["CNOT", p, q], ["S", q], ["CNOT", q, p]]
+
+
+def build_bond_block_circuit(task: dict, synth, *, order: int, steps: int, precision=None, submission_id: str = "baseline"):
+    """A Suzuki formula over the even and odd bonds of a Heisenberg chain, with the field inside the bonds.
+
+    The mean field commutes with the rest and is applied once. The other fields are
+    a sum of differences D_q (Z_q - Z_q+1), with D_q the running sum of the fields
+    minus their mean, so each goes into the block of its bond at no extra cost.
+    This leaves two groups instead of three. The formula applies the odd bonds,
+    of which there are fewer, once more than the even ones.
+    """
+    xy, zz, h = heisenberg_chain_terms(task)
+    n, t = task["target_qubits"], float(task["t"])
+    mean = math.fsum(h) / n
+    diff = [math.fsum(h[:q + 1]) - (q + 1) * mean for q in range(n - 1)]
+    words = {}
+
+    def rz(angle, q):
+        return [[g, q] for g in synth.synthesize_rz(angle, precision)]
+
+    def word(axis):
+        if axis not in words:
+            words[axis] = _axis_word(axis, synth, precision)
+        return words[axis]
+
+    gates = [g for q in range(n) for g in rz(2.0 * mean * t, q)]
+    for k, dt in suzuki_schedule(2, t, steps, order):
+        for q in range(1 - k, n - 1, 2):
+            gates += _bond_block(q, xy[q] * dt, zz[q] * dt, diff[q] * dt, word, rz)
+    gates = [["RZ", g[1], g[0][1]] if isinstance(g[0], tuple) else g for g in peephole_circuit(n, gates)]
+    return {"submission_id": submission_id, "task_id": task["id"], "n_qubits": n, "gates": gates}
+
+
 def suzuki_circuit(task, synth, *, ancillas=None, **kw):
-    """The plain circuit, or with a number of ancillas (0 included) the shared one."""
+    """The plain circuit, the one with bond blocks, or with a number of ancillas (0 included) the shared one."""
+    if ancillas is None and kw["grouping"] == BOND_BLOCKS:
+        return build_bond_block_circuit(task, synth, **{k: v for k, v in kw.items() if k != "grouping"})
     if ancillas is None:
         return build_suzuki_circuit(task, synth, **kw)
     return build_shared_suzuki_circuit(task, synth, ancillas=ancillas, **kw)
@@ -915,7 +1001,7 @@ def run(task_ids=None, variants=None, source_revision="unrecorded"):
 
 # --- families ---
 
-FAMILY_GROUPINGS = {"heisenberg_chain": ("pauli-type", "even-odd"), "hubbard_chain": ("even-odd-hopping",)}
+FAMILY_GROUPINGS = {"heisenberg_chain": ("pauli-type", "even-odd", BOND_BLOCKS), "hubbard_chain": ("even-odd-hopping",)}
 FAMILY_METHOD = {2: "second-order Suzuki + gridsynth (Ross-Selinger)", 4: "fourth-order Suzuki + gridsynth (Ross-Selinger)"}
 PRECISION_ROUNDS = 5
 
@@ -1071,6 +1157,7 @@ def _family_circuit(task, synth, recipe, label):
 def family_submission(family, suite, recipe, circuits, *, source_repository, source_revision):
     """{file name: text} of a family baseline."""
     ancillas = recipe.get("ancillas")
+    blocks = recipe["grouping"] == BOND_BLOCKS
     sid = family_baseline_id(family, recipe["order"], recipe["grouping"], ancillas)
     texts = {layout.member_file(m["label"]): verify.dumps_circuit(
         m["task_id"], circuits[m["label"]]["n_qubits"], circuits[m["label"]]["gates"],
@@ -1080,9 +1167,11 @@ def family_submission(family, suite, recipe, circuits, *, source_repository, sou
         "track_id": family["track"], "family_id": family["id"],
         "task_ids": [f"{m['task_id']}@{suite['version']}" for m in family["members"]],
         "submission_id": sid, "authors": [BASELINE_AUTHOR], "baseline": True,
-        "method": {"name": FAMILY_METHOD[recipe["order"]] + (", rotations shared through ancillas" if ancillas else ""),
+        "method": {"name": FAMILY_METHOD[recipe["order"]] + (", rotations shared through ancillas" if ancillas else "")
+                   + (", exchange and field of a bond in one parity-controlled gate" if blocks else ""),
                    "tags": ["commuting-groups"] + (["higher-order-product"] if recipe["order"] > 2 else [])
-                   + (["hamming-weight-phasing"] if ancillas else [])},
+                   + (["hamming-weight-phasing"] if ancillas else [])
+                   + (["symmetry-reduction", "unitary-synthesis"] if blocks else [])},
         "recipe": recipe,
         "artifact": verify.family_artifact({n: verify.sha256_bytes(t.encode("ascii")) for n, t in texts.items()}),
         "provenance": {"source_repository": source_repository, "source_revision": source_revision},
