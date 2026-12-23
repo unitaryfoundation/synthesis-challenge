@@ -54,8 +54,7 @@ def problems(root: pathlib.Path):
                 fp = layout.duplicate_fingerprint({q.name: q.read_bytes() for q in circuits}, unscored)
                 crel = circuits[0].relative_to(root).as_posix() if len(circuits) == 1 else rel
                 if fp in seen_circuits:
-                    out.append(f"{crel}: byte-identical duplicate of {seen_circuits[fp]} "
-                               + ("(same SHA-256)" if len(circuits) == 1 else "at every scored size"))
+                    out.append(f"{crel}: duplicate of {seen_circuits[fp]}: {layout.same_circuit(len(circuits) > 1)}")
                 else:
                     seen_circuits[fp] = crel
     return out

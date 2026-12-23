@@ -1,32 +1,132 @@
 # Provenance: copied from unitaryfoundation/qldpc-challenge
 #   path: verify/test_check_pr_duplicates.py
 #   commit: 738f95693dc8998f7218c45760931ae613e00c85
-#   adapted: SHA-256 fingerprints of circuit.txt instead of code identities; base-branch, same-path and real-fetch tests added
+#   adapted: fingerprints of the circuit files instead of code identities; base-branch, same-path and real-fetch tests added
 """The duplicate check: one circuit, one submission, across the board and the open PRs.
 
 GitHub is faked here except in the last test, which fetches PR heads from a
 local "origin" that serves refs/pull/<n>/head the way GitHub does.
 """
 
+import hashlib
 import os
+import random
 import subprocess
+import time
 
 import check_pr_duplicates as D
+import check_submission_tree
+import layout
 import pytest
+import verify
 
 A = b"synthesis-circuit 1\ntask t\nqubits 1\nH 0\n"
 B = b"synthesis-circuit 1\ntask t\nqubits 1\nT 0\n"
 C = b"synthesis-circuit 1\ntask t\nqubits 1\nS 0\n"
-FP = {k: D.fingerprint(v) for k, v in {"A": A, "B": B, "C": C}.items()}
 
 
-def test_the_fingerprint_is_the_sha256_of_the_bytes():
-    import hashlib
+def fingerprint(data):
+    return layout.duplicate_fingerprint({"circuit.txt": data}, ())
 
-    assert FP["A"] == hashlib.sha256(A).hexdigest()
-    assert FP["A"] != FP["B"]
-    # the grammar forbids other spellings, so any byte change is another circuit here
-    assert D.fingerprint(A.replace(b"\n", b"\r\n")) != FP["A"]
+
+FP = {k: fingerprint(v) for k, v in {"A": A, "B": B, "C": C}.items()}
+
+
+# One circuit in two orders: the gates on qubits 0, 1 and on 2, 3 commute, and each takes its runs along.
+HEADER = b"synthesis-circuit 2\ntask t\nqubits 4\n"
+LEFT, RIGHT, TAIL = b"0 HT\n1 s\nCNOT 0 1\n", b"3 X\nCZ 2 3\n", b"2 H\nCNOT 1 2\n0 T\n3 H\n"
+ORDERED, SWAPPED = HEADER + LEFT + RIGHT + TAIL, HEADER + RIGHT + LEFT + TAIL
+
+
+def test_the_fingerprint_ignores_only_the_order_of_disjoint_two_qubit_gates():
+    assert ORDERED != SWAPPED
+    assert fingerprint(SWAPPED) == fingerprint(ORDERED) == hashlib.sha256(ORDERED).hexdigest()
+    for other in (HEADER + LEFT + TAIL + RIGHT, ORDERED.replace(b"HT", b"TH"), ORDERED.replace(b"task t", b"task u"),
+                  ORDERED.replace(b"qubits 4", b"qubits 5"), ORDERED.replace(b"CNOT 1 2", b"CNOT 2 1")):
+        assert fingerprint(other) != fingerprint(ORDERED), other
+
+
+def test_the_fingerprint_order_is_the_fixed_order_of_dumps_circuit(monkeypatch):
+    """What the standard-library check reorders line by line is what the verifier would write from the gates."""
+    rng = random.Random(5)
+    texts = []
+    for _ in range(40):
+        gates = []
+        for _ in range(rng.randrange(80)):
+            q, r = rng.sample(range(6), 2)
+            name = rng.choice(["H", "S", "Tdg", "CNOT", "CZ"])
+            gates.append([name, q, r] if name in ("CNOT", "CZ") else [name, q])
+        texts.append((gates, verify.dumps_circuit("t", 6, gates).encode()))
+    fixed = verify.FORMATS[verify.CLIFFORD_T]._replace(fixed_order=True)
+    monkeypatch.setitem(verify.FORMATS, verify.CLIFFORD_T, fixed)
+    for gates, text in texts:
+        assert layout.reordered(text) == verify.dumps_circuit("t", 6, gates).encode()
+    assert sum(layout.reordered(text) != text for _, text in texts) > 20
+
+
+def test_every_committed_circuit_survives_reordering_and_no_two_are_equal():
+    paths = sorted((verify.ROOT / "submissions").glob("*/circuit*.txt"))
+    for path in paths:
+        data = path.read_bytes()
+        out = layout.reordered(data)
+        assert sorted(out.split(b"\n")) == sorted(data.split(b"\n")) and layout.reordered(out) == out, path
+        if len(data) < 20_000 and data.startswith(layout.CIRCUIT_MAGIC.encode() + b"\n"):
+            circuit = verify.parse_circuit_text(out)
+            same = verify.parse_circuit_text(data)
+            count = [verify.count_resources(c["n_qubits"], 0, [(g[0], tuple(g[1:])) for g in c["gates"]])
+                     for c in (circuit, same)]
+            assert count[0] == count[1], path
+    assert len({fingerprint(p.read_bytes()) for p in paths}) == len(paths)
+    assert check_submission_tree.problems(verify.ROOT) == []
+
+
+@pytest.mark.parametrize("raw", [
+    b"", b"\n", b"\xff\x00" * 50, HEADER[:-1], b"synthesis-circuit 2\n", b"synthesis-circuit 2\n\n\n\n",
+    SWAPPED[:-1], SWAPPED + b"\n", SWAPPED.replace(b"\n", b"\r\n"), SWAPPED + "0 \u0663\n".encode(),
+    SWAPPED.replace(b"synthesis-circuit 2", b"synthesis-circuit 3"),
+    SWAPPED.replace(b"synthesis-circuit 2", b"synthesis-circuit-rz 1"),
+    b"synthesis-formula 1\n" + SWAPPED,
+    HEADER + RIGHT + LEFT + b"CNOT 1 1\n", HEADER + RIGHT + LEFT + b"CZ 1 0\n",
+    HEADER + RIGHT + LEFT + b"CNOT 1 " + b"9" * 5000 + b"\n",
+    HEADER + b"0 HT\n" + RIGHT + LEFT,  # a run that is not directly before its gate
+    HEADER + RIGHT + b"1 s\n0 HT\nCNOT 0 1\n",  # runs out of operand order
+    HEADER + RIGHT + LEFT + b"1 H\n1 T\n",  # a run that is not maximal
+    HEADER + RIGHT + LEFT + b"3 H\n0 T\n",  # an unsorted tail
+], ids=range(20))
+def test_bytes_the_parser_refuses_are_hashed_as_they_are(raw):
+    """So nothing a PR can write crashes the check, or matches a circuit that is allowed to merge."""
+    with pytest.raises(ValueError):
+        verify.parse_circuit_text(raw)
+    assert layout.reordered(raw) == raw and fingerprint(raw) == hashlib.sha256(raw).hexdigest()
+
+
+def test_an_oversized_file_is_not_reordered(monkeypatch):
+    monkeypatch.setattr(layout, "MAX_CIRCUIT_BYTES", len(SWAPPED))
+    assert layout.reordered(SWAPPED) == ORDERED
+    monkeypatch.setattr(layout, "MAX_CIRCUIT_BYTES", len(SWAPPED) - 1)
+    assert layout.reordered(SWAPPED) == SWAPPED
+
+
+def test_one_pr_can_only_have_so_many_bytes_reordered(monkeypatch):
+    blobs = {f"submissions/x-{i}/circuit.txt": SWAPPED for i in range(3)}
+    fps = D.fingerprints(blobs, 2 * len(SWAPPED))
+    assert list(fps.values()) == [fingerprint(ORDERED)] * 2 + [hashlib.sha256(SWAPPED).hexdigest()]
+    assert set(D.fingerprints(blobs).values()) == {fingerprint(ORDERED)}
+    seen = []
+    monkeypatch.setattr(layout, "reordered", lambda data: seen.append(len(data)) or data)
+    big = SWAPPED + b"CNOT 0 1\n" * (D.MAX_REORDERED_BYTES // 90)
+    D.fingerprints({f"submissions/x-{i}/circuit.txt": big for i in range(40)}, D.MAX_REORDERED_BYTES)
+    assert 0 < sum(seen) <= D.MAX_REORDERED_BYTES
+
+
+def test_reordering_takes_time_in_proportion_to_the_file():
+    """Two-qubit gates in sequence or in parallel, a tenth of the size cap each: well under a second."""
+    parallel = b"".join(b"CNOT %d %d\n" % (q, q + 1) for q in range(998, -1, -2))
+    for body in (b"CNOT 0 1\n", parallel, b"\n", b"0 H\n"):
+        raw = HEADER + body * (layout.MAX_CIRCUIT_BYTES // 10 // len(body))
+        start = time.perf_counter()
+        layout.reordered(raw)
+        assert time.perf_counter() - start < 10  # about 0.4 s; a quadratic step would take minutes
 
 
 def test_only_submission_circuits_count():
@@ -168,6 +268,54 @@ def test_main_refuses_a_copy_of_a_circuit_on_the_base_branch(repo, monkeypatch, 
     assert rc == 1 and "submissions/baseline-b/circuit.txt" in out and "already on the board" in out, out
 
 
+def test_main_refuses_a_reordered_copy_on_the_base_branch_or_in_an_open_pr(repo, monkeypatch, capsys):
+    _write(repo, "submissions/alice-1/circuit.txt", SWAPPED)
+    _git(repo, "commit", "-q", "-am", "a circuit in another gate order")
+    prs = {n: {"author": "a", "title": "t"} for n in (10, 30)}
+    for number, code, level in ((10, 1, "error"), (30, 0, "warning")):
+        _fake_github(monkeypatch, prs, {number: {"submissions/bob-1/circuit.txt": ORDERED}})
+        rc = D.main(["--root", repo, *_ARGS])
+        out = capsys.readouterr().out
+        assert rc == code and f"::{level}::submissions/alice-1/circuit.txt is the same circuit as" in out, out
+        assert "up to the order of two-qubit gates on disjoint qubits" in out and "identical" not in out
+
+    _git(repo, "checkout", "-q", "main")
+    _write(repo, "submissions/bob-1/circuit.txt", ORDERED)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "bob lands first")
+    _git(repo, "checkout", "-q", "pr")
+    _fake_github(monkeypatch, {}, {})
+    assert D.main(["--root", repo, *_ARGS]) == 1
+    assert "submissions/bob-1/circuit.txt, already on the board" in capsys.readouterr().out
+
+
+def test_a_reordered_family_is_refused(repo, monkeypatch, capsys):
+    """Each member may be in its own order; one member that differs makes another entry."""
+    _git(repo, "rm", "-q", "-r", "submissions/alice-1")
+    _write(repo, "submissions/alice-2/circuit.4q.txt", SWAPPED)
+    _write(repo, "submissions/alice-2/circuit.5q.txt", ORDERED)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "a family")
+    prs = {10: {"author": "a", "title": "t"}}
+    theirs = {"submissions/bob-1/circuit.4q.txt": ORDERED, "submissions/bob-1/circuit.5q.txt": SWAPPED}
+    _fake_github(monkeypatch, prs, {10: theirs})
+    assert D.main(["--root", repo, *_ARGS]) == 1
+    out = capsys.readouterr().out
+    assert "submissions/alice-2/ is the same circuit as submissions/bob-1/ in open PR #10" in out, out
+    assert "at every scored size" in out
+    _fake_github(monkeypatch, prs, {10: {**theirs, "submissions/bob-1/circuit.5q.txt": SWAPPED + b"\n"}})
+    assert D.main(["--root", repo, *_ARGS]) == 0
+
+
+def test_the_sweep_of_main_finds_a_reordered_copy(tmp_path):
+    for name, data in (("a", ORDERED), ("b", SWAPPED), ("c", ORDERED.replace(b"HT", b"TH"))):
+        _write(tmp_path, f"submissions/{name}/circuit.txt", data)
+        _write(tmp_path, f"submissions/{name}/submission.json", b"{}\n")
+    found = check_submission_tree.problems(tmp_path)
+    assert len(found) == 1 and found[0].startswith(
+        "submissions/b/circuit.txt: duplicate of submissions/a/circuit.txt: the same gates, up to the order"), found
+
+
 def test_main_compares_with_the_base_tip_not_the_merge_base(repo, monkeypatch, capsys):
     """A copy merged to main after this PR branched is still caught."""
     _git(repo, "checkout", "-q", "main")
@@ -283,6 +431,34 @@ def test_fetch_and_read_real_pull_refs(repo, tmp_path, monkeypatch, capsys):
     assert rc == 1 and "#10 by bob" in out, out
     refs = _git(repo, "for-each-ref", "refs/pr-dup/").decode()
     assert refs == "", "fetched heads are removed again"
+
+
+def test_a_submodule_in_place_of_a_circuit_blocks_nobody_else(repo, tmp_path, monkeypatch, capsys):
+    """An open PR can put a submodule at a circuit's path. It is skipped; that PR's other circuits still count."""
+    origin = str(tmp_path / "origin")
+    _git(str(tmp_path), "clone", "-q", "--bare", repo, origin)
+    other = str(tmp_path / "other")
+    _git(str(tmp_path), "clone", "-q", origin, other)
+    _git(other, "checkout", "-q", "-b", "bob", "origin/main")
+    _git(other, "update-index", "--add", "--cacheinfo", "160000," + "1" * 40 + ",submissions/bob-1/circuit.txt")
+    _git(other, "commit", "-q", "-m", "a submodule")
+    _git(other, "push", "-q", "origin", "HEAD:refs/pull/10/head")
+    _git(repo, "remote", "add", "origin", origin)
+
+    paths = ["submissions/bob-1/circuit.txt"]
+    monkeypatch.setattr(D, "open_prs", lambda repo, exclude: {10: {"author": "bob", "title": "t"}})
+    monkeypatch.setattr(D, "pr_circuits", lambda repo, n: paths)
+    rc = D.main(["--root", repo, *_ARGS])
+    out = capsys.readouterr().out
+    assert rc == 0 and "no circuit of this PR matches" in out, out
+
+    _write(other, "submissions/bob-2/circuit.txt", A)
+    _git(other, "add", "submissions/bob-2")
+    _git(other, "commit", "-q", "-m", "a copy")
+    _git(other, "push", "-q", "origin", "HEAD:refs/pull/10/head")
+    paths.append("submissions/bob-2/circuit.txt")
+    assert D.main(["--root", repo, *_ARGS]) == 1
+    assert "#10 by bob" in capsys.readouterr().out
 
 
 def test_fetching_pr_heads_keeps_a_full_clone_complete(repo, tmp_path, monkeypatch, capsys):
