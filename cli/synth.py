@@ -554,9 +554,23 @@ def _merged_rev(root):
     return "HEAD"
 
 
-def _recent_submissions(root, limit):
+def _history_warnings(root, rev):
+    """Why the merge order and dates read from `rev` cannot be relied on, if they cannot."""
+    if not (root / ".git").exists():
+        return ["not a git checkout: there is no merge history to read"]
+    warnings = []
+    if rev == "HEAD":
+        warnings.append("no upstream main has been fetched, so this reads the history of HEAD, which may list "
+                        "entries that are not merged")
+    if _site_data()._git_is_shallow(root):
+        warnings.append("this is a shallow clone, so merge dates are unknown and the order may be wrong; "
+                        "`git fetch --unshallow` gets the full history")
+    return warnings
+
+
+def _recent_submissions(root, limit, rev):
     """The last `limit` merged entries, newest first, with their figures and what they declare."""
-    order, times = _site_data()._git_submission_history(root, _merged_rev(root))
+    order, times = _site_data()._git_submission_history(root, rev)
     suite = verify.load_suite()
     tasks_by_id = {t["id"]: verify.load_task(t["id"])[0] for t in suite["tasks"]}
     rows = []
@@ -611,16 +625,20 @@ def _fieldnotes(root):
 
 def cmd_recent(args):
     root = pathlib.Path(ROOT)
-    subs = _recent_submissions(root, args.limit)
+    rev = _merged_rev(root)
+    warnings = _history_warnings(root, rev)
+    for w in warnings:
+        print(f"warning: {w}", file=sys.stderr)
+    subs = _recent_submissions(root, args.limit, rev)
     notes = [{k: v for k, v in n.items() if k != "body"} for n in _fieldnotes(root)[:args.limit]]
     if args.json:
-        print(json.dumps({"note": LOCAL_NOTE, "submissions": subs, "fieldnotes": notes}, indent=1))
+        print(json.dumps({"note": LOCAL_NOTE, "warnings": warnings, "submissions": subs, "fieldnotes": notes}, indent=1))
         return 0
     print(f"({LOCAL_NOTE})\n\nRecently merged submissions, newest first:")
     if not subs:
         print("  (none in this checkout's git history)")
     for r in subs:
-        print(f"  {(r['merged_at'] or 'date unknown')[:10]}  {r['submission_id']}{' [baseline]' if r['baseline'] else ''}")
+        print(f"  {(r['merged_at'] or '')[:10] or 'date unknown'}  {r['submission_id']}{' [baseline]' if r['baseline'] else ''}")
         print(f"    {r.get('family_id') or r['task_id']}")
         if "sizes" in r:
             _print_sizes(r["sizes"])

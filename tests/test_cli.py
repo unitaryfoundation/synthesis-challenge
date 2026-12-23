@@ -837,6 +837,41 @@ def test_recent_lists_what_main_merged_newest_first(tmp_path, gates, monkeypatch
             synth.main(["recent", "--limit", bad])
 
 
+def test_recent_warns_when_the_history_is_not_reliable(tmp_path, gates, monkeypatch, capsys):
+    def recent(root):
+        monkeypatch.setattr(synth, "ROOT", root)
+        capsys.readouterr()
+        assert synth.main(["recent", "--json"]) == 0
+        out, err = capsys.readouterr()
+        data = json.loads(out)
+        assert [line.removeprefix("warning: ") for line in err.splitlines()] == data["warnings"]
+        return data
+
+    full = tmp_path / "full"
+    full.mkdir()
+    monkeypatch.setattr(synth, "ROOT", full)
+    git = _git_in(full)
+    git("init", "-q", "-b", "main")
+    assert synth.main(["new", SMOKE, "an-entry", "--gates", str(gates), "--author", "a", "--method", "m",
+                       "--training-regime", "general"]) == 0
+    git("add", "-A")
+    git("commit", "-q", "-m", "entry")
+    git("commit", "-q", "--allow-empty", "-m", "later")
+    # No upstream main to read: HEAD may hold entries nobody merged.
+    (warning,) = recent(full)["warnings"]
+    assert "HEAD" in warning
+    git("update-ref", "refs/remotes/origin/main", "main")
+    assert recent(full)["warnings"] == []
+
+    shallow = tmp_path / "shallow"
+    subprocess.run(["git", "clone", "-q", "--depth", "1", full.as_uri(), str(shallow)], check=True)
+    data = recent(shallow)
+    assert len(data["warnings"]) == 1 and "shallow" in data["warnings"][0]
+    assert [s["merged_at"] for s in data["submissions"]] == [None]
+    assert synth.main(["recent"]) == 0
+    assert "  date unknown  an-entry" in capsys.readouterr().out
+
+
 def test_recent_shows_a_family_entry_at_every_size(monkeypatch, capsys):
     import site_data
     sid = "baseline-hubbard-chain-suzuki4-even-odd-hopping-parallel"
