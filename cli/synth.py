@@ -521,24 +521,6 @@ def cmd_targets(args):
     return 0
 
 
-def cmd_import_qasm(args):
-    raw = _read_input(args.qasm)
-    try:
-        n_qubits, gates = qasm_import.parse_qasm2(raw)
-    except ValueError as e:
-        print(f"FAILED: {e}", file=sys.stderr)
-        return 1
-    rendered = json.dumps(gates) + "\n"
-    if args.out:
-        out_path = pathlib.Path(args.out)
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(rendered, encoding="utf-8")
-        print(f"wrote {len(gates)} gates on {n_qubits} qubits to {out_path}")
-    else:
-        sys.stdout.write(rendered)
-    return 0
-
-
 def cmd_check_rz(args):
     if args.task_id in _family_ids():
         members = verify.load_family(verify.load_suite(), args.task_id)["members"]
@@ -557,6 +539,24 @@ def cmd_check_rz(args):
         return 1
     print(json.dumps(result, indent=1) if args.json else check_rz.describe(result))
     return 0 if result["within_epsilon"] else 1
+
+
+def cmd_import_qasm(args):
+    raw = _read_input(args.qasm)
+    try:
+        n_qubits, gates = qasm_import.parse_qasm2(raw)
+    except ValueError as e:
+        print(f"FAILED: {e}", file=sys.stderr)
+        return 1
+    rendered = json.dumps(gates) + "\n"
+    if args.out:
+        out_path = pathlib.Path(args.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(rendered, encoding="utf-8")
+        print(f"wrote {len(gates)} gates on {n_qubits} qubits to {out_path}")
+    else:
+        sys.stdout.write(rendered)
+    return 0
 
 
 def cmd_new(args):
