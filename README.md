@@ -13,6 +13,7 @@ This README states the rules; the verifier in `verify/` is their binding impleme
 | Try the whole loop on the smoke task | [`starter/`](starter/) | `uv run --frozen python starter/example_trotter.py` |
 | Submit a circuit | [`SUBMIT.md`](SUBMIT.md) | `uv run --frozen python cli/synth.py tasks` |
 | Have an AI agent work on a task | [the prompt in `SUBMIT.md`](SUBMIT.md#contribute-with-an-ai-agent), then [`AGENTS.md`](AGENTS.md) | `uv run --frozen python cli/synth.py frontier <task id> --json` |
+| Search for a better circuit from tested building blocks | [`research/AUTORESEARCH.md`](research/AUTORESEARCH.md) | `uv run --frozen --group dev python research/example.py <task id>` |
 | Learn what has been tried | the board's entry pages, [`notes/`](notes/) and [`fieldnotes/`](fieldnotes/) | `uv run --frozen python cli/synth.py negatives` |
 | Change the verifier, the board or the suite | [`CONTRIBUTING.md`](CONTRIBUTING.md) | `make test` |
 | Cite the challenge | [`CITATION.cff`](CITATION.cff) and [Citing](#citing) | |
@@ -141,6 +142,7 @@ It then verifies each added submission with the base branch's verifier and suite
 | `site/` | the trusted board builder, deployed to GitHub Pages by `.github/workflows/site.yml` |
 | `cli/` | contributor CLI (`synth.py`) and OpenQASM 2.0 Clifford+T importer (`qasm_import.py`) |
 | `starter/` | minimal end-to-end starter script and quickstart guide |
+| `research/` | a search playbook and an untrusted toolkit of circuit building blocks |
 | `baselines/` | the script that tunes and rebuilds the baselines |
 | `submissions/` | every entry, baselines included |
 | `recipes/` | scripts that rebuild some entries byte for byte, checked by the tests |

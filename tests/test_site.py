@@ -15,6 +15,7 @@ import build
 import site_data
 import site_exports
 import site_fonts
+import site_assets
 import site_charts
 import site_pages
 import site_render
@@ -351,6 +352,14 @@ def test_an_entry_checked_by_a_bound_does_not_show_its_rotations_as_total_gates(
 def test_every_receipt_field_has_a_label(smoke_circuit):  # noqa: F811
     receipt = verify.verify_circuit(smoke_circuit)
     assert receipt["passed"] and set(receipt["resources"]) | set(receipt["error"]) <= set(site_pages.FIELD)
+
+
+def test_every_style_names_a_class_the_site_can_emit():
+    css = re.sub(r"/\*.*?\*/|url\([^)]*\)", "", site_assets.CSS + site_assets.SYNTH_CSS, flags=re.S)
+    selectors = " ".join(re.findall(r"[^{}]+(?=\{)", css))
+    source = "".join(p.read_text() for p in (ROOT / "site").glob("*.py") if p.name != "site_assets.py")
+    source += site_assets.HERO_FLOW + site_assets.UF_LOGO
+    assert set(re.findall(r"\.([A-Za-z_][\w-]*)", selectors)) - set(re.findall(r"[A-Za-z_][\w-]*", source)) == set()
 
 
 def test_navigation_marks_the_current_page():
