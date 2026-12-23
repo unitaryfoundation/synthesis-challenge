@@ -1097,6 +1097,15 @@ dl.facts .hint{{color:#666;margin-left:8px}}
 .sizekey svg{{width:26px;height:10px;vertical-align:middle;margin-right:6px}}
 .lead{{font-weight:700}}
 .nobr{{white-space:nowrap}}
+a.term{{color:inherit;text-decoration:underline dotted;text-underline-offset:3px}}
+a.term:hover{{color:{ACCENT};text-decoration-style:solid}}
+table.trace{{border-collapse:collapse;font-size:14px;margin:12px 0}}
+table.trace th,table.trace td{{padding:5px 12px 5px 0;text-align:left;border-bottom:1px solid #e5e5e5}}
+table.trace .num{{text-align:center;font-variant-numeric:tabular-nums}}
+dl.glossary{{max-width:72ch}}
+dl.glossary dt{{font-weight:700;margin-top:14px}}
+dl.glossary dd{{margin:2px 0 0}}
+dl.glossary dt:target,h2:target{{background:#fff59d}}
 .selfrep{{color:#777;font-style:italic}}
 .badge{{display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:600;
  background:#eef7f2;color:{EXACT};border:1px solid #b8e3cd;white-space:nowrap;margin:1px 2px 1px 0}}

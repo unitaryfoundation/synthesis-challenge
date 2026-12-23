@@ -182,7 +182,7 @@ def test_rules_show_the_bar_as_a_percentage(built):
     out, board = built
     rules = (out / "rules.html").read_text()
     assert "at least 5%" in rules and "at least 0.05" not in rules
-    assert "<h2>T-depth</h2>" in rules and "submitted gate order" in rules
+    assert "<h2 id=counting-t-depth>T-depth</h2>" in rules and "submitted gate order" in rules
     assert "<h2>Verified badges</h2>" in rules and "error-headroom" in rules and "verified-current" not in rules
     assert "<p>.</p>" not in rules and ".." not in rules.split("Evolution times")[-1][:400]
 
@@ -358,6 +358,27 @@ def test_navigation_marks_the_current_page():
         assert hero.count("aria-current=page") == 1 and f'href="{path}" aria-current=page' in hero
     assert "aria-current" not in site_render.page_hero("Title", "Lead", "../", path="tasks/x.html")
     assert "aria-current" not in site_render.page_hero("Title", "Lead")
+
+
+def test_t_depth_example_follows_the_verifier():
+    gates = [(name, qubits) for name, qubits, _ in site_pages.T_DEPTH_EXAMPLE]
+    for k, counters in enumerate(site_pages.t_depth_trace(site_pages.T_DEPTH_EXAMPLE, 3), start=1):
+        assert max(counters) == verify.count_resources(3, 0, gates[:k])["t_depth"]
+    res = verify.count_resources(3, 0, gates)
+    assert f"T-depth is {res['t_depth']}. The T-count is {res['t_count']}." in site_pages.t_depth_example()
+
+
+def test_every_link_into_the_rules_page_has_a_target(built):
+    out, _ = built
+    ids = re.findall(r"\bid=([\w-]+)", (out / "rules.html").read_text())
+    assert len(ids) == len(set(ids)) and set(site_pages.GLOSSARY) <= set(ids)
+    linked = set()
+    for page in out.rglob("*.html"):
+        text = page.read_text()
+        linked |= set(re.findall(r"rules\.html#([\w-]+)", text))
+        if page.name == "rules.html":
+            linked |= set(re.findall(r"href='#([\w-]+)'", text))
+    assert {"glossary", "t-count", "level", "counting-t-depth"} <= linked <= set(ids)
 
 
 def test_entry_row_shows_two_qubit_cost_and_the_right_regime():

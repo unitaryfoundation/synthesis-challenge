@@ -193,6 +193,97 @@ def dense_cap_text(task):
     return f"{cap:,}" if isinstance(cap, int) else " / ".join(f"{c:,}" for c in cap)
 
 
+# The Rules page's glossary: {anchor: (term, definition as HTML)}, in reading order. The definitions explain; the rules
+# themselves are the sections above it, which it links to instead of repeating.
+GLOSSARY = {
+    "product-formula": ("Product formula", "An approximation of e<sup>&minus;iHt</sup> by many short evolutions, each "
+                        "under a few terms of H. Trotter and Suzuki formulas are the usual ones. On this gate set each "
+                        "short evolution becomes Clifford gates around rotations, and each rotation a word of H, S and T "
+                        "gates."),
+    "clifford": ("Clifford gate", "H, S, Sdg, X, Y, Z, CNOT and CZ here. Error-correcting codes can usually run them "
+                 "cheaply, so the board reports them but does not rank them."),
+    "t-count": ("T-count", "The number of T and Tdg gates. Each one is expected to use up a specially prepared magic "
+                "state on an error-corrected computer, which makes T gates the main cost."),
+    "t-depth": ("T-depth", "How many T gates must follow one another, when those on separate qubits can run at the same "
+                "time. See <a href='#counting-t-depth'>the rule and an example</a>."),
+    "ancilla": ("Ancilla", "An extra qubit beyond the target's. It starts in |0&#10217; and must return to it. Ancillas "
+                "can lower the T-count or the T-depth."),
+    "error": ("Error, &epsilon;<sub>op</sub>", "The largest distance between the circuit's output and the exact "
+              "evolution's, over all input states and up to one global phase. The target &epsilon; is the most a task "
+              "allows, and the tables show &epsilon;<sub>op</sub>/&epsilon;. A value near 1 is not a fault: it means "
+              "the circuit uses the error it is allowed."),
+    "pareto-frontier": ("Pareto frontier", "The entries that no other entry beats: none is at least as good on "
+                        "T-count, T-depth and ancillas and better on one. Several entries can be on it, each a different "
+                        "trade-off."),
+    "level": ("Level", "Valid, <a href='#record'>record</a> or <a href='#significant-record'>significant record</a>. A "
+              "baseline is a reference circuit pinned by the maintainers."),
+    "witness": ("Witness", "The earlier entry that a significant record is measured against."),
+    "dense-op": ("Dense op", "A run of single-qubit gates on one qubit with at least one H in it. A cap on them keeps "
+                 "verification fast."),
+}
+
+
+def term(anchor, text, rel=""):
+    """`text`, as HTML, linked to its glossary entry."""
+    return f"<a class=term href='{rel}rules.html#{anchor}'>{text}</a>"
+
+
+# The glossary entry of each ranked axis that has one.
+AXIS_TERM = {"t_count": "t-count", "t_depth": "t-depth", "ancillas": "ancilla"}
+
+
+def axis_head(axis, rel=""):
+    label = _axis_label(axis)
+    return term(AXIS_TERM[axis], label, rel) if axis in AXIS_TERM else label
+
+
+# The Rules page's T-depth example, with the reason each gate changes the counters or not.
+T_DEPTH_EXAMPLE = (
+    ("T", (0,), "a T gate adds 1 to its qubit"),
+    ("CNOT", (0, 1), "both qubits take the larger counter, 1"),
+    ("T", (1,), "this T comes after the first one, so qubit 1 reaches 2"),
+    ("T", (2,), "qubit 2 has not met the others, so this T can run alongside the first"),
+    ("H", (2,), "single-qubit Cliffords change nothing"),
+    ("CNOT", (1, 2), "both qubits take the larger counter, 2"),
+)
+
+
+def t_depth_trace(gates, n_qubits):
+    """The counters after each gate, by the rule on the Rules page."""
+    counters, trace = [0] * n_qubits, []
+    for name, qubits, *_ in gates:
+        if name in ("T", "Tdg"):
+            counters[qubits[0]] += 1
+        elif len(qubits) == 2:
+            a, b = qubits
+            counters[a] = counters[b] = max(counters[a], counters[b])
+        trace.append(tuple(counters))
+    return trace
+
+
+def t_depth_example():
+    n = 3
+    trace = t_depth_trace(T_DEPTH_EXAMPLE, n)
+
+    def row(gate, cells, why):
+        return (f"<tr><td data-label=Gate>{gate}</td>"
+                + "".join(f"<td class=num data-label=q{q}>{c}</td>" for q, c in enumerate(cells))
+                + f"<td data-label=Why>{why}</td></tr>")
+
+    before = (0,) * n
+    rows = [row("start", before, "")]
+    for (name, qubits, why), after in zip(T_DEPTH_EXAMPLE, trace):
+        cells = [f"<b>{b}</b>" if a != b else b for a, b in zip(before, after)]
+        rows.append(row(f"<code>{name} {' '.join(map(str, qubits))}</code>", cells, why))
+        before = after
+    t_count = sum(name in ("T", "Tdg") for name, *_ in T_DEPTH_EXAMPLE)
+    return ("<h3>Example</h3><p>Six gates on three qubits, with each qubit's counter after every gate. Bold marks a "
+            "change.</p><table class=trace><thead><tr><th>Gate</th>"
+            + "".join(f"<th class=num>q{q}</th>" for q in range(n)) + "<th>Why</th></tr></thead><tbody>"
+            + "".join(rows) + f"</tbody></table><p>The largest final counter is {max(trace[-1])}, so the T-depth is "
+            f"{max(trace[-1])}. The T-count is {t_count}.</p>")
+
+
 def _shell(title, path, lead, status, rel, description=None, sub=""):
     return [head(f"{title} | Synthesis Challenge" if title != "Synthesis Challenge" else title, rel=rel,
                  path=path, description=description), draft_banner(status), 
@@ -231,11 +322,12 @@ def entry_row(e, rel="", *, axes=frontier.OBJECTIVES, show_tags=False):
             "</tr>")
 
 
-def table_head(axes=frontier.OBJECTIVES, *, show_tags=False):
+def table_head(axes=frontier.OBJECTIVES, rel="", *, show_tags=False):
     """The head of a table of entry_row rows that show `axes`."""
-    return (f"<table class=board{' data-filterable' if show_tags else ''}><thead><tr><th>Entry</th><th>Level</th>"
-            + "".join(f"<th class=num>{_axis_label(a)}</th>" for a in axes)
-            + "<th class=num>2q gates</th><th class=num>2q depth</th><th class=num>&epsilon;<sub>op</sub>/&epsilon;</th>"
+    return (f"<table class=board{' data-filterable' if show_tags else ''}><thead><tr><th>Entry</th><th>{term('level', 'Level', rel)}</th>"
+            + "".join(f"<th class=num>{axis_head(a, rel)}</th>" for a in axes)
+            + "<th class=num>2q gates</th><th class=num>2q depth</th>"
+            f"<th class=num>{term('error', '&epsilon;<sub>op</sub>/&epsilon;', rel)}</th>"
             + ("<th>Method tags</th>" if show_tags else "") + "<th>Authors</th></tr></thead><tbody>")
 
 
@@ -316,7 +408,8 @@ def participate_block():
             "accurately, with fewer T gates: the operations expected to take most of the time and hardware on an "
             "error-corrected quantum computer.</p>"
             f"<section class=participate><h2>Participate</h2><ol class=steps>{items}</ol>"
-            "<p>Questions: <a href='faq.html'>FAQ</a> &middot; <a href='rules.html'>rules</a>.</p></section>")
+            "<p>Questions: <a href='faq.html'>FAQ</a> &middot; <a href='rules.html'>rules</a> &middot; "
+            "<a href='rules.html#glossary'>glossary</a>.</p></section>")
 
 
 def home_page(board):
@@ -421,7 +514,7 @@ def task_page(board, tid):
                 f"{task['max_work']:,} units of work for the bound</dd>"
                 if task.get("check") == "bound" else
                 f"<dt>Caps</dt><dd>{task['max_ancillas']} ancillas, {task['max_gates']:,} gates, "
-                f"{dense_cap_text(task)} dense ops</dd>"
+                f"{dense_cap_text(task)} {term('dense-op', 'dense ops', rel)}</dd>"
                 f"<dt>Ground state</dt><dd>{esc(task['ground_state_energy'])} ({esc(task.get('ground_state_sector', 'lowest over the full space'))})</dd>") +
              f"<dt>Scenario</dt><dd>{prose(task.get('scenario') or 'none stated')}</dd>"
              f"<dt>Task file</dt><dd><a href='{REPO}/suite/tasks/{esc(tid)}.json'>suite/tasks/{esc(tid)}.json</a>"
@@ -429,15 +522,15 @@ def task_page(board, tid):
     if task["role"] != "scored":
         P.append("<p><b>Smoke test:</b> entries here are verified and listed, but this task has no significant "
                  "records.</p>")
-    P.append("<h2>Pareto frontier</h2><p>No listed entry is at least as good on all of "
+    P.append(f"<h2>{term('pareto-frontier', 'Pareto frontier', rel)}</h2><p>No listed entry is at least as good on all of "
              f"{frontier.AXIS_NAME[axes[0]]}, {frontier.AXIS_NAME[axes[1]]} and ancillas and better on one. Ties are co-records.</p>")
-    P.append(table_head(axes) + "".join(entry_row(ents[s], rel, axes=axes) for s in tb["frontier"]) + "</tbody></table>")
+    P.append(table_head(axes, rel) + "".join(entry_row(ents[s], rel, axes=axes) for s in tb["frontier"]) + "</tbody></table>")
     if task["role"] == "scored":
         P.append(reference_comparison(tb, axes, rel))
     P.append("<h2>By ancilla budget</h2><div class=cells>")
     for k, ids in sorted(tb["cells"].items()):
         P.append(f"<details{' open' if k == 0 else ''}><summary>ancillas &le; {k}: {len(ids)} on the "
-                 f"frontier</summary>{table_head(axes)}{''.join(entry_row(ents[s], rel, axes=axes) for s in ids)}</tbody></table>"
+                 f"frontier</summary>{table_head(axes, rel)}{''.join(entry_row(ents[s], rel, axes=axes) for s in ids)}</tbody></table>"
                  "</details>")
     P.append("</div>")
     P.append(f"<h2>Best {frontier.AXIS_NAME[axes[0]]} after each merge</h2>" + (running_best_svg(tb, axis=axes[0]) if any(e["receipt"].get("passed") for e in tb["submissions"]) else
@@ -452,7 +545,7 @@ def task_page(board, tid):
         present_regimes = []  # nothing to tell apart
     if present_regimes:
         P.append(_filter_bar("data-regime", "self-reported regime", [(r, REGIMES[r]) for r in present_regimes]))
-    P.append(table_head(axes, show_tags=True) + "".join(entry_row(e, rel, axes=axes, show_tags=True) for e in all_entries) + "</tbody></table>")
+    P.append(table_head(axes, rel, show_tags=True) + "".join(entry_row(e, rel, axes=axes, show_tags=True) for e in all_entries) + "</tbody></table>")
     if present_tags or present_regimes:
         P.append(TAG_FILTER_SCRIPT)
     P.append(_close(rel))
@@ -704,20 +797,20 @@ def rules_page(board):
              "task's qubit, gate and dense-op caps, returns every ancilla to |0&#10217;, and its phase-invariant "
              f"isometry error plus the pinned numerical margin is at most &epsilon; = {esc(suite['epsilon'])}. "
              f"Error is measured on {esc(suite.get('error_space', 'the full qubit space'))}.</p>")
-    P.append("<h2>Record</h2><p>On the task's Pareto frontier of (T-count, T-depth, ancillas). Ties are "
+    P.append("<h2 id=record>Record</h2><p>On the task's Pareto frontier of (T-count, T-depth, ancillas). Ties are "
              "co-records, and a record loses that status when a later entry beats it. Each ancilla budget "
              "(ancillas &le; k) has its own frontier view.</p>")
-    P.append("<h2>T-depth</h2><p>Computed by the pinned counter rule on the raw circuit in submitted gate order "
+    P.append("<h2 id=counting-t-depth>T-depth</h2><p>Computed by the pinned counter rule on the raw circuit in submitted gate order "
              "(no commutation or simplification): each qubit starts at 0, <code>T</code> and <code>Tdg</code> "
              "increment that qubit's counter by 1, single-qubit Cliffords leave counters unchanged, and every "
              "<code>CNOT</code> or <code>CZ</code> sets both operands' counters to their maximum. T-depth is the "
-             "largest final counter.</p>")
+             "largest final counter.</p>" + t_depth_example())
     P.append("<h2>Merged at</h2><p>The UTC time the entry's directory first appeared on <code>main</code>, "
              "shown on entry pages and exported as <code>merged_at</code>. A time earlier than the previous "
              "entry's is raised to it, so times never go backwards in merge order.</p>")
     P.append("<h2>Board-advancing</h2><p>A record when it merged that did not merely tie an earlier entry, so "
              "it moved the frontier. The flag stays after the entry is beaten.</p>")
-    P.append(f"<h2>Significant record</h2><p>Board-advancing at merge, and against a point of its significance "
+    P.append(f"<h2 id=significant-record>Significant record</h2><p>Board-advancing at merge, and against a point of its significance "
              f"frontier that uses no more ancillas than it does, it cuts T-count by at least {bar} while T-depth "
              f"rises by at most {bar}, or cuts T-depth by at least {bar} while T-count rises by at most {bar}. "
              "The significance frontier is the baselines plus the significant records merged before the entry, "
@@ -742,6 +835,9 @@ def rules_page(board):
     P.append("<h2>Scope</h2><p>Unitary, ancilla-light compilation: measurement, feed-forward, catalysis and "
              "mixed-unitary synthesis are outside the gate set, and qubitization does not fit the 12-qubit "
              "cap.</p>")
+    P.append("<h2 id=glossary>Glossary</h2><dl class=glossary>"
+             + "".join(f"<dt id={anchor}>{name}</dt><dd>{text}</dd>" for anchor, (name, text) in GLOSSARY.items())
+             + "</dl>")
     P.append(_close())
     return "\n".join(P)
 
