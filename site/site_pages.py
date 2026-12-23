@@ -66,7 +66,74 @@ def family_title(family):
 def num(v):
     if v is None:
         return "-"
+    if isinstance(v, float):
+        return f"{v:,.2f}".rstrip("0").rstrip(".")
     return f"{v:,}" if isinstance(v, int) else esc(v)
+
+
+def sci(v):
+    """A small figure as "9.7294 × 10⁻⁴", with every digit of the receipt in its tooltip."""
+    if v == 0:
+        return "0"
+    mantissa, exponent = f"{v:.4e}".split("e")
+    mantissa = mantissa.rstrip("0").rstrip(".")
+    power = f"10<sup>{str(int(exponent)).replace('-', '&minus;')}</sup>"
+    return f"<span title='{esc(v)}'>{power if mantissa == '1' else f'{mantissa} &times; {power}'}</span>"
+
+
+# How an entry's page names a receipt's fields, with a few words on those whose name does not say enough. A field
+# missing here is shown under its own name.
+FIELD = {
+    "t_count": ("T-count", ""),
+    "t_depth": ("T-depth", ""),
+    "rotation_count": ("Rotation count", ""),
+    "rotation_depth": ("Rotation depth", ""),
+    "ancillas": ("Ancillas", ""),
+    "logical_qubits": ("Qubits", "ancillas included"),
+    "clifford_count": ("Clifford gates", ""),
+    "cnot_count": ("CNOT gates", ""),
+    "cz_count": ("CZ gates", ""),
+    "two_qubit_count": ("Two-qubit gates", "CNOT and CZ"),
+    "two_qubit_depth": ("Two-qubit depth", ""),
+    "pauli_layers": ("Pauli layers", "layers of commuting rotations once every Clifford is moved to the end"),
+    "total_gates": ("Total gates", ""),
+    "circuit_depth": ("Circuit depth", "every gate counted"),
+    "toffoli_equivalents": ("Toffoli equivalents", "T-count / 4"),
+    "logical_spacetime_volume": ("Space-time volume", "qubits \u00d7 T-count / 4"),
+    "steps": ("Steps", "of the product formula"),
+    "factors": ("Factors", "in one step"),
+    "rotations": ("Rotations", ""),
+    "epsilon_target": ("Target \u03b5", ""),
+    "achieved_error": ("Error", ""),
+    "numerical_margin": ("Numerical margin", "allowance for floating-point rounding"),
+    "numerical_upper_bound": ("Upper bound", "error plus margin: this must be at most \u03b5"),
+    "numerical_lower_bound": ("Lower bound", "no choice of global phase gives a smaller error"),
+    "unitarity_drift": ("Unitarity drift", "rounding in the simulation"),
+    "ancilla_leakage": ("Ancilla leakage", "largest amplitude left outside the ancillas' |0\u27e9 state"),
+    "optimal_global_phase": ("Global phase", "in radians, the one the error is measured at"),
+    "phase_search": ("Phase search", "how the verifier found that phase"),
+    "certified": ("Certified", "the error is a proven upper bound, not a simulated value"),
+    "formula_bound": ("Product-formula part", "of the error bound"),
+    "word_error": ("Rotation part", "of the error bound"),
+}
+
+
+def field_list(fields, show):
+    """A receipt's fields as a list, each under its FIELD name, with its value set by `show(key, value)`."""
+    rows = []
+    for k, v in fields.items():
+        label, hint = FIELD.get(k, (k, ""))
+        rows.append(f"<dt>{esc(label)}</dt><dd>{show(k, v)}"
+                    + (f" <span class=hint>{esc(hint)}</span>" if hint else "") + "</dd>")
+    return "<dl class=facts>" + "".join(rows) + "</dl>"
+
+
+def error_figure(key, v):
+    if isinstance(v, bool):
+        return "yes" if v else "no"
+    if not isinstance(v, (int, float)):
+        return esc(v)
+    return f"<span title='{esc(v)}'>{v:.4f}</span>" if key == "optimal_global_phase" else sci(v)
 
 
 def percent(bar):
@@ -128,7 +195,8 @@ def dense_cap_text(task):
 
 def _shell(title, path, lead, status, rel, description=None, sub=""):
     return [head(f"{title} | Synthesis Challenge" if title != "Synthesis Challenge" else title, rel=rel,
-                 path=path, description=description), draft_banner(status), page_hero(esc(title), lead, rel, esc(sub))]
+                 path=path, description=description), draft_banner(status), 
+            page_hero(esc(title), lead, rel, esc(sub), path="index.html" if path == "" else path)]
 
 
 def _close(rel=""):
@@ -392,7 +460,13 @@ def task_page(board, tid):
 
 
 def _advances_at(sig):
-    return "; ".join(f"{axis} at {', '.join(map(str, sizes))} qubits" for axis, sizes in sig["advances_at"].items())
+    return "; ".join(f"{frontier.AXIS_NAME.get(axis, axis)} at {', '.join(map(str, sizes))} qubits" for axis, sizes in sig["advances_at"].items())
+
+
+def _advances_by(sig):
+    """The axes an entry advanced, as HTML: a name such as T-count does not break at its hyphen."""
+    return ", ".join(f"<span class=nobr>{esc(frontier.AXIS_NAME.get(axis, axis))}</span>"
+                     for axis in sig.get("advances_by") or [])
 
 
 def _axis_label(axis):
@@ -525,7 +599,7 @@ def _family_figures(receipt):
             P.append(f"<tr><td data-label=Member>{esc(label)}</td><td data-label=Task>{esc(m['task_id'])}</td>"
                      f"<td data-label=Valid>{'yes' if m['passed'] else 'no'}</td>"
                      + "".join(f"<td class=num data-label='{_axis_label(a)}'>{num(res.get(a, '-'))}</td>" for a in axes)
-                     + f"<td class=num data-label=Error>{'-' if err is None else f'{err:.3e}'}</td></tr>")
+                     + f"<td class=num data-label=Error>{'-' if err is None else sci(err)}</td></tr>")
         P.append("</tbody></table>")
     return "".join(P)
 
@@ -553,11 +627,11 @@ def entry_page(board, sid):
     if e.get("family_id"):
         P.append(_family_figures(r))
     else:
-        P.append("<h2>Verified resources</h2><dl class=facts>"
-             + "".join(f"<dt>{esc(k)}</dt><dd>{num(v)}</dd>" for k, v in res.items()) + "</dl>")
+        # The receipt of an entry checked by a bound counts rotations as its total_gates, not the gates they expand to.
+        shown = {k: v for k, v in res.items() if not (k == "total_gates" and "rotations" in res)}
+        P.append("<h2>Verified resources</h2>" + field_list(shown, lambda k, v: num(v)))
     if r.get("error"):
-        P.append("<h2>Verified error</h2><dl class=facts>"
-                 + "".join(f"<dt>{esc(k)}</dt><dd>{esc(v)}</dd>" for k, v in r["error"].items()) + "</dl>")
+        P.append("<h2>Verified error</h2>" + field_list(r["error"], error_figure))
     if e.get("badges"):
         P.append("<h2>Verified badges</h2><dl class=facts>"
                  + "".join(f"<dt>{esc(BADGE_INFO[b][0])}</dt><dd>{esc(BADGE_INFO[b][1])}</dd>"
@@ -567,7 +641,7 @@ def entry_page(board, sid):
         P.append("<h2>Significance</h2><dl class=facts>"
                  f"<dt>Board-advancing</dt><dd>{'yes' if e['board_advancing'] else 'no'}</dd>"
                  f"<dt>Witness</dt><dd>{esc(sig.get('significance_witness') or '-')}</dd>"
-                 f"<dt>Advances by</dt><dd>{esc(', '.join(sig.get('advances_by') or []) or '-')}</dd>"
+                 f"<dt>Advances by</dt><dd>{_advances_by(sig) or '-'}</dd>"
                  + (f"<dt>Advances at</dt><dd>{esc(_advances_at(sig))}</dd>" if sig.get("advances_at") else "")
                  + f"<dt>Reason</dt><dd>{esc(sig.get('reason') or '-')}</dd></dl>")
     if e["baseline"] or e.get("has_recipe"):
@@ -690,7 +764,7 @@ def significant_records_page(board):
                           (family_title(board["families"][e["family_id"]]["family"]), family_href(e["family_id"])))
             P.append(f"<tr><td data-label=Entry><a href='{entry_href(e['id'])}'>{esc(e['id'])}</a></td>"
                      f"<td data-label=Task><a href='{href}' title='{esc(e['task_id'] or e['family_id'])}'>{esc(name)}</a></td>"
-                     f"<td data-label='Advances by'>{esc(', '.join(s['advances_by']))}</td>"
+                     f"<td data-label='Advances by'>{_advances_by(s)}</td>"
                      f"<td data-label=Witness>{esc(s['significance_witness'])}</td>"
                      f"<td class=num data-label='Merge order'>{e['merge_index'] + 1}</td></tr>")
         P.append("</tbody></table>")

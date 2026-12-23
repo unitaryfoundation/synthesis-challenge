@@ -298,6 +298,7 @@ font-family:'Space Mono',ui-monospace,monospace;
 font-size:14px;font-weight:700;padding:7px 14px;
 border:1px solid rgba(255,255,255,.18);border-radius:8px;
 background:rgba(255,255,255,.06)}}
+.topnav a[aria-current]{{background:#fff;color:#111;border-color:#fff}}
 .topnav a:hover{{background:{HILITE};color:#111;border-color:{HILITE}}}
 .stats{{display:flex;gap:40px;margin-top:30px;flex-wrap:wrap}}
 .stat .v{{font-size:30px;font-weight:700;
@@ -593,15 +594,14 @@ table.board{{border-collapse:collapse;width:100%;table-layout:fixed;
 font-size:14px;margin:12px 0}}
 .board th,.board td{{padding:.55rem .9rem;text-align:left;white-space:nowrap;
 border-bottom:1px solid var(--ln)}}
-.board th{{font-size:12px;text-transform:uppercase;letter-spacing:.04em;
-font-family:'Space Mono',ui-monospace,monospace;
-color:var(--mut);cursor:pointer;user-select:none;border-bottom:2px solid var(--ln)}}
+/* Not uppercase: that would turn the epsilon of a header into a capital, which reads as an E. */
+.board th{{font-size:13px;color:var(--mut);border-bottom:2px solid var(--ln)}}
 /* Header stays visible while the rows scroll inside the bounded board box; it
    pins to the top of that scroll container. box-shadow stands in for the bottom
    border, which a collapsed table drops from a sticky cell. */
 .board thead th{{position:sticky;top:0;z-index:3;
 background:var(--bg);box-shadow:0 2px 0 var(--ln)}}
-.board th:hover{{color:var(--ink)}}.board td.num,.board th.num{{text-align:center;
+.board td.num,.board th.num{{text-align:center;
 font-variant-numeric:tabular-nums}}
 .board td.auth{{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 max-width:220px}}
@@ -657,7 +657,7 @@ table.lerpts tr.st-failed td{{color:#b00}}
 .novelty{{display:inline-block;margin-left:7px;font-size:10px;line-height:1;
 padding:3px 6px;border-radius:5px;background:#fef3c7;color:#92400e;
 border:1px solid #fde68a;vertical-align:2px;white-space:nowrap}}
-.board tbody tr{{cursor:pointer}}.board tbody tr:hover{{background:#f6f3fb}}
+.board tbody tr:hover{{background:#f6f3fb}}
 .board tr.fr{{background:#fffbe0}}.board tr.fr td:first-child{{
 box-shadow:inset 3px 0 0 var(--ac)}}
 .board tr.fr:hover{{background:#fff6c4}}
@@ -1073,12 +1073,13 @@ header.hero .heroid{{font-size:13px;margin:4px 0 10px;overflow-wrap:anywhere}}
 .lvl.baseline{{background:#eee;color:#333}}
 .adv{{font-size:12px;color:{ACCENT};font-weight:700}}
 table.board{{width:100%;border-collapse:collapse;font-size:14px;table-layout:auto}}
-table.board td:first-child{{word-break:break-all;min-width:14ch}}
+table.board td:first-child{{overflow-wrap:anywhere;min-width:14ch}}
 table.board td{{overflow:visible;white-space:normal}}
 table.board th,table.board td{{padding:6px 8px;border-bottom:1px solid #e5e5e5;text-align:left}}
 table.board td.num,table.board th.num{{text-align:right;font-variant-numeric:tabular-nums}}
 dl.facts{{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;font-size:14px}}
 dl.facts dt{{font-weight:700}}
+dl.facts .hint{{color:#666;margin-left:8px}}
 .taskgrid{{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}}
 .taskcard{{border:1px solid #e5e5e5;border-radius:10px;padding:14px}}
 .taskcard h3{{margin:0 0 6px;font-size:16px}}
@@ -1095,6 +1096,7 @@ dl.facts dt{{font-weight:700}}
 .sizekey{{display:flex;flex-wrap:wrap;gap:6px 18px;list-style:none;margin:10px 0;padding:0;font-size:13px}}
 .sizekey svg{{width:26px;height:10px;vertical-align:middle;margin-right:6px}}
 .lead{{font-weight:700}}
+.nobr{{white-space:nowrap}}
 .selfrep{{color:#777;font-style:italic}}
 .badge{{display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:600;
  background:#eef7f2;color:{EXACT};border:1px solid #b8e3cd;white-space:nowrap;margin:1px 2px 1px 0}}
@@ -1120,7 +1122,7 @@ table.board td{{flex-wrap:wrap;gap:2px 16px;overflow-wrap:anywhere;text-align:ri
 table.board td>*{{min-width:0}}
 table.board td:first-child{{min-width:0;font-weight:700}}
 }}
-h1,h2,h3,dl.facts dd,code,.note,.fieldnote{{overflow-wrap:anywhere}}
+h1,h2,h3,main p,dl.facts dd,code,.note,.fieldnote{{overflow-wrap:anywhere}}
 dl.facts dd{{min-width:0;margin-left:0}}
 .note pre,.fieldnote pre{{overflow-x:auto}}
 """

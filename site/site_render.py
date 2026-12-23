@@ -306,8 +306,22 @@ def draft_banner(status):
             "the significance bar can still change, and no result here is final.</div></div>")
 
 
-def page_hero(title, lead, rel="", sub=""):
-    """Return the hero banner: brand, title, an optional identifier in small type below it, lead and navigation."""
+NAV = (
+    ("index.html", "Board"),
+    ("significant-records.html", "Significant records"),
+    ("fieldnotes.html", "Fieldnotes"),
+    ("rules.html", "Rules"),
+    ("faq.html", "FAQ"),
+    ("references.html", "References"),
+)
+
+
+def page_hero(title, lead, rel="", sub="", path=None):
+    """Return the hero banner: brand, title, an optional identifier in small type below it, lead and navigation.
+
+    `path` is the page's own path in the site; the navigation marks its link if it has one.
+    """
+    links = "".join(f'<a href="{rel}{p}"{" aria-current=page" if p == path else ""}>{t}</a>' for p, t in NAV)
     return (
         "<header class=hero>" + HERO_FLOW + "<div class=wrap>"
         "<div class=brand>"
@@ -321,13 +335,7 @@ def page_hero(title, lead, rel="", sub=""):
         + (f"<p class=heroid><code>{sub}</code></p>" if sub else "") +
         f"<p>{lead}</p>"
         "<nav class=topnav>"
-        f'<a href="{rel}index.html">Board</a>'
-        f'<a href="{rel}significant-records.html">Significant records</a>'
-        f'<a href="{rel}fieldnotes.html">Fieldnotes</a>'
-        f'<a href="{rel}rules.html">Rules</a>'
-        f'<a href="{rel}faq.html">FAQ</a>'
-        f'<a href="{rel}references.html">References</a>'
-        f'<a href="{REPO_ROOT}">{GH_ICON}GitHub</a>'
+        f'{links}<a href="{REPO_ROOT}">{GH_ICON}GitHub</a>'
         "</nav>"
         "</div></header>"
     )

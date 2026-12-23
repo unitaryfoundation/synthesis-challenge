@@ -35,9 +35,9 @@ CLEAN_ANCILLA_TOL = 1e-12
 # every entry when it is built, so "passes the current verifier" is what
 # `passed` already says and is not a badge.
 BADGE_INFO = {
-    "error-headroom": ("<=0.98 eps", "Verified error upper bound is at most 0.98 of epsilon"),
+    "error-headroom": ("\u2264 0.98 \u03b5", "Verified error upper bound is at most 0.98 of \u03b5"),
     "zero-ancilla": ("0 ancillas", "Verified ancilla-free circuit"),
-    "clean-ancilla": ("clean ancillas", "Ancillas uncomputed with verified leakage <= 1e-12"),
+    "clean-ancilla": ("clean ancillas", "Ancillas uncomputed with verified leakage \u2264 10\u207b\u00b9\u00b2"),
 }
 
 
