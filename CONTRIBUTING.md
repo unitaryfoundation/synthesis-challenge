@@ -64,14 +64,14 @@ A family is an entry of `families` in `suite/suite.json`. It has an `id`, `track
 
 The status is `draft` or `open`:
 
-- **Draft:** members, fields, time and caps can still change. The verifier accepts only baselines.
+- **Draft:** members, fields, time and caps can still change. The verifier accepts only baselines. A maintainer may also retire a baseline of a draft family that a newer baseline of the same formula and grouping beats on T-count and T-depth, without more ancillas: it would only add a point below the frontier. Once the family opens, its baselines stay like any other entry.
 - **Open:** the members never change. Adding, removing or altering one would change what every merged entry was compared on, so a changed family is a new family with a new id, and the old one stays on the board. Adding a 12-qubit member later works the same way.
 
 All members share one `t`, chosen for the family. The rule that sets `t` for a single task gives a different time at each size, and then the figures would mix the effect of size with the effect of time.
 
 Give a size several members, such as different random fields, and an entry's figure there is the worst of them. `verify.load_family` refuses a malformed family. A family entry is verified one member after another, and the pull-request check stops after 10 minutes, so the members' caps must fit that together. `suite/generate/build_suite.py` writes the members' task files, and `calibration/calibrate_caps.py` measures each member and the family's total.
 
-`python baselines/baselines.py --family <family id>` tunes the family baselines: Suzuki formulas of order 2 and 4 with each grouping of the model. Add `--member 8q` to tune one member and print its recipe without writing anything. Members can be tuned at the same time this way, and `--recipes <output files>` then writes the baselines.
+`python baselines/baselines.py --family <family id>` tunes the family baselines: Suzuki formulas of order 2 and 4 with each grouping of the model. `--ancillas 0` runs the rotations of a group in parallel, and `--ancillas 1` or `2` also shares them through that many ancillas; this needs `--grouping even-odd` (Heisenberg) or `even-odd-hopping` (Hubbard). Add `--member 8q` to tune one member and print its recipe without writing anything. Members can be tuned at the same time this way, and `--recipes <output files>` then writes the baselines.
 
 A task or family may set `gate_set` to `clifford+rz`. Its circuits then use `RZ` with an angle in place of T gates, in the format [`README.md`](README.md#cliffordrz-circuits) describes, and are ranked on rotation count, rotation depth and ancillas. All members of a family use one gate set, and the two gate sets are never ranked together.
 

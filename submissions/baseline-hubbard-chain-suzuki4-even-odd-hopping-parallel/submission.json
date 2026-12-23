@@ -10,7 +10,7 @@
   "lattice-evolution.hubbard-chain-8q-t0.97-eps1e-3@0.1.0",
   "lattice-evolution.hubbard-chain-10q-t0.97-eps1e-3@0.1.0"
  ],
- "submission_id": "baseline-hubbard-chain-suzuki4-even-odd-hopping",
+ "submission_id": "baseline-hubbard-chain-suzuki4-even-odd-hopping-parallel",
  "authors": [
   "@mathysrennela"
  ],
@@ -26,22 +26,23 @@
   "script": "baselines/baselines.py",
   "order": 4,
   "grouping": "even-odd-hopping",
+  "ancillas": 0,
   "members": {
    "4q": {
     "steps": 3,
-    "rotation_precision": 7.781234831047754e-05
+    "rotation_precision": 7.781234831049886e-05
    },
    "6q": {
     "steps": 3,
-    "rotation_precision": 1.2576302937294422e-05
+    "rotation_precision": 2.132584738971464e-05
    },
    "8q": {
     "steps": 4,
-    "rotation_precision": 1.0031325619940185e-05
+    "rotation_precision": 1.684062975786089e-05
    },
    "10q": {
     "steps": 4,
-    "rotation_precision": 9.75233438071757e-06
+    "rotation_precision": 7.197174087281042e-06
    }
   },
   "pygridsynth": "2.0.0",
@@ -50,16 +51,16 @@
  "artifact": {
   "kind": "synthesis-circuit-family",
   "path": ".",
-  "sha256": "2d265ee1ddecf003fa7264deb77094f6d9a1653f47c497016b64b62ce592870a",
+  "sha256": "6691af4de5f71e4f44c511bafc6208c35d39781235a319e68da4c3da5290b32a",
   "files": {
-   "circuit.10q.txt": "079a1605d054926e01cca713bc680303d8aa5eb2ddbb02d0cb6177ec7e7a44d3",
-   "circuit.4q.txt": "9c3d41f15687380b9711e3aa1ccdeff2b7433c7f1d9bc284649a80909827650a",
-   "circuit.6q.txt": "cdb8023244388c780bdc9c5efdd5ca220259da8cfab7a9dbf860100a3950e092",
-   "circuit.8q.txt": "75c5e58fe00243703f45a1f72d6633f83bf1500e3090385d6bbfc905cca4f8ed"
+   "circuit.10q.txt": "5de31810b8f74b53f1deb6cfbd4e7b2ae744a23299768feaab7c0c911037bd1c",
+   "circuit.4q.txt": "e0a06c9793d43f5a92eacb8dca172d291bb95b0572b0593108623726d0df0cc7",
+   "circuit.6q.txt": "60cdc5519f67b57530da6c1bef1f8a6d888348358bcb9f7674c489750c622065",
+   "circuit.8q.txt": "65d9c13b522fb93d0f8c176efa58b7852a0e3695f60ea30382871ea4beae6737"
   }
  },
  "provenance": {
   "source_repository": "https://github.com/unitaryfoundation/synthesis-challenge",
-  "source_revision": "dc3fe898f66e44e61cc1ff5380fc62f5bb40b8d3"
+  "source_revision": "f7921f37eb11136df60245de0aaa8ba78c811573"
  }
 }

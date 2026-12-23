@@ -14,7 +14,7 @@
   "lattice-evolution.heisenberg-chain-10q-f2-t0.4-eps1e-3@0.1.0",
   "lattice-evolution.heisenberg-chain-10q-f3-t0.4-eps1e-3@0.1.0"
  ],
- "submission_id": "baseline-heisenberg-chain-suzuki4-even-odd",
+ "submission_id": "baseline-heisenberg-chain-suzuki4-even-odd-parallel",
  "authors": [
   "@mathysrennela"
  ],
@@ -30,38 +30,39 @@
   "script": "baselines/baselines.py",
   "order": 4,
   "grouping": "even-odd",
+  "ancillas": 0,
   "members": {
    "4q": {
     "steps": 2,
-    "rotation_precision": 3.3259712518655975e-05
+    "rotation_precision": 3.0508333911297738e-05
    },
    "6q": {
     "steps": 3,
-    "rotation_precision": 1.1195319934860414e-05
+    "rotation_precision": 1.4505627114043543e-05
    },
    "8q-f1": {
     "steps": 3,
-    "rotation_precision": 8.835433914923287e-06
+    "rotation_precision": 1.0606817342645466e-05
    },
    "8q-f2": {
     "steps": 3,
-    "rotation_precision": 9.522258509112301e-06
+    "rotation_precision": 1.0483357201133187e-05
    },
    "8q-f3": {
     "steps": 3,
-    "rotation_precision": 9.689186040112843e-06
+    "rotation_precision": 1.3433004875321887e-05
    },
    "10q-f1": {
     "steps": 3,
-    "rotation_precision": 5.668741475623273e-06
+    "rotation_precision": 4.698461184699953e-06
    },
    "10q-f2": {
     "steps": 3,
-    "rotation_precision": 5.838507470760252e-06
+    "rotation_precision": 9.123484519828116e-06
    },
    "10q-f3": {
     "steps": 3,
-    "rotation_precision": 5.959900373623846e-06
+    "rotation_precision": 6.715936546640554e-06
    }
   },
   "pygridsynth": "2.0.0",
@@ -70,20 +71,20 @@
  "artifact": {
   "kind": "synthesis-circuit-family",
   "path": ".",
-  "sha256": "45e1d845ec1e20aa7c484a30450ff5a3258abccf79db5505e287b6fdcaf40365",
+  "sha256": "10da2d752db094b75fb88a4cab324a1d3a3f108330ca9dbb907030d88b1e1780",
   "files": {
-   "circuit.10q-f1.txt": "f1c27c87e0b2fc5d9f0cad79e5d09ed1c2330b7f551671c582488f51e019e787",
-   "circuit.10q-f2.txt": "c998a8e6035c602d298ad4a0bbc465b65a5bde3a17e6578f49049de92f95aa01",
-   "circuit.10q-f3.txt": "1454df6e8e1b74dff69039d1f11ade5be9b5ebf324f8fba61bb35908b9715474",
-   "circuit.4q.txt": "2b6f369c3ee349cbdc80ee0146f5216f751f69eb92d32617a96637376bf0306b",
-   "circuit.6q.txt": "98f917f45d16a1384a047350705530e0ae9d11577d4ed33bdfa9d24233a8e357",
-   "circuit.8q-f1.txt": "b090c8444124b09863614fed7adaee15924921d959d7575050ca4e1a6a95c0bc",
-   "circuit.8q-f2.txt": "e455a1a9d90b4b23246700d91e371e0f20da1503c02d4f02c56bb1b4ee5a282d",
-   "circuit.8q-f3.txt": "b2e8411c372155d2d07aba051c9ad88ac1fb468167d6d9ad76738baeaa00e6e6"
+   "circuit.10q-f1.txt": "a5295634003807b7df862d230ef8c0ca740907948af97b8eeb9a4cfbe0c3da75",
+   "circuit.10q-f2.txt": "a1e7b26404f4a4f63101b1c1fa575dafc62303cc43ad35c8d520f1316c2ab2e3",
+   "circuit.10q-f3.txt": "3ab92b3eeaa4b6d42b0d312c84067726faa4cfa98b7838963c52f2cd9b6453ac",
+   "circuit.4q.txt": "2bab7ea5251b9fef5375ce3bf4d7ab4976ab701cc70f1d429bcb28d798bfbc2f",
+   "circuit.6q.txt": "e0e345247ed0917a0f9ec86595a0f13b0bdd1ddc0c2a1c8b94d1102d152a4836",
+   "circuit.8q-f1.txt": "1fb94dcae1d21fc94a6efa713907c4adfb5e639bf683ee1f957588c9002fa55f",
+   "circuit.8q-f2.txt": "7bc2a7da2e7649b0bb5d86433968873b8ed52e6a9384f391971847e8d3a5fe44",
+   "circuit.8q-f3.txt": "c9be64dc50c3d9df2a46614becb8a99a08895190983fa8b2b5ba48a4e804cbb0"
   }
  },
  "provenance": {
   "source_repository": "https://github.com/unitaryfoundation/synthesis-challenge",
-  "source_revision": "dc3fe898f66e44e61cc1ff5380fc62f5bb40b8d3"
+  "source_revision": "f7921f37eb11136df60245de0aaa8ba78c811573"
  }
 }
