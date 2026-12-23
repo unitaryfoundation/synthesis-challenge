@@ -559,6 +559,25 @@ def cmd_import_qasm(args):
     return 0
 
 
+def _formula_text(task, path):
+    """The canonical formula file from JSON {"steps", "order", "factors": [[[string, coefficient, word], ...], ...]}.
+
+    A string is written like "X3Y4" and a word over H S s X Y Z T t, as in the file (verify/certified.py).
+    """
+    import certified
+    data = json.loads(pathlib.Path(path).read_text())
+    lines = [certified.MAGIC, f"task {task['id']}", f"steps {data['steps']}", f"order {data['order']}"]
+    for factor in data["factors"]:
+        lines.append("factor")
+        lines += [f"{string} {float(c)!r} {word or '-'}" for string, c, word in factor]
+    text = "\n".join(lines) + "\n"
+    try:
+        certified.parse(text, path)
+    except ValueError as e:
+        sys.exit(f"{path}: {e}")
+    return text
+
+
 def cmd_new(args):
     import check_authorship
 
@@ -583,7 +602,11 @@ def cmd_new(args):
         artifact = verify.family_artifact({n: verify.sha256_bytes(t.encode("ascii")) for n, t in texts.items()})
     else:
         task, _ = verify.load_task(args.task_id)
-        text = _circuit_text(task, *_load_gates(args.qasm or args.gates, qasm=bool(args.qasm)))
+        if (task.get("check") == "bound") != bool(args.formula):
+            sys.exit(f"{args.task_id} is " + ("checked by a bound: give its formula with --formula"
+                                              if not args.formula else "not checked by a bound: give a circuit"))
+        text = (_formula_text(task, args.formula) if args.formula else
+                _circuit_text(task, *_load_gates(args.qasm or args.gates, qasm=bool(args.qasm))))
         texts = {verify.CIRCUIT_FILE: text}
         track, task_ids = task["track"], [task["id"]]
         artifact = {"kind": verify.CIRCUIT_KIND, "path": verify.CIRCUIT_FILE,
@@ -853,6 +876,8 @@ def main(argv=None):
     src = p.add_mutually_exclusive_group(required=True)
     src.add_argument("--gates", help="JSON file: a list of gates such as [\"H\", 0] or [\"CNOT\", 0, 1]")
     src.add_argument("--qasm", help="OpenQASM 2.0 file using the Clifford+T gate set")
+    src.add_argument("--formula", help="for a task checked by a bound: JSON with steps, order and factors, each a "
+                                       "list of [Pauli string such as \"X3Y4\", coefficient, word]")
     src.add_argument("--member", action="append", metavar="LABEL=PATH",
                      help="for a family: the circuit of one member, as OpenQASM if the path ends in .qasm and as a "
                           "JSON gate list otherwise; repeat for every member")

@@ -1,0 +1,184 @@
+"""Entries checked by a provable bound (verify/certified.py): the format, the bound's soundness, and what is refused."""
+
+import json
+import math
+import pathlib
+import sys
+
+import numpy as np
+import pytest
+import scipy.linalg
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "spikes"))
+import baselines  # noqa: E402
+import certified  # noqa: E402
+import certified_bound as spike  # noqa: E402
+import verify  # noqa: E402
+from hamiltonian import hamiltonian_matrix  # noqa: E402
+
+FIELD = [0.31, -0.84, 0.57, -0.12, 0.93, -0.46]
+TASK_ID = "lattice-evolution.heisenberg-chain-100q-t0.4-eps1e-3"
+
+
+def small_task(t=0.4):
+    n = len(FIELD)
+    terms = [t for part in spike.heisenberg_chain(n, FIELD) for t in part]
+    return {"id": "small", "target_qubits": n, "system_qubits": n, "t": t, "epsilon": 1e-3, "terms": terms,
+            "max_terms": 5000, "max_work": 10 ** 7, "model": "heisenberg_chain", "check": "bound"}
+
+
+def small_formula(task, steps=4, precision=1e-6):
+    return baselines.certified_formula(task, baselines.GridSynth(), order=4, grouping="even-odd", middle=2,
+                                       steps=steps, precision=precision)
+
+
+def test_a_formula_has_one_spelling():
+    f = small_formula(small_task())
+    text = certified.dumps("small", f)
+    parsed = certified.parse(text, "f")
+    assert parsed["task_id"] == "small" and certified.dumps("small", parsed["formula"]) == text
+    lines = text.split("\n")
+    term = next(i for i, line in enumerate(lines) if line.startswith("X0X1 "))
+    coefficient = lines[term].split(" ")[1]
+    for bad in (lines[term].replace("X0X1", "X1X0"), lines[term].replace(coefficient, coefficient + "0"),
+                lines[term].replace("X0X1", "X00X1"), lines[term] + " ", lines[term].rsplit(" ", 1)[0] + " HQ"):
+        with pytest.raises(ValueError):
+            certified.parse("\n".join(lines[:term] + [bad] + lines[term + 1:]), "f")
+    with pytest.raises(ValueError, match="no term"):
+        certified.parse(text + "factor\n", "f")
+    with pytest.raises(ValueError, match="at most"):
+        certified.parse(text.replace("order 6", "order 9"), "f")
+
+
+def test_the_word_error_is_the_distance_from_the_rotation_up_to_a_phase():
+    rng = np.random.default_rng(3)
+    mats = {k: np.array(v, dtype=complex) for k, v in certified._GATE.items()}
+    for _ in range(50):
+        word = "".join(rng.choice(list("HSsXYZTt"), size=rng.integers(0, 30)))
+        c = float(rng.uniform(-2, 2))
+        M = np.eye(2, dtype=complex)
+        for letter in word:
+            M = mats[letter] @ M
+        R = np.diag([np.exp(-1j * c), np.exp(1j * c)])
+        phases = np.angle(np.linalg.eigvals(M @ R.conj().T))
+        gap = abs((phases[0] - phases[1] + math.pi) % (2 * math.pi) - math.pi)
+        assert certified.word_error(word, c) == pytest.approx(2 * math.sin(gap / 4), abs=1e-9)
+    synth = baselines.GridSynth()
+    word = "".join(verify.GATE_LETTER[g] for g in synth.synthesize_rz(0.3, 1e-8))
+    assert certified.word_error(word, 0.15) <= 1e-8
+
+
+def test_the_certificate_bounds_the_true_error_of_the_circuit():
+    """On six qubits the circuit the formula stands for can be built: every word between a Clifford.
+
+    A word is a I + b Z + c X + d Y. A Clifford that maps Z on its qubit to the term's string P maps X to some
+    string Q that anticommutes with P, and Y = i X Z to i Q P, which gives the gadget without building the Clifford.
+    """
+    task = small_task()
+    n = task["target_qubits"]
+    f = small_formula(task, steps=3, precision=1e-4)
+    cert = certified.certify(f, task)
+    mats = {k: np.array(v, dtype=complex) for k, v in certified._GATE.items()}
+    eye = np.eye(2 ** n, dtype=complex)
+    step = eye
+    for factor in f.factors:
+        for x, z, _, word in factor:
+            letters = ["IXZY"[(x >> q & 1) + 2 * (z >> q & 1)] for q in range(n)]
+            q = next(i for i, ch in enumerate(letters) if ch != "I")
+            P = hamiltonian_matrix(n, [("".join(letters), 1.0)])
+            Q = hamiltonian_matrix(n, [("I" * q + ("X" if letters[q] == "Z" else "Z") + "I" * (n - q - 1), 1.0)])
+            M = np.eye(2, dtype=complex)
+            for letter in word:
+                M = mats[letter] @ M
+            a, b = (M[0, 0] + M[1, 1]) / 2, (M[0, 0] - M[1, 1]) / 2
+            c, d = (M[0, 1] + M[1, 0]) / 2, 1j * (M[0, 1] - M[1, 0]) / 2
+            step = (a * eye + b * P + c * Q + d * 1j * Q @ P) @ step
+    assert np.allclose(step.conj().T @ step, eye, atol=1e-9)
+    U = scipy.linalg.expm(-1j * task["t"] * hamiltonian_matrix(n, task["terms"]))
+    ph = np.sort(np.angle(np.linalg.eigvals(U.conj().T @ np.linalg.matrix_power(step, f.steps))))
+    arc = 2 * math.pi - float(np.max(np.diff(np.concatenate([ph, [ph[0] + 2 * math.pi]]))))
+    exact = 2 * math.sin(arc / 4)
+    assert 0 < exact <= cert["certified_error"]
+    assert cert["certified_error"] == pytest.approx(cert["formula_bound"] + cert["word_error"])
+
+
+def test_the_bound_is_the_spike_bound_and_holds_for_exact_rotations():
+    task = small_task()
+    n = task["target_qubits"]
+    f = small_formula(task, steps=1, precision=None)
+    factors = [{(x, z): c for x, z, c, _ in fac} for fac in f.factors]
+    got = certified.formula_bound(factors, certified.hamiltonian(task), 5, certified._Work(10 ** 9))
+    S = np.eye(2 ** n, dtype=complex)
+    for fac in f.factors:
+        B = sum(c * hamiltonian_matrix(n, [("".join("IXZY"[(x >> q & 1) + 2 * (z >> q & 1)] for q in range(n)), 1.0)])
+                for x, z, c, _ in fac)
+        S = scipy.linalg.expm(-1j * B) @ S
+    exact = np.linalg.norm(S - scipy.linalg.expm(-1j * task["t"] * hamiltonian_matrix(n, task["terms"])), 2)
+    assert exact <= got
+    ops = [spike.operator(p) for p in spike.heisenberg_chain(n, FIELD)]
+    ops.insert(1, ops.pop(2))
+    H = {}
+    for o in ops:
+        H = spike.add(H, o)
+    want = spike.bound(spike.formula_bound(spike.suzuki(ops, 4), H, 5), task["t"], 1)
+    assert got == pytest.approx(want, rel=1e-6)
+
+
+def test_what_the_structure_check_and_the_caps_refuse():
+    task = small_task()
+    f = small_formula(task)
+    certified.structure(f, task)
+    x, z, c, w = f.factors[0][0]
+    clash = certified.Formula(f.steps, f.order, [[*f.factors[0], (1, 2, c, w)], *f.factors[1:]])  # Y0X1 against X0X1
+    with pytest.raises(ValueError, match="does not commute"):
+        certified.structure(clash, task)
+    with pytest.raises(ValueError, match="twice"):
+        certified.structure(certified.Formula(1, 6, [[(x, z, c, w), (x, z, c, w)]]), task)
+    with pytest.raises(ValueError, match="not below"):
+        certified.structure(certified.Formula(1, 6, [[(1 << 6, 0, c, w)]]), task)
+    with pytest.raises(ValueError, match="cap"):
+        certified.structure(f, {**task, "max_terms": 10})
+    with pytest.raises(certified.WorkCap):
+        certified.certify(f, {**task, "max_work": 1000})
+
+
+def test_a_missing_term_or_a_loose_word_fails_the_certificate():
+    task = small_task()
+    good = small_formula(task, steps=8)
+    assert certified.certify(good, task)["certified_error"] <= task["epsilon"]
+    dropped = certified.Formula(good.steps, good.order, [good.factors[0][1:], *good.factors[1:]])
+    assert certified.certify(dropped, task)["certified_error"] > 0.05
+    x, z, c, _ = good.factors[0][0]
+    loose = certified.Formula(good.steps, good.order, [[(x, z, c, ""), *good.factors[0][1:]], *good.factors[1:]])
+    assert certified.certify(loose, task)["certified_error"] > task["epsilon"]
+
+
+def test_the_figures_follow_the_words_and_the_layout():
+    f = certified.Formula(3, 2, [[(1, 0, 0.1, "TT"), (2, 0, 0.1, "TTTt"), (3, 3, 0.1, "T")], [(0, 1, 0.2, "HTH")]])
+    r = certified.resources(f, 4)
+    # X0 and X1 share a layer of depth 4, Y0Y1 follows them with depth 1, and the second factor adds 1.
+    assert (r["t_count"], r["t_depth"], r["ancillas"], r["rotations"]) == (3 * 8, 3 * 6, 0, 12)
+
+
+def test_a_task_takes_only_its_own_kind_of_entry():
+    task, _ = verify.load_task(TASK_ID)
+    circuit = {"task_id": TASK_ID, "n_qubits": 100, "gates": [["H", 0]]}
+    with pytest.raises(ValueError, match="takes a formula"):
+        verify.validate_circuit_structure(circuit, task, verify.load_suite())
+    small, _ = verify.load_task("molecular-evolution.h2-4q-uncontrolled-t1.5-eps1e-3")
+    formula = {"task_id": small["id"], "kind": certified.KIND, "formula": certified.Formula(1, 2, [[(1, 0, 0.1, "T")]])}
+    with pytest.raises(ValueError, match="takes a circuit"):
+        verify.validate_circuit_structure(formula, small, verify.load_suite())
+    r = verify.verify_circuit_bytes(certified.dumps(TASK_ID, certified.Formula(1, 2, [[(1, 0, 0.1, "T")]])).encode())
+    assert not r["passed"] and "certified error" in r["reason"] and r["verification"]["method"] == verify.BOUND_METHOD
+
+
+def test_the_committed_baselines_name_their_recipes():
+    for d in sorted((ROOT / "submissions").glob("baseline-*-certified")):
+        env = json.loads((d / verify.ENVELOPE_FILE).read_text())
+        task, _ = verify.load_task(env["task_ids"][0].partition("@")[0])
+        assert task["check"] == "bound" and env["recipe"]["check"] == "bound"
+        assert d.name == baselines.certified_baseline_id(task, env["recipe"]["order"])
+        parsed = verify.parse_circuit_text((d / verify.CIRCUIT_FILE).read_bytes())
+        assert parsed["formula"].steps == env["recipe"]["steps"]
