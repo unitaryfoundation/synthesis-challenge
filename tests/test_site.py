@@ -337,6 +337,16 @@ def test_receipt_figures_are_labelled_and_keep_their_digits():
     assert site_pages.error_figure("certified", True) == "yes"
 
 
+def test_an_entry_checked_by_a_bound_does_not_show_its_rotations_as_total_gates(built):
+    _, board = built
+    e = board["entries"]["alpha-entry"]
+    assert "<dt>Total gates</dt>" in site_pages.entry_page(board, "alpha-entry")
+    res = {**e["receipt"]["resources"], "rotations": 7, "total_gates": 7}
+    entries = {**board["entries"], "alpha-entry": {**e, "receipt": {**e["receipt"], "resources": res}}}
+    page = site_pages.entry_page({**board, "entries": entries}, "alpha-entry")
+    assert "<dt>Rotations</dt><dd>7</dd>" in page and "Total gates" not in page
+
+
 def test_every_receipt_field_has_a_label(smoke_circuit):  # noqa: F811
     receipt = verify.verify_circuit(smoke_circuit)
     assert receipt["passed"] and set(receipt["resources"]) | set(receipt["error"]) <= set(site_pages.FIELD)

@@ -30,6 +30,7 @@ import frontier
 import layout
 import site_charts
 import site_data
+import site_pages
 import verify
 import verify_changed
 
@@ -182,6 +183,7 @@ def test_a_family_entry_goes_from_new_to_the_board(entry, repo, tmp_path, gate_l
     assert [e["id"] for e in fam["submissions"]] == ["chain-a", "chain-b"]
     page = (tmp_path / "site" / "entries" / "chain-a.html").read_text()
     assert FAMILY in page and "circuit.3q-f2.txt" in page and f"{by_size[4]['resources']['t_count']:,}" in page
+    assert all(site_pages.sci(m["error"]["achieved_error"]) in page for m in r["members"].values())
     check_family_page_and_exports(tmp_path / "site", board, r, by_size)
 
     assert "<h2>Families</h2>" in (tmp_path / "site" / "rules.html").read_text()
