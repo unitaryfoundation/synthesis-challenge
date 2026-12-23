@@ -111,7 +111,7 @@ A test may read the committed entries, but it must not assume who wrote them, ho
 
 ## The board
 
-`site/build.py` builds the board into a directory (`make site`). It re-verifies every submission and replays each task's levels in merge order, read from `main`'s first-parent history. `.github/workflows/site.yml` builds it on every push to `main` and deploys it to GitHub Pages. The built site is never committed.
+`site/build.py` builds the board into a directory (`make site`), with system fonts; `--fonts`, which the deploy passes, also downloads the pinned web fonts (`site/site_fonts.py`) and serves them with the pages. It re-verifies every submission and replays each task's levels in merge order, read from `main`'s first-parent history. `.github/workflows/site.yml` builds it on every push to `main` and deploys it to GitHub Pages. The built site is never committed.
 
 ## Copied files
 

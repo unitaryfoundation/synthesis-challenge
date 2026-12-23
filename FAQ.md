@@ -38,7 +38,7 @@ The rules are in the [README](README.md#what-counts), and the verifier in `verif
 
 **Why have the checks not started on my pull request?** On a first contribution from a fork, a maintainer has to approve the workflow run.
 
-**The duplicate check refuses my own open pull request in `make preflight`.** It normally detects the pull request by itself. If it does not, pass `PR=<number>`.
+**The duplicate check refuses my own open pull request when I run the checks locally.** `make preflight` normally detects the pull request by itself. If it does not, pass `PR=<number>`.
 
 ## Versions and citing
 

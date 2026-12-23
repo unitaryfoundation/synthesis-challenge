@@ -207,8 +207,8 @@ def check_family_page_and_exports(site, board, receipt, by_size):
         assert f"chain-a: T-count {t:,} at {size} qubits{hollow}</title>" in page
         assert f"{t:,} / {s['resources']['t_depth']:,} / 0</td>" in page
     row = {sid: page.split("<h2>Entries</h2>")[1].split(f">{sid}</a>")[1].split("</tr>")[0] for sid in ("chain-a", "chain-b")}
-    assert "record" in row["chain-b"] and "<td>3, 4 qubits</td>" in row["chain-b"] and "class='num lead'" in row["chain-b"]
-    assert "record" not in row["chain-a"] and "<td>-</td>" in row["chain-a"]
+    assert "record" in row["chain-b"] and "'Leads at'>3, 4 qubits</td>" in row["chain-b"] and "class='num lead'" in row["chain-b"]
+    assert "record" not in row["chain-a"] and "'Leads at'>-</td>" in row["chain-a"]
     assert f"families/{FAMILY}.html" in (site / "index.html").read_text()
     assert f"families/{FAMILY}.html" in (site / "entries" / "chain-a.html").read_text()
     assert f"families/{FAMILY}.html" in (site / "sitemap.xml").read_text()

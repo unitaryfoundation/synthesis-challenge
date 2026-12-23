@@ -20,7 +20,7 @@
     ".github/workflows/pr-checks.yml": "9b7b5a8c0c8e039cac8e1825b5aee2d8eddd4807543577bcfe66538a5cf015b6",
     ".github/workflows/pr-diagnosis.yml": "9e16c0030dffd25829fe128d72c8a1c2dd603e68f71f8d49dfb81634bf798b43",
     ".github/workflows/reverify.yml": "be614d6955c1e29fbea6242643a80a2dd00155ea513fbf7b4c83d8359d43df55",
-    ".github/workflows/site.yml": "116178c6e069ca26d879a2c83de9d11d6896a88edd58f38ab30a7ea63afc0715",
+    ".github/workflows/site.yml": "f0b1f924b820d4e6bb3f8925559f3fa978f4a2fc6f2831e7f1161c2bd82d13d8",
     ".githooks/pre-commit": "afc6362c3f8e4537e380cc74d67765293db10a29786e83f756f4fa42d05d4dd9",
     ".githooks/pre-push": "b58f4f9ced9a8b5538b3405464d1a22660cbd0c55301fc40cba99cd593090533",
     "calibration/calibrate_caps.py": "bdae272959df530ac4a6172deccbb5136fb7481aee319d898dfaf64d6f04e490",
@@ -49,14 +49,16 @@
     "verify/verify.py": "e9c7bf8383c2db008a294638c94248b6aeb5a09978b323ec4383983eb13fc10b",
     "verify/verify_changed.py": "4f645bfa8f290e7cccb5f28adbf5576610a638c36416d005e5cec3a25be31e8d",
     "verify/worker_pool.py": "c83c875333c9273fca96e0fec43e75019dbe240fc949a97f8f09adaed51b0f11",
-    "site/build.py": "b5b84fee11c22128e365f2314f9d1a7997f82757eefd8263abdab6ff3b7f9c5a",
-    "site/site_assets.py": "34b424eba681a39231bd4b9005321ee2892409df18b02d6dd895bdec52319ea7",
+    "site/build.py": "3b2ad223c9b72b0d71f8e7e010674d5960b53fcffdab37221eb8846de0c2c2c3",
+    "site/fonts-OFL.txt": "77d1c93f61683385f810f4ff6a12d4169c2c61a2c12d60d84ee9e23f8592ff0b",
+    "site/site_assets.py": "688738ae85ff504791c32bb8db6a87590626e65bcf66930349c14725b3c5f323",
     "site/site_charts.py": "12c04684485c60e962bf5b926a90da633a5c868c9f1af8e7014ce130f341de6c",
     "site/site_data.py": "986d6a3f6a83dc1c02543272149fe1d3ed76161b5ed5c6bec9825c043831d609",
     "site/site_exports.py": "39d52df3e2b94502ef624b7304120a464afc49ff87f257f8a2f2c6ae46e6812a",
+    "site/site_fonts.py": "365a8d418cdbf1b576b26298c9c70dbc9a412b6290d748fb58c38e984d40cf85",
     "site/site_og_image.py": "b7e0a607d4c6207779876acb4f380ed54eaf497d3fdd0492068b11ad61956d08",
-    "site/site_pages.py": "2ee0dc34a73518e01b3a285d56ea9fb1081debb8a75edd62f79273e62971108f",
-    "site/site_refs.py": "af8d995ff175bf2d7a770e7380afe41a4827b0de16784a8413ed3299510ded7c",
-    "site/site_render.py": "4b0b4847de35a4794fa5c95730012d19ac804b1ddd870815620dee3674029339"
+    "site/site_pages.py": "fd1bc6e3db8d67667db819fff444a1d49ddbab5f5fb878d2229dabd214c0954f",
+    "site/site_refs.py": "4c3aa376d66355d943490e756df201ce755d49d58c6dd396de1f2ea972481a01",
+    "site/site_render.py": "1cf856a126fd657a4a7d3f0a515eb12df018ce858b79128f925f8eb9a7cc0eb5"
   }
 }

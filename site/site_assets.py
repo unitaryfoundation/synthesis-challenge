@@ -247,7 +247,7 @@ CSS = f"""
 *{{box-sizing:border-box}}
 /* Unitary Foundation type stack: Manrope for body and page-level headings
    (H1/H2, per UF homepage), Space Grotesk for in-container display text,
-   Space Mono for code. Loaded from Google Fonts in head(). */
+   Space Mono for code. Served from the site (site_fonts.py). */
 body{{font-family:'Manrope',system-ui,-apple-system,sans-serif;
 color:var(--ink);margin:0;background:var(--bg);line-height:1.55}}
 h1,h2{{font-family:'Manrope',system-ui,sans-serif;letter-spacing:-.01em}}
@@ -1046,6 +1046,24 @@ font-variant-numeric:tabular-nums;white-space:nowrap}}
 
 # Synthesis-specific styles, appended to the shared look.
 SYNTH_CSS = f"""
+.skip{{position:absolute;left:12px;top:-60px;z-index:10;background:#fff;color:{ACCENT};font-weight:700;
+ padding:10px 16px;border-radius:8px;border:2px solid {ACCENT}}}
+.skip:focus{{top:12px}}
+main:focus{{outline:none}}
+.challenges{{max-width:1080px;margin:0 auto;padding:0 24px 24px}}
+.challenges ul{{list-style:none;margin:0;padding:0;display:grid;gap:12px 24px;
+ grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}}
+.challenges a{{display:block;font-weight:700}}
+.goal{{font-size:17px;max-width:72ch;margin:24px 0 0}}
+.participate{{border:1px solid #e5e5e5;border-radius:10px;padding:4px 18px 10px;margin:18px 0}}
+.participate h2{{margin-top:10px}}
+.steps{{margin:8px 0;padding-left:22px;line-height:1.6}}
+.steps li{{margin:4px 0}}
+.faqpage{{max-width:72ch}}
+.taskcard .taskid{{margin:0 0 8px;font-size:12px;overflow-wrap:anywhere}}
+header.hero .heroid{{font-size:13px;margin:4px 0 10px;overflow-wrap:anywhere}}
+.taskid code,.heroid code{{background:none;padding:0}}
+.heroid code{{color:#c4c4cc}}
 .draftbar{{background:{HILITE};color:{DARK};font-size:14px;padding:8px 0}}
 .lvl{{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:700;
  border:1px solid var(--line,#ddd);white-space:nowrap}}
@@ -1089,4 +1107,17 @@ dl.facts dt{{font-weight:700}}
 .note,.fieldnote{{border:1px solid #e5e5e5;border-radius:10px;padding:14px 18px;margin:14px 0;background:#fafafa}}
 .fieldnote h3{{margin:0 0 6px}}
 .fnmeta{{font-size:12.5px;color:#666;margin:0 0 10px}}
+/* The shared narrow-screen card layout (each cell labelled by data-label), without the desktop cells' padding and
+   borders. Everything in a card wraps, so that no page is wider than a phone. */
+@media(max-width:820px){{
+table.board th,table.board td{{padding:3px 0;border:0}}
+table.board tr{{display:block}}
+table.board tr[hidden]{{display:none}}
+table.board td{{flex-wrap:wrap;gap:2px 16px;overflow-wrap:anywhere;text-align:right}}
+table.board td>*{{min-width:0}}
+table.board td:first-child{{min-width:0;font-weight:700}}
+}}
+h1,h2,h3,dl.facts dd,code,.note,.fieldnote{{overflow-wrap:anywhere}}
+dl.facts dd{{min-width:0;margin-left:0}}
+.note pre,.fieldnote pre{{overflow-x:auto}}
 """

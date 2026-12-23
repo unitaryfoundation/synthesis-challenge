@@ -45,7 +45,7 @@ jobs:
           restore-keys: |
             board-memo-
       - name: build the board
-        run: uv run --frozen --no-dev python site/build.py --out build/site --cache-dir build/board-memo --jobs 1
+        run: uv run --frozen --no-dev python site/build.py --out build/site --fonts --cache-dir build/board-memo --jobs 1
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
           path: build/site
