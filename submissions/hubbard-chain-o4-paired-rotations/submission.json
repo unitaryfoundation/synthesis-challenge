@@ -1,0 +1,45 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.2.0",
+ "track_id": "lattice-evolution",
+ "family_id": "lattice-evolution.hubbard-chain-t0.97-eps1e-3",
+ "task_ids": [
+  "lattice-evolution.hubbard-chain-4q-t0.97-eps1e-3@0.2.0",
+  "lattice-evolution.hubbard-chain-6q-t0.97-eps1e-3@0.2.0",
+  "lattice-evolution.hubbard-chain-8q-t0.97-eps1e-3@0.2.0",
+  "lattice-evolution.hubbard-chain-10q-t0.97-eps1e-3@0.2.0"
+ ],
+ "submission_id": "hubbard-chain-o4-paired-rotations",
+ "authors": [
+  "@MathysRennela"
+ ],
+ "method": {
+  "name": "fourth-order O4, diagonalised hopping and on-site rotations paired into parity-controlled gates",
+  "tags": [
+   "higher-order-product",
+   "commuting-groups",
+   "symmetry-reduction",
+   "rotation-merging",
+   "unitary-synthesis"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit-family",
+  "path": ".",
+  "sha256": "2c8cc54744a8d54687b30620cc5421d3acacfee072fbee85d014a27b6f5146ab",
+  "files": {
+   "circuit.10q.txt": "799d9aea6d251a970f572d2e66743ac4d51548d1e318e12bac9f982fa48b22eb",
+   "circuit.4q.txt": "9d8ba3822829b1b23e004b9600753fecdb0864595cc7411e530caf2188ffc2e2",
+   "circuit.6q.txt": "90830654490fb1468319b5c32b9f287135d986cd84a1e6508c3b9b04aa7fd7e0",
+   "circuit.8q.txt": "dbaf13d466c051c26ea4d6ca5e0d463ebe07927bfada5164a36552f3b92943d1"
+  }
+ },
+ "provenance": {
+  "source_repository": "https://github.com/unitaryfoundation/synthesis-challenge",
+  "source_revision": "e3b94aaace98ca14a9635b8207122a5d93406648",
+  "agent_model": "Claude Sonnet 5.6",
+  "agent_harness": "Claude Code"
+ },
+ "training_regime": "general"
+}
