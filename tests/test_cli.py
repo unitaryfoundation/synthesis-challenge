@@ -907,3 +907,8 @@ def test_rz_is_read_from_qasm_for_check_rz_only(sandbox, tmp_path, capsys):
     assert not (sandbox / "submissions" / "rz-entry").exists()
     circuit = {"task_id": SMOKE, "n_qubits": 4, "gates": [["RZ", 0, 0.3]]}
     assert "forbidden gate 'RZ'" in verify.verify_circuit(circuit)["reason"]
+
+
+def test_check_rz_refuses_a_task_checked_by_a_bound(tmp_path, capsys):
+    rc, r = _check_rz(tmp_path, capsys, [["RZ", 0, 0.3]], "lattice-evolution.heisenberg-chain-100q-t0.4-eps1e-3")
+    assert rc == 1 and r["within_epsilon"] is None and "takes a formula" in r["reason"]
