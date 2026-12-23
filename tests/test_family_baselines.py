@@ -4,12 +4,16 @@ import json
 import pathlib
 import sys
 
+import numpy as np
 import pytest
+import scipy.linalg
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / d) for d in ("verify", "baselines")]
+import axis_words  # noqa: E402
 import baselines  # noqa: E402
 import verify  # noqa: E402
+from hamiltonian import hamiltonian_matrix  # noqa: E402
 
 SUITE = verify.load_suite()
 COMMITTED = sorted(d for d in (ROOT / "submissions").glob("baseline-*/") if not (d / verify.CIRCUIT_FILE).exists())
@@ -161,3 +165,103 @@ def test_ancilla_sharing_refuses_what_it_does_not_cover():
         baselines.suzuki_circuit(task, baselines.ExactRz(), grouping="even-odd-hopping", **kw)
     with pytest.raises(ValueError, match="no shared circuit"):
         baselines.suzuki_circuit(task, baselines.GridSynth(), grouping="pauli-type", precision=1e-3, **kw)
+
+
+HEISENBERG = "lattice-evolution.heisenberg-chain-t0.4-eps1e-3"
+SMALL_CHAIN = "lattice-evolution.heisenberg-chain-4q-t0.4-eps1e-3"
+
+
+def _word_unitary(n, gates):
+    gates = [(verify.Rz(g[2]), (g[1],)) if g[0] == "RZ" else (g[0], tuple(g[1:])) for g in gates]
+    return verify.simulate_isometry(n, n, gates)[0]
+
+
+def _distance(A, B):
+    """Phase-invariant distance of two unitaries, in Frobenius norm."""
+    overlap = np.trace(A.conj().T @ B)
+    return np.linalg.norm(A * overlap / abs(overlap) - B)
+
+
+@pytest.mark.parametrize("exchange, zz, difference", [(0.1, 0.1, 0.05), (0.3, -0.2, -0.7), (0.2, 0.1, 0.0), (0.0, 0.4, 0.3)])
+def test_a_bond_block_is_the_exchange_and_the_field_difference(exchange, zz, difference):
+    c = {"XX": exchange, "YY": exchange, "ZZ": zz, "ZI": difference, "IZ": -difference}
+    target = scipy.linalg.expm(-1j * hamiltonian_matrix(2, list(c.items())))
+    synth = baselines.ExactRz()
+    gates = baselines._bond_block(0, exchange, zz, difference, lambda axis: baselines._axis_word(axis, synth, None),
+                                  lambda angle, q: [[g, q] for g in synth.synthesize_rz(angle)])
+    gates = [["RZ", g[1], g[0][1]] if isinstance(g[0], tuple) else g for g in gates]
+    assert _distance(_word_unitary(2, gates), target) < 1e-9
+
+
+@pytest.mark.parametrize("eps", [1e-1, 1e-2, 1e-3])
+def test_axis_words_meet_their_precision_and_repeat(eps):
+    finder, rng = axis_words.AxisWords(), np.random.default_rng(7)
+    for axis in [(0.0, 1.0, 0.0), *(v / np.linalg.norm(v) for v in rng.normal(size=(5, 3)))]:
+        word = finder.synthesize(axis, eps)
+        V = axis_words.word_matrix(word)
+        got = [np.trace(V.conj().T @ axis_words.MATRIX["Z"] @ V @ axis_words.MATRIX[g]).real / 2 for g in "XYZ"]
+        assert np.linalg.norm(np.subtract(got, axis)) <= eps + 1e-9
+        assert word == axis_words.AxisWords().synthesize(axis, eps)
+    assert "T" not in finder.synthesize((0.0, 1.0, 0.0), eps)
+
+
+def test_axis_words_have_the_fewest_t_gates():
+    """Against every word of up to six T gates, found by brute force."""
+    finder = axis_words.AxisWords()
+    rng, layers = np.random.default_rng(3), [np.array([[0.0, 0.0, 1.0]])]
+    turn = axis_words._rotation(("T",))
+    for k in range(7):
+        pts = layers[-1] @ turn if k else layers.pop()
+        layers.append(np.unique(np.round(np.einsum("pi,cij->pcj", pts, finder._rc).reshape(-1, 3), 9) + 0.0, axis=0))
+    for axis in rng.normal(size=(6, 3)):
+        axis /= np.linalg.norm(axis)
+        nearest = [np.linalg.norm(p - axis, axis=1).min() for p in layers]
+        for eps in (0.4, 0.2, 0.1):
+            fewest = next((k for k, d in enumerate(nearest) if d <= eps), None)
+            if fewest is not None:
+                assert finder.synthesize(axis, eps).count("T") == fewest
+
+
+def test_bond_blocks_keep_the_formula_and_cost_less_than_three_groups():
+    task, _ = verify.load_task(SMALL_CHAIN)
+    U, synth, cost = verify.target_unitary(task), baselines.GridSynth(), {}
+    for grouping, ancillas in (("even-odd", 0), ("bond-blocks", None)):
+        c = baselines.suzuki_circuit(task, synth, order=4, grouping=grouping, steps=3, ancillas=ancillas, precision=1e-5)
+        r = verify.verify_circuit(c, task=task, U_tgt=U)
+        assert r["passed"] and r["resources"]["ancillas"] == 0, r["reason"]
+        cost[grouping] = r["resources"]["t_count"], r["resources"]["t_depth"]
+    assert all(new < 0.75 * old for new, old in zip(cost["bond-blocks"], cost["even-odd"]))
+
+
+def test_bond_blocks_refuse_what_they_do_not_cover():
+    hubbard, _ = verify.load_task("lattice-evolution.hubbard-chain-4q-t0.97-eps1e-3")
+    chain, _ = verify.load_task(SMALL_CHAIN)
+    kw = {"order": 4, "steps": 1, "grouping": "bond-blocks"}
+    with pytest.raises(ValueError, match="open chain"):
+        baselines.suzuki_circuit(hubbard, baselines.ExactRz(), **kw)
+    uneven = {**chain, "terms": [[p, 2 * float(c) if set(p) == {"I", "X"} else c] for p, c in chain["terms"]]}
+    with pytest.raises(ValueError, match="equal XX and YY"):
+        baselines.suzuki_circuit(uneven, baselines.ExactRz(), **kw)
+    with pytest.raises(ValueError, match="no shared circuit"):
+        baselines.suzuki_circuit(chain, baselines.GridSynth(), ancillas=1, precision=1e-3, **kw)
+
+
+def test_a_bond_block_baseline_is_written_from_a_recipe_and_rebuilds(tmp_path, monkeypatch, capsys):
+    suite = verify.load_suite()
+    family = next(f for f in suite["families"] if f["id"] == HEISENBERG)
+    family = {**family, "members": [{**m, "scored": True} for m in family["members"][:2]]}
+    sid = "baseline-heisenberg-chain-suzuki4-bond-blocks"
+    monkeypatch.setattr(verify, "load_suite", lambda: {
+        **suite, "families": [family], "baselines": sorted({*suite["baselines"], sid})})
+    monkeypatch.setattr(baselines, "PRECISION_ROUNDS", 2)
+    baselines.run_family(HEISENBERG, [4], ["bond-blocks"], "x", ["4q"], out=tmp_path)
+    log = tmp_path / "run.log"
+    log.write_text(capsys.readouterr().out + "RECIPE " + json.dumps({
+        "family": HEISENBERG, "order": 4, "grouping": "bond-blocks", "6q": {"steps": 3, "rotation_precision": 2e-5}}) + "\n")
+    baselines.family_from_recipes(HEISENBERG, [log], "0" * 40, out=tmp_path)
+    receipt = verify.verify_submission_dir(tmp_path / sid)
+    assert receipt["passed"] and receipt["baseline"], receipt["reason"]
+    env = json.loads((tmp_path / sid / verify.ENVELOPE_FILE).read_text())
+    assert env["recipe"]["grouping"] == "bond-blocks" and "unitary-synthesis" in env["method"]["tags"]
+    monkeypatch.setattr(baselines, "SUBMISSIONS", tmp_path)
+    baselines.rebuild([sid])
