@@ -259,9 +259,10 @@ def test_the_checks_job_runs_only_trusted_code():
     assert "working-directory: submitted" in job.split("capture the PR body")[0]
     assert job.count("working-directory: trusted") >= 2
     assert "for attempt in 1 2" in job and "124" in job
-    tests_job = text.split("\n  tests:\n", 1)[1].split("\n  checks:\n", 1)[0]
-    assert "data_only=true" in tests_job and "verify/verify_changed.py --root . --all" in tests_job
-    assert "grep -qvE " in tests_job
+    scope_job = text.split("\n  scope:\n", 1)[1].split("\n  unit:\n", 1)[0]
+    assert "data_only=true" in scope_job and "grep -qvE " in scope_job
+    sweep_job = text.split("\n  sweep:\n", 1)[1].split("\n  tests:\n", 1)[0]
+    assert "verify/verify_changed.py --root . --all" in sweep_job
 
 
 @pytest.mark.parametrize("files,expected_data_only", [
@@ -278,8 +279,8 @@ def test_the_checks_job_runs_only_trusted_code():
 ])
 def test_pr_checks_data_only_path_filter(files, expected_data_only):
     text = (ROOT / ".github" / "workflows" / "pr-checks.yml").read_text()
-    tests_job = text.split("\n  tests:\n", 1)[1].split("\n  checks:\n", 1)[0]
-    m = re.search(r"grep -qvE '([^']+)'", tests_job)
+    scope_job = text.split("\n  scope:\n", 1)[1].split("\n  unit:\n", 1)[0]
+    m = re.search(r"grep -qvE '([^']+)'", scope_job)
     assert m is not None
     pattern = m.group(1)
     # Matches the workflow's `! printf '%s\n' "$files" | grep -qvE '<pattern>'`.
@@ -346,7 +347,7 @@ def test_the_merge_queue_runs_both_required_jobs():
     triggers = "\n" + text.split("\non:\n", 1)[1].split("\n\n", 1)[0]
     assert "\n  merge_group:" in triggers and "\n  pull_request:" in triggers
     tests_job = text.split("\n  tests:\n", 1)[1].split("\n  checks:\n", 1)[0]
-    assert "\n    if:" not in tests_job.split("\n    steps:", 1)[0]
+    assert "\n    if: always()\n" in tests_job.split("\n    steps:", 1)[0]
     checks_job = text.split("\n  checks:\n", 1)[1]
     assert "    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'\n" in checks_job
     assert "github.event.merge_group.base_sha" in checks_job.split("\n    steps:", 1)[0]
