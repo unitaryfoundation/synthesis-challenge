@@ -182,3 +182,18 @@ def test_the_committed_baselines_name_their_recipes():
         assert d.name == baselines.certified_baseline_id(task, env["recipe"]["order"])
         parsed = verify.parse_circuit_text((d / verify.CIRCUIT_FILE).read_bytes())
         assert parsed["formula"].steps == env["recipe"]["steps"]
+
+
+def test_calibration_times_the_bound_of_a_bound_task(monkeypatch, capsys):
+    sys.path.insert(0, str(ROOT / "calibration"))
+    import calibrate_caps
+    task = {**small_task(), "max_work": 20000}
+    formula = calibrate_caps.bound_formula(task)
+    certified.structure(formula, task)  # its groups commute
+    seconds, units = calibrate_caps.bound_seconds(task)
+    assert seconds > 0 and units == 20000  # stopped at the cap
+    monkeypatch.setattr(verify, "load_task", lambda tid: ({**task, "id": tid}, None))
+    assert calibrate_caps.main(["--only", TASK_ID, "--bound-budget", "1e6"]) == 0
+    assert "fits" in capsys.readouterr().out
+    assert calibrate_caps.main(["--only", TASK_ID, "--bound-budget", "1e-9"]) == 1
+    assert "::error::" in capsys.readouterr().out

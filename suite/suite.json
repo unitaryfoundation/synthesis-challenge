@@ -135,7 +135,7 @@
    "max_ancillas": 0,
    "max_terms": 20000,
    "max_work": 60000000,
-   "caps_status": "provisional: set from a laptop run at about three times the work of the fourth-order baseline with order 6; to be measured on the pinned runner",
+   "caps_status": "measured by calibrate_caps.py on the pinned ubuntu-24.04 runner (image 20261129.29, calibrate-caps run 51347543134): the bound reaches the work cap in about 42 s, against a budget of 300 s. The cap is kept well below what the time allows, because the memory the bound uses grows with the work too",
    "t": 0.4,
    "field_seed": [
     2018,
@@ -259,7 +259,7 @@
    "max_ancillas": 0,
    "max_terms": 20000,
    "max_work": 60000000,
-   "caps_status": "provisional: set from a laptop run at about three times the work of the fourth-order baseline with order 6; to be measured on the pinned runner",
+   "caps_status": "measured by calibrate_caps.py on the pinned ubuntu-24.04 runner (image 20261129.29, calibrate-caps run 51347543134): the bound reaches the work cap in about 42 s, against a budget of 300 s. The cap is kept well below what the time allows, because the memory the bound uses grows with the work too",
    "t": 0.97,
    "description": "50-site open Fermi-Hubbard chain (t_hop = 1, U = 2), on-site term U n_up n_down, Jordan-Wigner with the two spins of a site next to each other. Uncontrolled e^{-iHt}. Checked by a provable error bound, not by simulation.",
    "scenario": "The Hubbard chain at 100 qubits, at the evolution time of the 10-qubit family. An entry is a product formula with one Clifford+T word per rotation, and its error is certified by a commutator bound.",

@@ -33,6 +33,12 @@ member after another within one 10-minute pull-request check, so the script also
 adds up each family's worst case at its draft caps, and fails if that is over
 --family-budget. For a task over Clifford+Rz the gate streams use RZ instead of T.
 
+A task checked by a bound (verify/certified.py) has no circuit to time. Its cap
+is on the units of work the bound may take, so the script runs a fourth-order
+formula over the task's own terms, expanded to the highest order, until it
+reaches the draft cap, and times that. It reports the work a second buys and
+the cap that fits --bound-budget with 20% to spare.
+
     python calibration/calibrate_caps.py [--budget 60] [--family-budget 480] [--only TEXT] [--out caps.json]
 """
 
@@ -48,6 +54,7 @@ import numpy as np
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "verify"))
+import certified  # noqa: E402
 import verify  # noqa: E402
 
 HERE = pathlib.Path(__file__).parent.resolve()
@@ -126,6 +133,41 @@ def gate_cap_without_dense_cap(spare_seconds, per_dense, per_mono, n_qubits):
 PINNED_IMAGE_OS = "ubuntu24"
 
 
+def bound_formula(task):
+    """A fourth-order formula over the task's terms, in greedy commuting groups, with empty words."""
+    groups = []
+    for pauli, c in task["terms"]:
+        x = sum(1 << q for q, ch in enumerate(pauli) if ch in "XY")
+        z = sum(1 << q for q, ch in enumerate(pauli) if ch in "ZY")
+        if not x | z:
+            continue
+        for g in groups:
+            if not any(certified._anticommute(x, z, a, b) for a, b, _ in g):
+                g.append((x, z, c * task["t"]))
+                break
+        else:
+            groups.append([(x, z, c * task["t"])])
+    p = 1 / (4 - 4 ** (1 / 3))
+    factors = []
+    for w in (p, p, 1 - 4 * p, p, p):
+        for k in [*range(len(groups)), *reversed(range(len(groups)))]:
+            factors.append([(x, z, c * w / 2, "") for x, z, c in groups[k]])
+    return certified.Formula(1, certified.MAX_ORDER, factors)
+
+
+def bound_seconds(task):
+    """(seconds, units of work) of the bound on bound_formula, stopped at the task's draft cap."""
+    formula = bound_formula(task)
+    work = certified._Work(task["max_work"])
+    start = time.perf_counter()
+    try:
+        certified.formula_bound([{(x, z): c for x, z, c, _ in f} for f in formula.factors],
+                                certified.hamiltonian(task), formula.order, work)
+    except certified.WorkCap:
+        pass
+    return time.perf_counter() - start, min(work.done, task["max_work"])
+
+
 def runner_details(environ=None):
     """Where this run happened, read from the environment GitHub Actions sets."""
     env = os.environ if environ is None else environ
@@ -152,17 +194,30 @@ def main(argv=None):
     ap.add_argument("--dense-sample", type=int, default=300)
     ap.add_argument("--family-budget", type=float, default=480.0,
                     help="seconds for all members of a family together; the pull-request check stops at 600")
+    ap.add_argument("--bound-budget", type=float, default=300.0,
+                    help="seconds for the bound of a task that is checked by one; the pull-request check stops at 600")
     ap.add_argument("--only", default="", help="measure only the tasks and members whose id contains this text")
     ap.add_argument("--out", help="write the measurements as JSON")
     args = ap.parse_args(argv)
 
     suite = verify.load_suite()
-    rows, totals = [], {}
+    rows, totals, bound_rows = [], {}, []
     families = {m["task_id"]: f["id"] for f in suite.get("families", []) for m in f["members"]}
     for tid in [*(t["id"] for t in suite["tasks"]), *families]:
         if args.only not in tid:
             continue
         task, _ = verify.load_task(tid)
+        if task.get("check") == "bound":
+            seconds, units = bound_seconds(task)
+            fits = int(0.8 * args.bound_budget * units / seconds)
+            bound_rows.append({"task": tid, "draft_work_cap": task["max_work"], "work_done": units,
+                               "seconds_at_draft_cap": round(seconds, 1),
+                               "work_units_per_second": round(units / seconds),
+                               "work_cap_within_budget": fits, "draft_work_cap_fits": seconds <= args.bound_budget})
+            print(f"{tid}: bound stopped at {units} units of work after {seconds:.1f} s | "
+                  f"{units / seconds:.0f} units/s | cap within {args.bound_budget:g} s, with 20% to spare: {fits} "
+                  f"(draft {task['max_work']}: {'fits' if seconds <= args.bound_budget else 'DOES NOT FIT'})", flush=True)
+            continue
         U = verify.target_unitary(task)
         caps = task["max_dense_ops"]
         # One dense-op cap is measured at full width; a list has one cap per ancilla count.
@@ -212,6 +267,7 @@ def main(argv=None):
             "machine": platform.machine(), "processor": platform.processor(),
             "python": platform.python_version(), "pinned_runner": is_pinned_runner(runner),
             "runner": runner, "family_budget_seconds": args.family_budget, "family_worst_case_s": totals,
+            "bound_budget_seconds": args.bound_budget, "bound_rows": bound_rows,
             "rows": rows}, indent=1) + "\n")
     misfits = [r for r in rows if not r["draft_dense_op_cap_fits"]]
     for r in misfits:
@@ -222,7 +278,12 @@ def main(argv=None):
     for fid in over:
         print(f"::error::{fid}: the members together take {totals[fid]:.0f} s in the worst case, over the "
               f"{args.family_budget:g} s family budget", flush=True)
-    return 1 if misfits or over else 0
+    slow = [r for r in bound_rows if not r["draft_work_cap_fits"]]
+    for r in slow:
+        print(f"::error::{r['task']}: the bound takes {r['seconds_at_draft_cap']} s at the draft work cap "
+              f"{r['draft_work_cap']}, over the {args.bound_budget:g} s budget (at most {r['work_cap_within_budget']})",
+              flush=True)
+    return 1 if misfits or over or slow else 0
 
 
 if __name__ == "__main__":
