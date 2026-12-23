@@ -11,6 +11,7 @@ import pytest
 
 import baselines
 import build_suite
+import certified
 import frontier
 import hostile
 import verify
@@ -19,6 +20,9 @@ from hamiltonian import hamiltonian_matrix
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SUITE_DIR = ROOT / "suite"
 SUITE = json.loads((SUITE_DIR / "suite.json").read_text())
+# Tasks whose unitary is simulated. The others are checked by a bound (tests/test_certified.py).
+SIMULATED = [t for t in SUITE["tasks"] if t.get("check") != "bound"]
+BOUND = {t["id"] for t in SUITE["tasks"]} - {t["id"] for t in SIMULATED}
 SMOKE = hostile.SMOKE
 BASELINE_DIRS = sorted(d for d in (ROOT / "submissions").glob("*/")
                        if (d / "submission.json").is_file()
@@ -79,10 +83,10 @@ def test_suite_matches_adr_0009():
     assert SUITE["epsilon"] == 1e-3
     assert set(SUITE["tracks"]) == {"molecular-evolution", "lattice-evolution"}
     by_track = {}
-    for t in SUITE["tasks"]:
+    for t in SIMULATED:
         by_track.setdefault(t["track"], []).append(t)
     assert len(by_track["molecular-evolution"]) == 3 and len(by_track["lattice-evolution"]) == 3
-    scored = [t for t in SUITE["tasks"] if t["role"] == "scored"]
+    scored = [t for t in SIMULATED if t["role"] == "scored"]
     assert len(scored) == 5
     assert sum(t["controlled"] for t in scored) == 2
     assert SUITE["max_total_qubits"] == 12
@@ -97,6 +101,9 @@ def test_manifest_integrity_reference_check_and_identity_floor():
     for tid, meta in manifest["tasks"].items():
         task, _ = verify.load_task(tid)
         assert task["id"] == tid
+        if tid in BOUND:
+            assert task["max_ancillas"] == 0 and task["max_terms"] > 0 and task["max_work"] > 0
+            continue
         assert meta["expm_vs_eigh_below"] == (1e-11 if tid in members else 1e-12)
         assert 10 * meta["expm_vs_eigh_below"] <= SUITE["numerical_margin"]["floor"]
         assert task["identity_circuit_error"] >= floor
@@ -215,7 +222,7 @@ def test_identity_error_matches_direct_minimisation():
 
 
 def test_molecular_tasks_read_committed_data_only():
-    for t in SUITE["tasks"]:
+    for t in SIMULATED:
         if t["model"] not in build_suite.MOLECULAR_MODELS:
             continue
         task, _ = verify.load_task(t["id"])
@@ -485,6 +492,9 @@ def test_circuit_text_round_trips_with_one_spelling(valid_h2_circuit):
     for d in BASELINE_DIRS:
         raw = (d / "circuit.txt").read_bytes()
         p = verify.parse_circuit_text(raw)
+        if "formula" in p:
+            assert certified.dumps(p["task_id"], p["formula"]).encode("ascii") == raw, d.name
+            continue
         assert verify.dumps_circuit(p["task_id"], p["n_qubits"], p["gates"]).encode("ascii") == raw, d.name
 
 
@@ -779,7 +789,7 @@ def test_significance_follows_the_ancilla_cells():
 
 @needs_baselines
 def test_baseline_cells_cover_each_ancilla_budget(baseline_receipts):
-    for t in SUITE["tasks"]:
+    for t in SIMULATED:
         entries = [r for r in baseline_receipts.values() if r["task_id"] == t["id"]]
         cells = frontier.cell_frontiers(entries, t["max_ancillas"])
         assert sorted(cells) == list(range(t["max_ancillas"] + 1))
@@ -824,7 +834,7 @@ def test_fast_path_room_covers_the_largest_margin():
     # never decides a near-threshold verdict while the largest margin any legal
     # circuit can get stays below the 0.001 * epsilon of room.
     m = SUITE["numerical_margin"]
-    for t in SUITE["tasks"]:
+    for t in SIMULATED:
         task, _ = verify.load_task(t["id"])
         worst = max(m["floor"], m["drift_factor"] * SUITE["numerical_unitarity_tol"] + m["per_gate"] * task["max_gates"])
         assert worst < 0.001 * task["epsilon"], t["id"]
@@ -850,10 +860,10 @@ def test_every_reported_axis_has_a_supporting_witness():
 
 
 def test_suite_labels_match_the_data():
-    h2 = next(t for t in SUITE["tasks"] if t["id"] == SMOKE)
+    h2 = next(t for t in SIMULATED if t["id"] == SMOKE)
     assert "R = 0.7414 A" in h2["description"] and h2["scenario"]
-    assert all(t.get("scenario") for t in SUITE["tasks"] if t["track"] == "molecular-evolution")
-    heis = next(t for t in SUITE["tasks"] if "heisenberg" in t["id"])
+    assert all(t.get("scenario") for t in SIMULATED if t["track"] == "molecular-evolution")
+    heis = next(t for t in SIMULATED if "heisenberg" in t["id"])
     assert "transverse" not in heis["description"] and "Z field" in heis["description"]
 
 
@@ -985,6 +995,10 @@ def test_baseline_submissions_verify_and_fit_their_caps(baseline_receipts):
         assert r["task_sha256"] == verify.task_sha256(r["task_id"])
         assert r["artifact_sha256"] == env["artifact"]["sha256"]
         task, _ = verify.load_task(r["task_id"])
+        if task["id"] in BOUND:
+            assert d.name == baselines.certified_baseline_id(task, env["recipe"]["order"])
+            assert r["error"]["achieved_error"] <= baselines.MAX_ERROR_OVER_EPSILON * task["epsilon"], d.name
+            continue
         assert r["dense_ops"] <= verify.dense_op_cap(task, r["resources"]["ancillas"]), d.name
         assert d.name == baselines.baseline_id(task["id"], env["recipe"]["variant"])
         assert env["recipe"]["max_error_over_epsilon"] == baselines.MAX_ERROR_OVER_EPSILON
@@ -1173,7 +1187,7 @@ def test_calibration_exits_nonzero_when_a_cap_does_not_fit(tmp_path, monkeypatch
     def width(tmeta):
         task, _ = verify.load_task(tmeta["id"])
         return task["target_qubits"] + task["max_ancillas"]
-    smallest = min(SUITE["tasks"], key=width)
+    smallest = min(SIMULATED, key=width)
     monkeypatch.setattr(verify, "load_suite", lambda: {**SUITE, "tasks": [smallest], "families": []})
     # This tests the verdict, not the timing: charge a fixed cost per dense op and skip the slow error search.
     real_sim = cc._sim_seconds
@@ -1226,7 +1240,7 @@ def test_every_significant_record_is_board_advancing():
 
 def test_every_task_time_follows_the_spectral_rule():
     import build_suite
-    for t in SUITE["tasks"]:
+    for t in SIMULATED:
         task, _ = verify.load_task(t["id"])
         H = hamiltonian_matrix(task["system_qubits"], [(p, c) for p, c in task["terms"]])
         ev = np.linalg.eigvalsh(H)
@@ -1236,7 +1250,7 @@ def test_every_task_time_follows_the_spectral_rule():
 
 def test_ground_state_energies_are_in_the_physical_sector():
     want = {"hubbard_2x2_jw": -2.8284271247, "hubbard_1x4_jw": -2.8759428, "h2_sto3g_jw": -1.1372701747}
-    for t in SUITE["tasks"]:
+    for t in SIMULATED:
         task, _ = verify.load_task(t["id"])
         if task["model"] in want:
             assert task["ground_state_energy"] == pytest.approx(want[task["model"]], abs=1e-6)
@@ -1246,14 +1260,14 @@ def test_ground_state_energies_are_in_the_physical_sector():
 
 def test_conserved_single_qubit_terms_are_found_only_where_they_commute():
     found = {t["id"]: bool(baselines.conserved_single_qubit_terms(verify.load_task(t["id"])[0]))
-             for t in SUITE["tasks"]}
+             for t in SIMULATED}
     hubbard = {i for i in found if "hubbard" in i}
     assert hubbard and all(found[i] for i in hubbard)          # the number operator commutes
     assert not any(found[i] for i in found if "heisenberg" in i)  # a disordered field does not
 
 
 def test_heisenberg_field_does_not_commute_with_the_exchange():
-    task, _ = verify.load_task(next(t["id"] for t in SUITE["tasks"] if "heisenberg" in t["id"]))
+    task, _ = verify.load_task(next(t["id"] for t in SIMULATED if "heisenberg" in t["id"]))
     n = task["system_qubits"]
     field = [(p, c) for p, c in task["terms"] if sum(ch != "I" for ch in p) == 1]
     rest = [(p, c) for p, c in task["terms"] if sum(ch != "I" for ch in p) == 2]
@@ -1271,7 +1285,7 @@ def test_multirate_threshold_belongs_to_the_multirate_variant_only(synth):
 
 
 def test_parity_and_fanout_variants_apply_to_the_right_tasks():
-    for t in SUITE["tasks"]:
+    for t in SIMULATED:
         task, _ = verify.load_task(t["id"])
         assert baselines.applies_to("trotter2-gridsynth-fanout", task) == (task["controlled"] and task["max_ancillas"] > 0)
         assert baselines.applies_to("trotter2-gridsynth-parity", task) == (not task["controlled"] and task["max_ancillas"] > 1)

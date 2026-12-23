@@ -75,6 +75,10 @@ Give a size several members, such as different random fields, and an entry's fig
 
 A task or family may set `gate_set` to `clifford+rz`. Its circuits then use `RZ` with an angle in place of T gates, in the format [`README.md`](README.md#cliffordrz-circuits) describes, and are ranked on rotation count, rotation depth and ancillas. All members of a family use one gate set, and the two gate sets are never ranked together.
 
+### A task checked by a bound
+
+A task with `"check": "bound"` in `suite/suite.json` is too large to simulate. `suite/generate/build_suite.py` writes its terms without any figure that needs the spectrum, and `verify/certified.py` judges its entries by a commutator bound. Such a task has no ancillas and two caps: `max_terms`, the terms of one step, and `max_work`, the units of work the bound may take. Set `max_work` so that the slowest legal entry verifies within the 10 minutes of the pull-request check on the pinned runner. `python baselines/baselines.py --certified <task id> --order 4` tunes and writes its baseline.
+
 ## Regenerating the baselines
 
 `baselines/baselines.py` tunes each variant against the verifier, with a verified error of at most 0.98 ε. It skips a variant that another variant of the same task matches or beats. `--rebuild` checks that every committed baseline still rebuilds byte for byte from its recipe; the tests run it.
