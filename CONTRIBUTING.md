@@ -64,7 +64,7 @@ A family is an entry of `families` in `suite/suite.json`. It has an `id`, `track
 
 The status is `draft` or `open`:
 
-- **Draft:** members, fields, time and caps can still change. The verifier accepts only baselines.
+- **Draft:** members, fields, time and caps can still change. The verifier accepts only baselines. A maintainer may also retire a baseline of a draft family that a newer baseline of the same formula and grouping beats on T-count and T-depth, without more ancillas: it would only add a point below the frontier. Once the family opens, its baselines stay like any other entry.
 - **Open:** the members never change. Adding, removing or altering one would change what every merged entry was compared on, so a changed family is a new family with a new id, and the old one stays on the board. Adding a 12-qubit member later works the same way.
 
 All members share one `t`, chosen for the family. The rule that sets `t` for a single task gives a different time at each size, and then the figures would mix the effect of size with the effect of time.

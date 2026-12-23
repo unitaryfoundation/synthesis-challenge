@@ -34,7 +34,7 @@ Decide which one you are making before you act.
 
 ## What you must not do
 
-- Edit or delete an existing submission. Entries are immutable once merged; a correction is a new id.
+- Edit or delete an existing submission. Entries are immutable once merged; a correction is a new id. The one exception is a maintainer retiring a draft family's baseline, as `CONTRIBUTING.md` describes; never do that on your own initiative.
 - Set `"baseline": true`, or use an id listed under `baselines` in `suite/suite.json`.
 - Change `verify/`, `site/`, `suite/` or the workflows in a submission pull request, or to make a circuit pass.
 - Rely on any number in `submission.json` to rank an entry. The board recomputes every ranked figure, and shows what you declare as self-reported.
