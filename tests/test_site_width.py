@@ -1,7 +1,7 @@
-"""No page of the board is wider than a phone screen, measured in headless Chrome.
+"""No page of the board is wider than a phone or a desktop screen, measured in headless Chrome.
 
-Only a browser knows how wide a page lays out. The test serves the built site, loads every page in a frame 375 px
-wide and reads the width of its content. It is skipped where Chrome is not installed, except on GitHub's runners,
+Only a browser knows how wide a page lays out. The test serves the built site, loads every page in a frame of each
+width and reads the width of its content. It is skipped where Chrome is not installed, except on GitHub's runners,
 whose image has it.
 """
 
@@ -25,6 +25,7 @@ from site_data import BADGE_INFO
 from test_site import add, no_baselines, smoke_circuit  # noqa: F401  smoke_circuit is a fixture
 
 PHONE = 375
+DESKTOP = 1280
 MAC_CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 HARNESS = """<!doctype html><pre id=out></pre><script>
 (async()=>{const widths={};for(const page of PAGES){const f=document.createElement('iframe');
@@ -77,12 +78,13 @@ def widths(browser, site, profile, screen=PHONE):
     return found
 
 
-def test_no_page_is_wider_than_a_phone_screen(tmp_path, smoke_circuit, monkeypatch):  # noqa: F811
+def test_no_page_is_wider_than_the_screen(tmp_path, smoke_circuit, monkeypatch):  # noqa: F811
     browser = chrome()
     suite = no_baselines()[1]
     monkeypatch.setattr(verify, "load_suite", lambda: suite)
     long_id = "an-entry-with-a-rather-long-name-of-the-kind-people-choose-for-a-tuned-circuit"
     add(tmp_path / "repo", "alpha-entry", smoke_circuit)
+    add(tmp_path / "repo", "x" * 70, smoke_circuit)  # nowhere to break but inside the word
     add(tmp_path / "repo", long_id, smoke_circuit, authors=("@someone-with-a-long-handle", "@another-long-handle"))
     fdir = tmp_path / "repo" / "fieldnotes"
     fdir.mkdir()
@@ -111,3 +113,7 @@ def test_no_page_is_wider_than_a_phone_screen(tmp_path, smoke_circuit, monkeypat
     found = widths(browser, out, tmp_path / "profile")
     assert found.pop("too-wide.html") == 400  # the measurement can fail
     assert {page: w for page, w in found.items() if w > PHONE} == {}
+    for made in ("too-wide.html", "width-harness.html"):
+        (out / made).unlink()
+    found = widths(browser, out, tmp_path / "profile-desktop", DESKTOP)
+    assert {page: w for page, w in found.items() if w > DESKTOP} == {}
