@@ -102,6 +102,19 @@ def test_a_shard_of_the_added_submissions_is_refused(capsys):
     assert "--shard needs --all" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("budget, warned", [("900", False), ("-1", True)])
+@pytest.mark.parametrize("verdict", [0, 1])
+def test_a_sweep_over_its_time_budget_warns_and_keeps_its_verdict(tmp_path, budget, warned, verdict):
+    script = "\n".join(line[10:] for line in job("sweep").split("        run: |\n", 1)[1].splitlines()
+                       if line.startswith(" " * 10)).replace("${{ matrix.shard }}", "1/3")
+    uv = tmp_path / "uv"
+    uv.write_text(f'#!/bin/sh\n[ "$1" = sync ] || exit {verdict}\n')
+    uv.chmod(0o755)
+    env = {"PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}", "BUDGET_SECONDS": budget}
+    p = subprocess.run(["bash", "-e", "-c", script], env=env, capture_output=True, text=True)
+    assert (p.returncode, "::warning::" in p.stdout) == (verdict, warned), p.stdout + p.stderr
+
+
 RESULTS = ("success", "failure", "cancelled", "skipped")
 PASSING = {("true", "false", "success", "skipped", "skipped"),
            ("false", "false", "success", "success", "skipped"),
