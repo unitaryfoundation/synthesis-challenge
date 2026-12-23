@@ -77,6 +77,20 @@ def test_the_tuner_tries_more_steps_when_no_precision_fits_at_the_fewest(monkeyp
     assert best is not None and best[2] > 3 and "steps=3: no precision passes" in lines[0]
 
 
+def test_the_tuner_takes_the_formula_error_from_the_circuit_it_tunes():
+    """With ancillas another group can go in the middle of the formula, so the error with exact rotations has to follow."""
+    task, _ = verify.load_task("lattice-evolution.heisenberg-chain-8q-f3-t0.4-eps1e-3")
+    U, kw = verify.target_unitary(task), {"order": 4, "grouping": "even-odd", "steps": 3}
+
+    def error_and_rotations(c):
+        gates = [(verify.Rz(g[2]), (g[1],)) if g[0] == "RZ" else (g[0], tuple(g[1:])) for g in c["gates"]]
+        return baselines._circuit_error(c["n_qubits"], gates, U), sum(isinstance(g[0], verify.Rz) for g in gates)
+    parallel = error_and_rotations(baselines.suzuki_circuit(task, baselines.ExactRz(), ancillas=0, **kw))
+    shared = error_and_rotations(baselines._shared_suzuki_circuit(task, baselines.ExactRz(), ancillas=1, precision=None,
+                                                                  submission_id="exact", **kw))
+    assert abs(shared[0] - parallel[0]) > 1e-5 and shared[1] < 0.5 * parallel[1]
+
+
 def test_every_family_has_a_baseline_and_every_one_is_listed():
     named = {json.loads((d / verify.ENVELOPE_FILE).read_text())["family_id"] for d in COMMITTED}
     assert named == {f["id"] for f in SUITE["families"]}

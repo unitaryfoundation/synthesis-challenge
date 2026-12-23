@@ -669,7 +669,8 @@ def _hopping_layer(group, dt, rz, ancillas):
             frame += [["CNOT", q, q + 2], ["H", q], ["CNOT", q, q + 2]]
             rotations += [(q, x), (q + 2, -x)]
     rotations.sort()
-    return frame + _equal_rotations(rotations, rz, ancillas) + _inverse(frame)
+    equal = len({abs(x) for _, x in rotations}) == 1
+    return frame + _equal_rotations(rotations, rz, ancillas if equal else ()) + _inverse(frame)
 
 
 def _diagonal_layer(group, dt, rz, ancillas):
@@ -695,6 +696,12 @@ def build_shared_suzuki_circuit(task: dict, synth, *, order: int, grouping: str,
     """
     if ancillas and isinstance(synth, ExactRz):
         raise ValueError("sharing rotations through ancillas costs T gates, so it is for Clifford+T only")
+    return _shared_suzuki_circuit(task, synth, order=order, grouping=grouping, steps=steps, ancillas=ancillas,
+                                  precision=precision, submission_id=submission_id)
+
+
+def _shared_suzuki_circuit(task, synth, *, order, grouping, steps, ancillas, precision, submission_id):
+    """build_shared_suzuki_circuit without its check, so the tuner can take the formula's own error with exact rotations."""
     n, layer = task["target_qubits"], {"even-odd": _bond_layer, "even-odd-hopping": _hopping_layer}.get(grouping)
     if task["controlled"] or layer is None:
         raise ValueError(f"no shared circuit for grouping {grouping!r}, or for a controlled task")
@@ -964,9 +971,13 @@ def tune_suzuki(task, synth, order, grouping, log=print, ancillas=None):
 
     def exact(steps):
         if steps not in trotter:
-            c = suzuki_circuit(task, ExactRz(), **{**formula, "ancillas": None if ancillas is None else 0}, steps=steps)
+            # The same circuit with exact rotations: its group order and its rotation count, ancillas included.
+            if ancillas:
+                c = _shared_suzuki_circuit(task, ExactRz(), **formula, steps=steps, precision=None, submission_id="exact")
+            else:
+                c = suzuki_circuit(task, ExactRz(), **formula, steps=steps)
             gates = [(verify.Rz(g[2]), (g[1],)) if g[0] == "RZ" else (g[0], tuple(g[1:])) for g in c["gates"]]
-            trotter[steps] = _unitary_error(n, gates, U), sum(isinstance(g[0], verify.Rz) for g in gates)
+            trotter[steps] = _circuit_error(n_qubits, gates, U), sum(isinstance(g[0], verify.Rz) for g in gates)
         return trotter[steps][0] <= limit
 
     if verify.task_gate_set(task) == verify.CLIFFORD_RZ:
@@ -992,7 +1003,7 @@ def tune_suzuki(task, synth, order, grouping, log=print, ancillas=None):
         exact(steps)
         err, rotations = trotter[steps]
         # Independent rotation errors add up like a random walk; the bisection corrects the guess.
-        guess = math.log10(math.sqrt(limit ** 2 - err ** 2) / math.sqrt(rotations))
+        guess = math.log10(math.sqrt(max(limit ** 2 - err ** 2, 0.01 * limit ** 2)) / math.sqrt(rotations))
         lo, hi, found, capped = guess - 0.8, guess + 0.4, None, False
         for _ in range(PRECISION_ROUNDS):
             mid = 0.5 * (lo + hi)
