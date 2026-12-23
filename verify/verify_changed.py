@@ -5,12 +5,12 @@ at the submitted tree, so the verifier, the suite and the caps that judge a
 submission are the base branch's, never the pull request's.
 
     python verify/verify_changed.py --root ../submitted --base origin/main [--out-dir DIR]
-    python verify/verify_changed.py --root . --all [--jobs N] [--out-dir DIR]
+    python verify/verify_changed.py --root . --all [--jobs N] [--shard K/N] [--out-dir DIR]
 
 A baseline that the change adds is not yet listed in the base branch's suite,
 so its submission.json cannot be judged here. Its circuit is, if the base branch
 knows the task; if not, the baseline is reported as deferred. Either way the
-required `tests` job verifies the whole entry with --all under the change's own
+required `tests` check verifies the whole entry with --all under the change's own
 suite, and check_submission_scope.py admits it only from a maintainer.
 
 An added entry that an existing one matches or beats on every ranked figure
@@ -30,11 +30,13 @@ import argparse
 import json
 import os
 import pathlib
+import re
 import signal
 import subprocess
 import sys
 
 import frontier
+import shards
 import verify
 import worker_pool
 
@@ -68,6 +70,22 @@ def all_submission_ids(root):
             raise ValueError(f"a file directly in submissions/ belongs to no submission: {p.name!r}")
         ids.append(p.name)
     return ids
+
+
+def sweep_cost(directory):
+    """A rough relative cost of verifying a submission directory: circuit bytes times 2^qubits.
+
+    It only balances the shards of --shard, so an unreadable file counts for its size, or nothing.
+    """
+    cost = 0
+    for path in pathlib.Path(directory).glob("circuit*.txt"):
+        try:
+            with path.open("rb") as f:
+                qubits = re.search(rb"^qubits ([0-9]{1,2})$", f.read(1000), re.M)
+            cost += path.stat().st_size * 2 ** (int(qubits[1]) if qubits else 0)
+        except OSError:
+            pass  # the verifier reports it
+    return cost
 
 
 def deferred_baselines(root, ids):
@@ -191,12 +209,16 @@ def main(argv=None):
     ap.add_argument("--base", default="origin/main")
     ap.add_argument("--all", action="store_true", help="verify every submission under --root/submissions/")
     ap.add_argument("--jobs", type=int, default=1, help="with --all: parallel processes (0 = one per CPU)")
+    ap.add_argument("--shard", type=shards.shard_arg, metavar="K/N",
+                    help="with --all: verify only part K of the N parts the submissions are split into")
     ap.add_argument("--out-dir", help="write each receipt here")
     ap.add_argument("--timeout-seconds", type=float, default=None,
                     help="optional wall-clock timeout; exits 124 as an infrastructure timeout")
     args = ap.parse_args(argv)
     if args.jobs < 0 or (args.jobs != 1 and not args.all):
         ap.error("--jobs takes 0 or more, and needs --all")
+    if args.shard and not args.all:
+        ap.error("--shard needs --all")
     jobs = args.jobs or os.cpu_count() or 1
     root = pathlib.Path(args.root).resolve()
     try:
@@ -204,6 +226,11 @@ def main(argv=None):
     except (subprocess.CalledProcessError, OSError, ValueError) as e:
         print(f"FAIL: cannot list the submissions to verify; failing closed ({e})")
         return 1
+    if args.shard:
+        k, n = args.shard
+        mine = shards.split({sid: sweep_cost(root / "submissions" / sid) for sid in ids}, n)[k - 1]
+        print(f"shard {k}/{n}: {len(mine)} of {len(ids)} submissions", flush=True)
+        ids = [sid for sid in ids if sid in mine]
     if not ids:
         print("no submission added: nothing to verify")
         return 0
