@@ -232,6 +232,30 @@ def test_verified_badges_awarded_and_withheld():
     assert "clean-ancilla" not in site_data.compute_badges(leaky)
 
 
+def test_a_family_entry_earns_a_badge_only_when_every_member_does():
+    def member(ancillas=0, upper=5e-4, leakage=0.0, scored=True):
+        return {"scored": scored, "resources": {"ancillas": ancillas},
+                "error": {"epsilon_target": 1e-3, "numerical_upper_bound": upper, "ancilla_leakage": leakage}}
+
+    def badges(*members, passed=True):
+        # Like a real family receipt: no figures at the top level.
+        return site_data.compute_badges({"passed": passed, "resources": None, "error": None, "sizes": [],
+                                         "members": {str(i): m for i, m in enumerate(members)}})
+
+    assert badges(member(), member()) == ["error-headroom", "zero-ancilla"]
+    assert badges(member(), member(), passed=False) == []
+    assert badges(member(), member(upper=0.99e-3)) == ["zero-ancilla"]
+    assert badges(member(), member(upper=0.99e-3, scored=False)) == ["zero-ancilla"]
+    # One member with ancillas ends zero-ancilla, and clean-ancilla then asks only about members that use some.
+    assert badges(member(), member(ancillas=2, leakage=1e-13)) == ["error-headroom", "clean-ancilla"]
+    assert badges(member(ancillas=1), member(ancillas=2)) == ["error-headroom", "clean-ancilla"]
+    assert badges(member(ancillas=1), member(ancillas=2, leakage=1e-8)) == ["error-headroom"]
+    assert badges(member(ancillas=1, leakage=None), member()) == ["error-headroom"]
+    # A member without figures proves nothing.
+    assert badges(member(), {"resources": None, "error": None}) == []
+    assert badges() == []
+
+
 def test_badges_from_a_real_receipt_use_its_upper_bound(smoke_circuit):
     text = verify.dumps_circuit(smoke_circuit["task_id"], smoke_circuit["n_qubits"], smoke_circuit["gates"])
     r = verify.verify_circuit_bytes(text.encode(), submission_id="x")

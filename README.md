@@ -13,7 +13,7 @@ This README states the rules; the verifier in `verify/` is their binding impleme
 | Try the whole loop on the smoke task | [`starter/`](starter/) | `uv run --frozen python starter/example_trotter.py` |
 | Submit a circuit | [`SUBMIT.md`](SUBMIT.md) | `uv run --frozen python cli/synth.py tasks` |
 | Have an AI agent work on a task | [the prompt in `SUBMIT.md`](SUBMIT.md#contribute-with-an-ai-agent), then [`AGENTS.md`](AGENTS.md) | `uv run --frozen python cli/synth.py frontier <task id> --json` |
-| Learn what has been tried | the board's entry pages, [`notes/`](notes/) and [`fieldnotes/`](fieldnotes/) | |
+| Learn what has been tried | the board's entry pages, [`notes/`](notes/) and [`fieldnotes/`](fieldnotes/) | `uv run --frozen python cli/synth.py negatives` |
 | Change the verifier, the board or the suite | [`CONTRIBUTING.md`](CONTRIBUTING.md) | `make test` |
 | Cite the challenge | [`CITATION.cff`](CITATION.cff) and [Citing](#citing) | |
 
@@ -21,7 +21,9 @@ The commands need [uv](https://docs.astral.sh/uv/) and, once per clone, `uv sync
 
 ## Tasks
 
-Two tracks group the tasks. Tracks are never ranked or summed; each task has its own frontier.
+Two tracks group the tasks. Tracks are never ranked or summed; each task, and each family, has its own frontier. [`TRACKS.md`](TRACKS.md) says what each one tests.
+
+Six single tasks, from v0.1:
 
 | Track | Task | Target qubits | Ancilla cap | t | Role |
 | --- | --- | ---: | ---: | ---: | --- |
@@ -32,7 +34,16 @@ Two tracks group the tasks. Tracks are never ranked or summed; each task has its
 | `lattice-evolution` | Fermi–Hubbard 1×4 chain, controlled | 8 + 1 | 3 | 0.28 | scored |
 | `lattice-evolution` | Heisenberg chain with a disordered Z field | 10 | 0 | 0.11 | scored |
 
-Each time is t = π / (λ_max − λ_min) of the task's Hamiltonian, rounded to two significant figures, so its eigenphases span half the unit circle. With ε = 10⁻³, ε/t is about 1.6 mHa on both molecular tasks, which is chemical accuracy. Every task except LiH needs several Trotter steps; the LiH (2e, 4o) Hamiltonian is close to diagonal, so its grouped baselines pass in one step.
+Each of these times is t = π / (λ_max − λ_min) of the task's Hamiltonian, rounded to two significant figures, so its eigenphases span half the unit circle. With ε = 10⁻³, ε/t is about 1.6 mHa on both molecular tasks, which is chemical accuracy. Every one of them except LiH needs several Trotter steps; the LiH (2e, 4o) Hamiltonian is close to diagonal, so its grouped baselines pass in one step.
+
+Two open size families, added in 0.2.0. An entry holds one circuit for every member and is ranked on its figures at each scored size:
+
+| Track | Family id | Sizes (qubits) | Scored sizes | Ancilla cap | t | Role |
+| --- | --- | --- | --- | ---: | ---: | --- |
+| `lattice-evolution` | `lattice-evolution.heisenberg-chain-t0.4-eps1e-3` | 4, 6, 8, 10 | 8, 10 (three fields each) | 2 | 0.4 | scored |
+| `lattice-evolution` | `lattice-evolution.hubbard-chain-t0.97-eps1e-3` | 4, 6, 8, 10 | 8, 10 | 2 | 0.97 | scored |
+
+All members of a family share its time t, which does not follow the rule above. The 4- and 6-qubit members are verified and shown, but never count. [`SUBMIT.md`](SUBMIT.md#family-entries) says how to file a family entry.
 
 The task files are under [`suite/tasks/`](suite/tasks/), pinned by SHA-256 in `suite/tasks/MANIFEST.json`.
 
@@ -43,7 +54,7 @@ The task files are under [`suite/tasks/`](suite/tasks/), pinned by SHA-256 in `s
 - **Record:** the entry is on the task's Pareto frontier: no other entry is at least as good on all of T-count, T-depth and ancillas and better on one. Entries that tie are co-records, and a record loses that status when a later entry beats it.
 - **Board-advancing:** the entry was a record when it merged and did not merely tie an earlier entry, so it moved the Pareto frontier. The flag stays after the entry is beaten.
 - **Significant record:** the entry was board-advancing when it merged, and against some point of its significance frontier that uses no more ancillas than it does, it cuts T-count by at least 5% while T-depth rises by at most 5%, or cuts T-depth by at least 5% while T-count rises by at most 5%. Its significance frontier is the baselines plus the significant records merged before it. Using fewer ancillas is never significant on its own; it shows as a record in a smaller ancilla cell. Significant records are settled on `main` in merge order, and only on scored tasks: the H₂ smoke task has valid entries and records but no significant records. A significant record keeps its level after it is beaten.
-- **Verified badges:** chips computed strictly from the verifier's receipt (never from self-reported fields): `error-headroom` (the receipt's `numerical_upper_bound`, the error plus numerical margin that pass/fail compares with ε, is at most 0.98 ε), `zero-ancilla` (0 ancillas), and `clean-ancilla` (ancillas uncomputed with verified leakage at most 10⁻¹²).
+- **Verified badges:** chips computed strictly from the verifier's receipt (never from self-reported fields): `error-headroom` (the receipt's `numerical_upper_bound`, the error plus numerical margin that pass/fail compares with ε, is at most 0.98 ε), `zero-ancilla` (0 ancillas), and `clean-ancilla` (ancillas uncomputed with verified leakage at most 10⁻¹²). A family entry earns a badge only when all its circuits do, scored or not; it earns `clean-ancilla` when at least one circuit uses ancillas and every one that does is clean.
 
 ## Scope
 
