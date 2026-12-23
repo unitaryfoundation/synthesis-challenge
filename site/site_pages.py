@@ -465,7 +465,7 @@ def home_page(board):
             P.append("<div class=taskcard>"
                      f"<h3><a href='{task_href(tid)}'>{esc(task_title(task))}</a></h3>"
                      f"<p class=taskid><code>{esc(tid)}</code></p>"
-                     f"<p>{prose(task['description'])}</p>"
+                     f"<p>{problem_lead([task]) or prose(task['description'])}</p>"
                      "<dl class=facts>"
                      f"<dt>Role</dt><dd>{role}</dd>"
                      f"<dt>t</dt><dd>{esc(task['t'])}</dd>"
@@ -482,7 +482,7 @@ def home_page(board):
             P.append("<div class=taskcard>"
                      f"<h3><a href='{family_href(fid)}'>{esc(family_title(fam))}</a></h3>"
                      f"<p class=taskid><code>{esc(fid)}</code></p>"
-                     f"<p>{prose(fam['description'])}</p>"
+                     f"<p>{problem_lead([m['task'] for m in fam['members']], family=True) or prose(fam['description'])}</p>"
                      "<dl class=facts>"
                      f"<dt>Role</dt><dd>family{', draft: takes no entries yet' if fam['status'] == 'draft' else ''}</dd>"
                      f"<dt>Scored sizes</dt><dd>{of(True)} qubits</dd>"
@@ -595,12 +595,74 @@ def running_best(tb, axis):
     return head + "<ul class=chartkey>" + "".join(f"<li>{k}</li>" for k in key) + "</ul>" + chart_box(running_best_svg(tb, axis=axis))
 
 
-def _hamiltonian_facts(tasks, rel):
-    """The rows of a facts list that say what the Hamiltonian is, for one task or for the members of a family."""
-    source = site_problems.source_note(tasks[0], rel)
-    return (f"<dt>Qubit order</dt><dd>{site_problems.qubit_order(tasks[0])}</dd>"
-            f"<dt>Hamiltonian</dt><dd>{site_problems.term_summary(tasks)}</dd>"
-            + (f"<dt>Source</dt><dd>{source}</dd>" if source else ""))
+def _pauli_rule_fact(task):
+    problem = site_problems.PROBLEMS.get(task["model"])
+    return f"<dt>In Pauli strings</dt><dd>{problem.pauli_rule}</dd>" if problem and problem.pauli_rule else ""
+
+
+def _source_fact(task, rel):
+    source = site_problems.source_note(task, rel)
+    return f"<dt>Source</dt><dd>{source}</dd>" if source else ""
+
+
+def problem_lead(tasks, family=False):
+    """The plain sentence of site_problems, as HTML, or None for a model that has none."""
+    text = site_problems.lead(tasks, family)
+    return text and esc(text)
+
+
+def best_so_far(tb, axes, rel="", size=None):
+    """The lowest T-count and T-depth, overall and among general methods and baselines. At one `size` for a family."""
+    def figures(e):
+        return e["receipt"]["resources"] if size is None else next(
+            s["resources"] for s in e["receipt"]["sizes"] if s["size"] == size)
+
+    passed = [e for e in tb["baselines"] + tb["submissions"] if e["receipt"].get("passed")]
+    general = [e for e in passed if e["baseline"] or _regime(e) == "general"]
+
+    def lowest(pool):
+        out = []
+        for axis in axes[:2]:
+            e = min(pool, key=lambda e: figures(e)[axis])
+            out.append(f"{frontier.AXIS_NAME[axis]} <a href='{entry_href(e['id'], rel)}'>{num(figures(e)[axis])}</a>")
+        return " and ".join(out)
+
+    if not passed:
+        return ""
+    text = (f"At {size} qubits: " if size else "") + lowest(passed) + "."
+    if general and lowest(general) != lowest(passed):
+        text += (f" Among baselines and methods that say they were not tuned to this {'family' if size else 'task'}: "
+                 f"{lowest(general)}.")
+    return text
+
+
+def related_boards(board, own, rel=""):
+    """The other tasks and families on the same kind of model, and what sets each apart. Empty if there are none."""
+    kind = lambda model: model.split("_")[0]  # noqa: E731
+    listed = {tid: ([tb["task"]], task_title(tb["task"]), task_href(tid, rel)) for tid, tb in board["tasks"].items()}
+    listed |= {fid: ([m["task"] for m in fb["family"]["members"]], family_title(fb["family"]), family_href(fid, rel))
+               for fid, fb in board["families"].items()}
+    if kind(listed[own][0][0]["model"]) not in ("heisenberg", "hubbard"):
+        return ""
+
+    def traits(tasks):
+        t = tasks[0]
+        out = [f"t = {t['t']}", "controlled" if t["controlled"] else "", "a ring" if t["model"] == "hubbard_2x2_jw" else "",
+               "checked by a bound" if t.get("check") == "bound" else
+               count(t["max_ancillas"], "ancilla", "ancillas") if t["max_ancillas"] else "no ancillas",
+               "one circuit per size" if len(tasks) > 1 else ""]
+        return ", ".join(x for x in out if x)
+
+    mine = listed[own][0]
+    out = [f"<a href='{href}'>{esc(title)}</a> ({traits(tasks)})" for i, (tasks, title, href) in listed.items()
+           if i != own and kind(tasks[0]["model"]) == kind(mine[0]["model"])]
+    text = "; ".join(out) + f". This one: {traits(mine)}."
+    # The same H can appear twice, as the 1x4 chain and as a family's member: say so, since the figures still differ.
+    for i, (tasks, title, _) in listed.items():
+        shared = [a["system_qubits"] for a in mine for b in tasks if i != own and sorted(a["terms"]) == sorted(b["terms"])]
+        if shared:
+            text += f" H at {shared[0]} qubits is the same as in \u201c{esc(title)}\u201d; only the time, the control and the caps differ."
+    return text + " Figures do not compare across them."
 
 
 def lower_is_better(axes):
@@ -617,30 +679,26 @@ def task_page(board, tid):
     axes = _task_axes(task)
     all_entries = tb["baselines"] + list(reversed(tb["submissions"]))
     ents = {e["id"]: e for e in all_entries}
-    P = _shell(task_title(task), f"tasks/{tid}.html", prose(task["description"]), status, rel, sub=tid)
+    P = _shell(task_title(task), f"tasks/{tid}.html", problem_lead([task]) or prose(task["description"]), status, rel, sub=tid)
     P.append("<main class=wrap id=main tabindex=-1>")
-    P.append("<h2>Task</h2><dl class=facts>"
-             f"<dt>Task id</dt><dd><code>{esc(tid)}</code></dd>"
-             f"<dt>Track</dt><dd>{esc(task['track'])}</dd>"
-             f"<dt>Operation</dt><dd>{'controlled ' if task['controlled'] else ''}e<sup>&minus;iHt</sup>, "
-             f"t = {esc(task['t'])}, &epsilon; = {esc(task['epsilon'])}</dd>"
-             f"<dt>Passes when</dt><dd>{site_problems.pass_condition(task)}</dd>"
-             + (f"<dt>Check</dt><dd>a provable error bound on a declared product formula, not a simulation: "
-                f"the error shown for an entry is an upper bound</dd>" if task.get("check") == "bound" else "")
-             + f"<dt>Target qubits</dt><dd>{task['target_qubits']}</dd>"
-             + _hamiltonian_facts([task], rel)
-             + (f"<dt>Caps</dt><dd>no ancillas, {task['max_terms']:,} terms in a step, "
-                f"{task['max_work']:,} units of work for the bound</dd>"
-                if task.get("check") == "bound" else
-                f"<dt>Caps</dt><dd>{count(task['max_ancillas'], 'ancilla', 'ancillas')}, {task['max_gates']:,} gates, "
-                f"{dense_cap_text(task)} {term('dense-op', 'dense ops', rel)}</dd>")
-             + f"<dt>Scenario</dt><dd>{prose(task.get('scenario') or 'none stated')}</dd>"
-             + (f"<dt>Lowest energy</dt><dd>{energy}</dd>" if (energy := site_problems.lowest_energy(task)) else "")
-             + f"<dt>Task file</dt><dd><a href='{REPO}/suite/tasks/{esc(tid)}.json'>suite/tasks/{esc(tid)}.json</a>"
-             "</dd></dl>")
     if task["role"] != "scored":
-        P.append("<p><b>Smoke test:</b> entries here are verified and listed, but this task has no significant "
-                 "records.</p>")
+        P.append(f"<p><b>Start here.</b> This is the smoke test: small, quick to check and good for trying the whole loop, from "
+                 f"a first circuit to a dry run of an entry. <a href='{REPO}/starter/README.md'>The starter guide</a> walks "
+                 "through it.</p>")
+    worked = cheapest_reference({"baselines": tb["baselines"], "submissions": []}, axes)
+    P.append(site_problems.block([task], max_total_qubits=suite["max_total_qubits"], best=best_so_far(tb, axes, rel),
+                                 related=related_boards(board, tid, rel),
+                                 worked_entry=worked[axes[0]]["id"] if worked else None, rel=rel))
+    energy = site_problems.lowest_energy(task)
+    P.append("<details class=more><summary>Qubit order, scenario, every Pauli term and the task file</summary><dl class=facts>"
+             + f"<dt>Qubit order</dt><dd>{site_problems.qubit_order(task)}</dd>" + _pauli_rule_fact(task)
+             + f"<dt>In the suite's words</dt><dd>{prose(task['description'])}</dd>"
+             + f"<dt>Scenario</dt><dd>{prose(task.get('scenario') or 'none stated')}</dd>"
+             + _source_fact(task, rel)
+             + (f"<dt>Lowest energy</dt><dd>{energy}</dd>" if energy else "")
+             + f"<dt>Track</dt><dd>{esc(task['track'])}</dd>"
+             + f"<dt>Task file</dt><dd><a href='{REPO}/suite/tasks/{esc(tid)}.json'>suite/tasks/{esc(tid)}.json</a>, which is "
+             "binding</dd></dl>" + site_problems.term_list(task) + "</details></section>")
     P.append(f"<h2 id=frontier>{term('pareto-frontier', 'Pareto frontier', rel)}</h2><p>{lower_is_better(axes)} No listed entry is at least as good on all of "
              f"{frontier.AXIS_NAME[axes[0]]}, {frontier.AXIS_NAME[axes[1]]} and ancillas and better on one. Ties are co-records.</p>")
     P.append(table_head(axes, rel) + "".join(entry_row(ents[s], rel, axes=axes) for s in tb["frontier"]) + "</tbody></table>")
@@ -697,23 +755,30 @@ def family_page(board, fid):
     axes = _family_axes(family)
     scored = {m["size"]: m["scored"] for m in family["members"]}
     sizes = sorted(scored)
-    P = _shell(family_title(family), f"families/{fid}.html", prose(family["description"]), board["suite"].get("status"), rel,
+    P = _shell(family_title(family), f"families/{fid}.html",
+               problem_lead([m["task"] for m in family["members"]], family=True) or prose(family["description"]),
+               board["suite"].get("status"), rel,
                sub=fid)
     P.append("<main class=wrap id=main tabindex=-1>")
     if family["status"] == "draft":
         P.append("<p><b>Draft family:</b> its members and caps can still change, and it takes no entries yet. Only the "
                  "baselines are listed.</p>")
-    first = family["members"][0]["task"]
-    times = sorted({m["task"]["t"] for m in family["members"]})
-    P.append("<h2>Family</h2><dl class=facts>"
-             f"<dt>Family id</dt><dd><code>{esc(fid)}</code></dd>"
-             f"<dt>Track</dt><dd>{esc(family['track'])}</dd>"
-             f"<dt>Operation</dt><dd>{'controlled ' if first['controlled'] else ''}e<sup>&minus;iHt</sup>, "
-             f"t = {esc(', '.join(map(str, times)))}, &epsilon; = {esc(first['epsilon'])}</dd>"
-             f"<dt>Passes when</dt><dd>every member's circuit does: {site_problems.pass_condition(first)}</dd>"
-             + _hamiltonian_facts([m["task"] for m in family["members"]], rel)
-             + (f"<dt>Members</dt><dd>{prose(family['member_description'])}</dd>" if family.get("member_description") else "")
-             + (f"<dt>Scenario</dt><dd>{prose(family['scenario'])}</dd>" if family.get("scenario") else "") + "</dl>")
+    tasks = [m["task"] for m in family["members"]]
+    P.append(site_problems.block(tasks, family=family, max_total_qubits=board["suite"]["max_total_qubits"],
+                                 best=best_so_far(fb, axes, rel, size=max(n for n in sizes if scored[n])),
+                                 related=related_boards(board, fid, rel), rel=rel))
+    P.append("<details class=more><summary>Qubit order, scenario and source</summary><dl class=facts>"
+             f"<dt>Qubit order</dt><dd>{site_problems.qubit_order(tasks[0])}</dd>{_pauli_rule_fact(tasks[0])}"
+             f"<dt>In the suite's words</dt><dd>{prose(family['description'])}</dd>"
+             + (f"<dt>Of each member</dt><dd>{prose(family['member_description'])}</dd>" if family.get("member_description") else "")
+             + (f"<dt>Scenario</dt><dd>{prose(family['scenario'])}</dd>" if family.get("scenario") else "")
+             + _source_fact(tasks[0], rel)
+             + f"<dt>Track</dt><dd>{esc(family['track'])}</dd></dl></details>")
+    several = [n for n in sizes if sum(m["size"] == n for m in family["members"]) > 1]
+    P.append("<h3>Members</h3><p>"
+             + (f"At {' and '.join(map(str, several))} qubits the members differ in their random field, and an entry's figure "
+                "is that of its worst one: a gain on one lucky field does not count. " if several else "")
+             + "Members that are not scored must pass too, but their figures never count.</p>")
     P.append("<table class=board><thead><tr><th>Member</th><th class=num>Qubits</th><th>Scored</th>"
              "<th class=num>Pauli terms</th><th class=num>Ancilla cap</th><th class=num>Dense-op cap</th><th>Task file</th></tr></thead><tbody>"
              + "".join(f"<tr><td data-label=Member>{esc(m['label'])}</td><td class=num data-label=Qubits>{m['size']}</td>"
@@ -726,14 +791,14 @@ def family_page(board, fid):
     if any(isinstance(m["task"]["max_dense_ops"], list) for m in family["members"]):
         P.append("<p>Several dense-op caps are for circuits with 0, 1, ... ancillas: each ancilla doubles what a dense op "
                  "costs the verifier.</p>")
+    P.append("</section>")
 
     entries = [e for e in fb["baselines"] + fb["submissions"] if e["receipt"].get("sizes")]
     figures = {e["id"]: {s["size"]: s["resources"] for s in e["receipt"]["sizes"]} for e in entries}
-    P.append(f"<h2>Cost against size</h2><p>{lower_is_better(axes)}</p>")
+    P.append(f"<h2 id=cost>Cost against size</h2><p>{lower_is_better(axes)}</p>")
     if not entries:
         P.append("<p>No valid entries yet.</p>")
     else:
-        several = [n for n in sizes if sum(m["size"] == n for m in family["members"]) > 1]
         if several:
             P.append(f"<p>At {' and '.join(map(str, several))} qubits the family has several members, and the worst of them "
                      "is plotted on each axis. Each entry's page lists them one by one.</p>")

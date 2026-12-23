@@ -54,14 +54,14 @@
     "verify/worker_pool.py": "c83c875333c9273fca96e0fec43e75019dbe240fc949a97f8f09adaed51b0f11",
     "site/build.py": "73afce8bd6d2f14a68049d7779b2312bc16bdff8796e7685ac90d3362b611a67",
     "site/fonts-OFL.txt": "77d1c93f61683385f810f4ff6a12d4169c2c61a2c12d60d84ee9e23f8592ff0b",
-    "site/site_assets.py": "edc160ab806b83fe733ab2db34083d461ede6a96fa4f1e64a5b5df08b4e1158e",
+    "site/site_assets.py": "3e92b2149f9c76973e70cda45781e7c36e504b9bb7dcbc2d5c9b0cab5f9126c8",
     "site/site_charts.py": "8cbbab78371dd828a6e80699b82f9ec0addc97765062124c47e8c768121d058d",
     "site/site_data.py": "e41c2899795f0e0a180af2d266899f977084597c4859f94ca7f60ebc8c66e86e",
     "site/site_exports.py": "39d52df3e2b94502ef624b7304120a464afc49ff87f257f8a2f2c6ae46e6812a",
     "site/site_fonts.py": "afe9b55519f461ec698e9ca15818a56fc3c8c748fc7cc77348b1d9edf5d50216",
     "site/site_og_image.py": "b7e0a607d4c6207779876acb4f380ed54eaf497d3fdd0492068b11ad61956d08",
-    "site/site_pages.py": "1b08d24ef71502f8134419f5bf90e21205c8d334622667eef66eda3e2c27fc16",
-    "site/site_problems.py": "eee0bd2d67031f4ce9bb045c4a102094d93c00d50d312df7f6a0da719640dc8c",
+    "site/site_pages.py": "f64679bbee1dd5e5666376af3b61b3d8701c38388d1254cc4a4745db7ce5e476",
+    "site/site_problems.py": "fa96349e4e9ce834a92584e9997c4a04a92cdb247e450158cbffb9b491b848c5",
     "site/site_refs.py": "faa19f9ff9144dbf0e042ed96c1a53b8afd5f0cbfc9a2e29725927ad7b0aca80",
     "site/site_render.py": "44e20492cb9194e9f827a58d19be03c9ec6d321c7a3926732a77c32f2fec239b"
   }

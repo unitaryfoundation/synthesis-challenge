@@ -1,7 +1,13 @@
 """What the pages say a task asks for: generated from the task files, and in step with the verifier."""
 
+import html
+import os
 import re
+import shlex
+import subprocess
+import sys
 
+import numpy as np
 import pytest
 
 import certified
@@ -15,6 +21,12 @@ TASKS = {t["id"]: verify.load_task(t["id"])[0] for t in SUITE["tasks"]}
 FAMILIES = {f["id"]: verify.load_family(SUITE, f["id"]) for f in SUITE["families"]}
 MEMBERS = {m["task_id"]: m["task"] for f in FAMILIES.values() for m in f["members"]}
 HUBBARD_2X2 = "lattice-evolution.hubbard-2x2-8q-uncontrolled-t0.26-eps1e-3"
+# Every page with a problem to state: its id, its tasks and its family, if it is a family's.
+PAGES = {i: ([t], None) for i, t in TASKS.items()} | {i: ([m["task"] for m in f["members"]], f) for i, f in FAMILIES.items()}
+LATTICE = [t for t in [*TASKS.values(), *MEMBERS.values()] if t["model"].startswith(("hubbard", "heisenberg"))]
+# The tasks whose worked example a page shows: every simulated task, and the first scored member of each family.
+EXAMPLES = [t for t in TASKS.values() if t.get("check") != "bound"] + [
+    next(m["task"] for m in f["members"] if m["scored"]) for f in FAMILIES.values()]
 BOUND = [t for t in TASKS.values() if t.get("check") == "bound"]
 
 
@@ -82,7 +94,6 @@ def test_the_bound_condition_is_the_one_the_verifier_uses():
 
 def test_the_qubit_order_is_the_verifiers():
     """Character k acts on qubit k, or k + 1 behind a control, and qubit 0 is the most significant bit."""
-    import numpy as np
     task = {"terms": [["ZI", 1.0]], "system_qubits": 2, "target_qubits": 2, "controlled": False, "t": 0.3}
     U = verify.target_unitary({**task, "id": "order-a"})
     assert np.allclose(np.diag(U), np.exp(-0.3j * np.array([1, 1, -1, -1])))
@@ -135,3 +146,272 @@ def test_a_family_entry_shows_its_largest_scored_size_in_a_mixed_table(board):
     refused = _family_entry([])
     assert site_pages.entry_about(board, refused) == "Heisenberg chain, 4 to 10 qubits"
     assert re.findall(r"<td class=num [^>]*>([^<]*)", site_pages.entry_row(refused))[:5] == ["-"] * 5
+
+
+# ---- "The problem" block ----
+
+@pytest.fixture(scope="module")
+def pages(board):
+    return {i: site_pages.family_page(board, i) if family else site_pages.task_page(board, i)
+            for i, (_, family) in PAGES.items()}
+
+
+def _block(page):
+    """The section, without the collapsed part."""
+    return page.split("<section class=problem>")[1].split("</section>")[0].split("<details")[0]
+
+
+def _text(markup):
+    return html.unescape(re.sub(r"<[^>]+>", "", markup))
+
+
+def _fact_html(page, name):
+    return re.search(rf"<dt>{name}</dt><dd>(.*?)</dd>", _block(page), re.S)[1]
+
+
+def _fact(page, name):
+    return _text(_fact_html(page, name))
+
+
+def test_every_model_has_a_problem_and_no_problem_is_left_over():
+    assert {t["model"] for t in [*TASKS.values(), *MEMBERS.values()]} == set(site_problems.PROBLEMS)
+
+
+def test_every_page_opens_with_its_problem(pages):
+    for i, (tasks, family) in PAGES.items():
+        page, problem = pages[i], site_problems.PROBLEMS[tasks[0]["model"]]
+        block = _block(page)
+        assert page.count("<section class=problem>") == page.count("</section>") == 1, i
+        after = page.index("<h2 id=cost>" if family else "<h2 id=frontier>")
+        assert page.index("<section class=problem>") < page.index("</section>") < after, i
+        assert f"href='#{'cost' if family else 'frontier'}'" in block, i
+        assert problem.formula in block and problem.qubits in block and html.escape(
+            site_problems.lead(tasks, bool(family))) in page.split("<main")[0], i
+        assert f"t = {tasks[0]['t']}" in block and site_problems.pass_condition(tasks[0]) in block, i
+        small = "do not carry over to useful sizes" in block
+        assert small == (tasks[0] not in BOUND), i
+        assert "TRACKS.md" in block and "SUBMIT.md" in block, i
+        assert ("First command." in block) == (tasks[0] not in BOUND), i  # without entries, a bound page has none to check
+
+
+def test_a_model_without_a_text_still_gets_a_page(board, monkeypatch):
+    monkeypatch.setattr(site_problems, "PROBLEMS", {})
+    for i, (_, family) in PAGES.items():
+        page = site_pages.family_page(board, i) if family else site_pages.task_page(board, i)
+        assert "<section class=problem>" in page and "Pauli terms" in page and ">None<" not in page
+    assert site_pages.prose(TASKS[HUBBARD_2X2]["description"]) in site_pages.home_page(board)
+
+
+def _lattice_terms(task):
+    """The terms the page's formula stands for, by the rules it gives in words."""
+    problem, n = site_problems.PROBLEMS[task["model"]], task["system_qubits"]
+    out = {}
+
+    def add(coefficient, **at):
+        p = "".join(at.get(f"q{k}", "I") for k in range(n))
+        out[p] = out.get(p, 0) + coefficient
+
+    if task["model"].startswith("heisenberg"):
+        for j in range(n - 1):
+            for ch in "XYZ":
+                add(1.0, **{f"q{j}": ch, f"q{j + 1}": ch})
+        for p, c in task["terms"]:  # the field is data: any strength in the range the page gives
+            if p.count("I") == n - 1:
+                assert set(p) == {"I", "Z"} and -1 <= c <= 1
+                out[p] = c
+        assert len(out) == 3 * (n - 1) + n
+        return out
+    U = float(re.search(r"\) \+ (\d+) &Sigma;", problem.formula)[1])
+    for i, j in site_problems.bonds(problem, n // 2):
+        for spin in (0, 1):
+            a, b = sorted((2 * i + spin, 2 * j + spin))
+            for ch in "XY":
+                add(-0.5, **{f"q{a}": ch, f"q{b}": ch, **{f"q{k}": "Z" for k in range(a + 1, b)}})
+    for i in range(n // 2):
+        a, b = f"q{2 * i}", f"q{2 * i + 1}"
+        for c, at in ((1, {}), (-1, {a: "Z"}), (-1, {b: "Z"}), (1, {a: "Z", b: "Z"})):
+            add(U / 4 * c, **at)
+    return out
+
+
+@pytest.mark.parametrize("task", LATTICE, ids=lambda t: t["id"])
+def test_the_lattice_formula_expands_to_the_task_files_terms(task):
+    want = _lattice_terms(task)
+    assert len(want) == len(task["terms"]) and want == pytest.approx(dict(map(tuple, task["terms"])), abs=1e-12)
+    problem = site_problems.PROBLEMS[task["model"]]
+    if problem.bonds:  # the bonds are also spelled out
+        assert all(str(bond) in problem.formula for bond in problem.bonds)
+
+
+def test_the_hubbard_words_and_the_pauli_strings_are_the_same_operator():
+    """The formula in electrons, built from matrices of c, gives H. So the qubit order and "|1> means it is there" hold."""
+    for task in [t for t in LATTICE if t["model"].startswith("hubbard") and t["system_qubits"] <= 8]:
+        n, problem = task["system_qubits"], site_problems.PROBLEMS[task["model"]]
+
+        def remove(k):
+            out = np.eye(1)
+            for q in range(n):  # |0><1| on qubit k takes the electron out, and Z on the qubits before it keeps the sign
+                out = np.kron(out, np.diag([1.0, -1.0]) if q < k else np.array([[0, 1.0], [0, 0]]) if q == k else np.eye(2))
+            return out
+
+        c = [remove(k) for k in range(n)]
+        number = [np.diag(m.T @ m) for m in c]
+        H = np.diag(sum(2 * number[2 * i] * number[2 * i + 1] for i in range(n // 2)))
+        for i, j in site_problems.bonds(problem, n // 2):
+            for spin in (0, 1):
+                hop = c[2 * i + spin].T @ c[2 * j + spin]
+                H = H - hop - hop.T
+        assert np.allclose(H, verify.hamiltonian_matrix(n, task["terms"])), task["id"]
+
+
+def _evolved(task, start):
+    """Probabilities after e^{-iHt}, from the verifier's own matrix and a Taylor series: nothing shared with the page."""
+    H = verify.hamiltonian_matrix(task["system_qubits"], task["terms"])
+    state = np.zeros(len(H), dtype=complex)
+    state[int(start, 2)] = 1
+    out, term = state.copy(), state
+    for k in range(1, 80):
+        term = -1j * task["t"] / k * (H @ term)
+        out = out + term
+    return np.abs(out) ** 2
+
+
+@pytest.mark.parametrize("task", EXAMPLES, ids=lambda t: t["id"])
+def test_the_worked_example_is_what_the_target_does(task):
+    n = task["system_qubits"]
+    text = _text(site_problems.PROBLEMS[task["model"]].example(task))
+    shown = [float(x) for x in re.findall(r"0\.\d+", text)]
+    if task["model"].startswith(("hubbard", "heisenberg")):
+        start, per_site = "1" + "0" * (n - 1), 2 if task["model"].startswith("hubbard") else 1
+        p = _evolved(task, start)
+        at = [p[1 << (n - 1 - q)] for q in range(0, n, per_site)]
+        assert shown == [round(x, 3) for x in at if x >= 0.0005]
+    else:
+        states = re.findall(r"\|([01]+)⟩", text)
+        p = _evolved(task, states[0])
+        assert shown == [round(p[int(s, 2)], 4) for s in states]
+        assert np.argsort(p)[::-1][:2].tolist() == [int(s, 2) for s in states]
+    assert ("The control is on." in text) == task["controlled"]
+
+
+def test_the_identity_is_explained_where_it_can_be_detected(pages):
+    for i, (tasks, _) in PAGES.items():
+        task = tasks[0]
+        assert ("<dt>The identity</dt>" in _block(pages[i])) == task["controlled"], i
+        if task["controlled"]:
+            assert "|0⟩⟨0| ⊗ I + |1⟩⟨1| ⊗ e−iHt" in _text(_block(pages[i]))
+            phase = float(re.search(r"(−?[\d.]+) radians", _fact(pages[i], "The identity"))[1].replace("−", "-"))
+            assert phase == round(-site_problems.terms(task)[1] * task["t"], 2)
+            # It is the phase between the branches: U with the term, over U without it.
+            bare = {**task, "system_qubits": 1, "terms": [["I", site_problems.terms(task)[1]]]}
+            assert np.angle(verify.target_unitary(bare)[2, 2] * np.exp(-1j * phase)) == pytest.approx(0, abs=0.006)
+
+
+def test_each_kind_of_page_says_what_only_it_needs(pages):
+    for i, (tasks, family) in PAGES.items():
+        page, bound = pages[i], tasks[0] in BOUND
+        assert ("Start here." in page) == (tasks[0]["role"] != "scored" if not family else False), i
+        assert ("#entries-for-a-task-checked-by-a-bound" in page) == bound, i
+        assert ("rules.html#checked-by-a-bound'>How" in page) == bound, i
+        assert ("<h3>Members</h3>" in page) == bool(family), i
+        assert ("H at 8 qubits is the same as in" in page) == ("hubbard-1x4" in i or "hubbard-chain-t" in i), i
+        others = {j for j, (ts, _) in PAGES.items() if j != i and ts[0]["model"].split("_")[0] == tasks[0]["model"].split("_")[0]}
+        if "heisenberg" in i or "hubbard" in i:
+            assert others and all(f"{j}.html" in _block(page) for j in others), i
+        else:
+            assert "Not to confuse with" not in page, i
+        assert (page.count("<pre class=terms") == 1) == (not family), i
+    worst = [i for i, f in FAMILIES.items() if "that of its worst one" in pages[i]]
+    assert worst == [i for i, f in FAMILIES.items() if "heisenberg" in i]
+
+
+def test_the_term_list_is_the_task_files(pages):
+    for i, task in TASKS.items():
+        lines = re.search(r"<pre class=terms[^>]*>(.*?)</pre>", pages[i], re.S)[1].split("\n")
+        assert [float(line.split()[1]) for line in lines] == [c for _, c in task["terms"]], i
+        for line, (p, _) in zip(lines, task["terms"]):
+            name = line.split()[0]
+            if task in BOUND:
+                got = dict((int(q), ch) for ch, q in re.findall(r"([XYZ])(\d+)", name))
+                name = "".join(got.get(q, "I") for q in range(len(p)))
+            assert name == p, i
+
+
+def test_the_limits_are_the_task_files(pages):
+    for i, (tasks, _) in PAGES.items():
+        task, text = tasks[0], _fact(pages[i], "Limits")
+        if task in BOUND:
+            assert f"{task['max_terms']:,} terms" in text and f"{task['max_work']:,} units" in text
+            continue
+        assert f"{task['max_gates']:,} gates" in text
+        assert (f"At most {task['max_ancillas']} ancilla" in text) == (task["max_ancillas"] > 0)
+        largest = max(t["target_qubits"] for t in tasks) + task["max_ancillas"]
+        assert ("simulates up to 12 qubits" in text) == (largest == SUITE["max_total_qubits"] and task["max_ancillas"] > 0)
+
+
+def test_the_best_figures_come_from_the_board():
+    def entry(i, t_count, t_depth, *, baseline=False, regime=None, passed=True):
+        return {"id": i, "baseline": baseline, "envelope": {"training_regime": regime},
+                "receipt": {"passed": passed, "resources": {"t_count": t_count, "t_depth": t_depth, "ancillas": 0}}}
+    axes = ("t_count", "t_depth", "ancillas")
+    best = lambda *subs, base=(): _text(site_pages.best_so_far({"baselines": list(base), "submissions": list(subs)}, axes))  # noqa: E731
+    assert best() == best(entry("bad", 1, 1, passed=False)) == ""
+    tuned, general = entry("a", 100, 90, regime="instance_specific"), entry("b", 200, 50, regime="general")
+    assert best(tuned, general) == ("T-count 100 and T-depth 50. Among baselines and methods that say they were not tuned to "
+                                    "this task: T-count 200 and T-depth 50.")
+    assert best(general) == "T-count 200 and T-depth 50."
+    assert "T-count 150" in best(tuned, general, base=[entry("c", 150, 99, baseline=True)])
+
+
+def test_the_home_cards_lead_with_the_plain_sentence(board):
+    home = site_pages.home_page(board)
+    for tasks, family in PAGES.values():
+        assert f"<p>{html.escape(site_problems.lead(tasks, bool(family)))}</p>" in home
+
+
+# ---- The first command of each page ----
+
+def _command(page):
+    line = html.unescape(re.search(r"<pre class=command[^>]*>(.*?)</pre>", page, re.S)[1])
+    words = shlex.split(line)
+    assert words[:3] == ["uv", "run", "--frozen"] and "python" in words
+    return words[words.index("python") + 1:]
+
+
+@pytest.fixture(scope="module")
+def commands(board, pages):
+    """A bound page suggests checking a baseline, so give its board one."""
+    out = {}
+    for i, (tasks, _) in PAGES.items():
+        page = pages[i]
+        if tasks[0] in BOUND:
+            name = next(p.name for p in sorted((verify.ROOT / "submissions").glob("baseline-*-certified"))
+                        if f'"{i}@' in (p / "submission.json").read_text())
+            entry = {"id": name, "baseline": True, "envelope": {"authors": ["@a"]}, "level": "frontier", "task_id": i, "family_id": None,
+                     "receipt": {"passed": True, "resources": {"t_count": 9, "t_depth": 9, "ancillas": 0}, "error": {
+                         "achieved_error": 1e-4, "epsilon_target": 1e-3}}}
+            tb = {**board["tasks"][i], "baselines": [entry]}
+            page = site_pages.task_page({**board, "tasks": {**board["tasks"], i: tb}, "entries": {name: entry}}, i)
+            assert "First command." in _block(page) and f"entries/{name}.html" in _fact_html(page, "Best so far")
+        out[i] = _command(page)
+    return out
+
+
+def test_every_page_has_a_first_command_that_names_its_task(commands):
+    for i, (tasks, family) in PAGES.items():
+        script, *args = commands[i]
+        source = (verify.ROOT / script).read_text()
+        assert all(f'"{a}"' in source for a in args if a.startswith("--")), i
+        if tasks[0] in BOUND:
+            assert args[0] == "verify" and (verify.ROOT / "submissions" / args[1] / "circuit.txt").is_file()
+        else:
+            named = next(a for a in args if "evolution." in a)
+            assert named == i if not family else named in {m["task_id"] for m in family["members"] if m["scored"]}
+
+
+@pytest.mark.skipif(not os.environ.get("SYNTH_FIRST_COMMANDS"), reason="minutes per command: set SYNTH_FIRST_COMMANDS=1")
+@pytest.mark.parametrize("page_id", PAGES)
+def test_the_first_command_passes(commands, page_id, tmp_path):
+    words = [str(tmp_path / w) if before == "--out" else w for before, w in zip(["", *commands[page_id]], commands[page_id])]
+    done = subprocess.run([sys.executable, *words], cwd=verify.ROOT, capture_output=True, text=True)
+    assert done.returncode == 0, done.stdout + done.stderr
