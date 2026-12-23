@@ -994,9 +994,9 @@ def square_inner(n, fold=True, wide=False):
     """a^2 out of place with no garbage and every AND paid once, by the rows of `square_plan`.
 
     fold=False is our reading of Cho, Lee and Seo (Quantum Inf. Process. 24:35, 2025, figure 10): for even n, n/2
-    adders of n - 1 ANDs each, shifted by two columns; n^2 - n ANDs in all, at any n. fold=True saves one or two more. wide computes
-    every product in one AND layer, from CNOT copies of the input, and holds them all, as they do; otherwise each
-    row's products are computed for its addition and cleared after it.
+    adders of n - 1 ANDs each, shifted by two columns; n^2 - n ANDs in all, at any n. fold=True saves one or two
+    more. wide computes every product in one AND layer, from CNOT copies of the input, and holds them all, as they
+    do; otherwise each row's products are computed for its addition and cleared after it.
     """
     c = Circuit(n, 2 * n)
     x, out = c.inp, c.out
