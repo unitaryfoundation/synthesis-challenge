@@ -1,0 +1,91 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.2.0",
+ "track_id": "lattice-evolution",
+ "family_id": "lattice-evolution.heisenberg-chain-t0.4-eps1e-3",
+ "task_ids": [
+  "lattice-evolution.heisenberg-chain-4q-t0.4-eps1e-3@0.2.0",
+  "lattice-evolution.heisenberg-chain-6q-t0.4-eps1e-3@0.2.0",
+  "lattice-evolution.heisenberg-chain-8q-f1-t0.4-eps1e-3@0.2.0",
+  "lattice-evolution.heisenberg-chain-8q-f2-t0.4-eps1e-3@0.2.0",
+  "lattice-evolution.heisenberg-chain-8q-f3-t0.4-eps1e-3@0.2.0",
+  "lattice-evolution.heisenberg-chain-10q-f1-t0.4-eps1e-3@0.2.0",
+  "lattice-evolution.heisenberg-chain-10q-f2-t0.4-eps1e-3@0.2.0",
+  "lattice-evolution.heisenberg-chain-10q-f3-t0.4-eps1e-3@0.2.0"
+ ],
+ "submission_id": "baseline-heisenberg-chain-o4-bond-blocks",
+ "authors": [
+  "@mathysrennela"
+ ],
+ "baseline": true,
+ "method": {
+  "name": "fourth-order Ostmeyer + gridsynth (Ross-Selinger), exchange and field of a bond in one parity-controlled gate",
+  "tags": [
+   "commuting-groups",
+   "higher-order-product",
+   "symmetry-reduction",
+   "unitary-synthesis"
+  ]
+ },
+ "recipe": {
+  "script": "baselines/baselines.py",
+  "order": "o4",
+  "grouping": "bond-blocks",
+  "members": {
+   "4q": {
+    "steps": 2,
+    "rotation_precision": 0.0001169419011701161
+   },
+   "6q": {
+    "steps": 2,
+    "rotation_precision": 4.9936342599373585e-05
+   },
+   "8q-f1": {
+    "steps": 3,
+    "rotation_precision": 2.8220553262065777e-05
+   },
+   "8q-f2": {
+    "steps": 3,
+    "rotation_precision": 2.7970404761701578e-05
+   },
+   "8q-f3": {
+    "steps": 3,
+    "rotation_precision": 2.2537764761756683e-05
+   },
+   "10q-f1": {
+    "steps": 3,
+    "rotation_precision": 2.2687665867504104e-05
+   },
+   "10q-f2": {
+    "steps": 3,
+    "rotation_precision": 2.2687334784040403e-05
+   },
+   "10q-f3": {
+    "steps": 3,
+    "rotation_precision": 2.307913339005689e-05
+   }
+  },
+  "pygridsynth": "2.0.0",
+  "max_error_over_epsilon": 0.98
+ },
+ "artifact": {
+  "kind": "synthesis-circuit-family",
+  "path": ".",
+  "sha256": "e8cc290604994da356098f5c66d7c9eddc0522b09e00f2c3fe9bec713d71006f",
+  "files": {
+   "circuit.10q-f1.txt": "a24aa60f0e3f069dfcfe2d1d0f13380a69eae36f1365e954ecbc2f08bd7a2734",
+   "circuit.10q-f2.txt": "58232c032fc1150a5e6f8cd33406330adfd4a731a126fa9399b32b94b64e6868",
+   "circuit.10q-f3.txt": "8c0a2851a3dfc8263340bd13a30b0595441ab6358f182ac622cf26de1cddd630",
+   "circuit.4q.txt": "990a7c7dba64340aff3d9009c98151d21f98aa51494410fc75b2ab07bf9d9f07",
+   "circuit.6q.txt": "aab4d03b9b5bfd6bb25d7d92a8196de26a622325b167dcbd25fa32dd232f5b77",
+   "circuit.8q-f1.txt": "2091a88832229552762fe46e95b36e6c74cd8b2b1f33bf9a06fea17a9ffad717",
+   "circuit.8q-f2.txt": "c8295ecc7a14a86e29eea8ae01c1c0f6159638b60102e062a6fdc69046829ea1",
+   "circuit.8q-f3.txt": "12e7962ad447ddc8cb4fbd801e0a55958a08ddcf53b197a7424c1296d2bba835"
+  }
+ },
+ "provenance": {
+  "source_repository": "https://github.com/unitaryfoundation/synthesis-challenge",
+  "source_revision": "2e24b3dd04e98c781d80335a1eeb72c48ab1006f"
+ }
+}
