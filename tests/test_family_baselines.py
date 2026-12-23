@@ -106,3 +106,43 @@ def test_clifford_rz_family_baseline_tunes_verifies_and_rebuilds(small_family, t
                for m in receipt["members"].values())
     monkeypatch.setattr(baselines, "SUBMISSIONS", tmp_path)
     baselines.rebuild([small_family])
+
+
+@pytest.mark.parametrize("model, grouping", [("heisenberg", "even-odd"), ("hubbard", "even-odd-hopping")])
+def test_shared_circuits_keep_the_formula_and_cost_less(model, grouping):
+    """Every layout applies the same kind of formula, so the errors stay small and only the cost changes."""
+    family = next(f for f in SUITE["families"] if model in f["id"])
+    task = verify.load_family(SUITE, family["id"])["members"][0]["task"]
+    U, synth, cost = verify.target_unitary(task), baselines.GridSynth(), {}
+    for ancillas in (None, 0, 1, 2):
+        c = baselines.suzuki_circuit(task, synth, order=4, grouping=grouping, steps=3, ancillas=ancillas, precision=1e-5)
+        r = verify.verify_circuit(c, task=task, U_tgt=U)
+        assert r["passed"] and r["resources"]["ancillas"] == (ancillas or 0), r["reason"]
+        cost[ancillas] = r["resources"]["t_count"], r["resources"]["t_depth"]
+    assert cost[0][0] <= cost[None][0] and cost[0][1] < 0.75 * cost[None][1]
+    assert cost[1][0] < 0.9 * cost[0][0] and cost[2][1] <= cost[1][1]
+
+
+def test_an_ancilla_baseline_is_written_from_recipes_and_rebuilds(small_family, tmp_path, monkeypatch, capsys):
+    sid = small_family + "-1-ancilla"
+    suite = verify.load_suite()
+    monkeypatch.setattr(verify, "load_suite", lambda: {**suite, "baselines": [*suite["baselines"], sid]})
+    baselines.run_family(FID, [4], None, "x", ["4q", "6q"], out=tmp_path, ancillas=1)
+    log = tmp_path / "run.log"
+    log.write_text(capsys.readouterr().out)
+    baselines.family_from_recipes(FID, [log], "0" * 40, out=tmp_path)
+    receipt = verify.verify_submission_dir(tmp_path / sid)
+    assert receipt["passed"] and receipt["baseline"], receipt["reason"]
+    env = json.loads((tmp_path / sid / verify.ENVELOPE_FILE).read_text())
+    assert env["recipe"]["ancillas"] == 1 and "hamming-weight-phasing" in env["method"]["tags"]
+    monkeypatch.setattr(baselines, "SUBMISSIONS", tmp_path)
+    baselines.rebuild([sid])
+
+
+def test_ancilla_sharing_refuses_what_it_does_not_cover():
+    task, _ = verify.load_task("lattice-evolution.hubbard-chain-4q-t0.97-eps1e-3")
+    kw = {"order": 4, "steps": 1, "ancillas": 1}
+    with pytest.raises(ValueError, match="Clifford\\+T only"):
+        baselines.suzuki_circuit(task, baselines.ExactRz(), grouping="even-odd-hopping", **kw)
+    with pytest.raises(ValueError, match="no shared circuit"):
+        baselines.suzuki_circuit(task, baselines.GridSynth(), grouping="pauli-type", precision=1e-3, **kw)
