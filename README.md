@@ -72,7 +72,7 @@ One directory per entry, `submissions/<id>/`, with `<id>` in lowercase `[a-z0-9-
   A family entry has one such file per member instead, `circuit.<member>.txt`. No family is open yet.
 - `submission.json`: the common envelope, with your GitHub handle in `authors` (written with its `@`), the task, the method and the SHA-256 of `circuit.txt`. Only the ids listed under `baselines` in `suite/suite.json` are baselines, and only they may set `"baseline": true`.
 
-The baselines under `submissions/baseline-*` are examples of both files, tuned against the verifier. The 11 for single tasks are second-order Trotter with gridsynth rotations. Those for the draft families, `submissions/baseline-*-chain-suzuki4-*`, are fourth-order Suzuki formulas with one circuit per member.
+The baselines under `submissions/baseline-*` are examples of both files, tuned against the verifier. The 11 for single tasks are second-order Trotter with gridsynth rotations. Those for the draft families, `submissions/baseline-*-chain-suzuki4-*`, are fourth-order Suzuki formulas with one circuit per member; the ones named `-parallel`, `-1-ancilla` and `-2-ancillas` run rotations in parallel, and share them through ancillas.
 
 ### Clifford+Rz circuits
 

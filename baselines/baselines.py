@@ -39,7 +39,7 @@ each grouping of FAMILY_GROUPINGS, tuned the same way for every member. Only the
 number of steps and one shared precision per member depend on its error.
 
     python baselines/baselines.py [--task TASK_ID] [--variant NAME]   # tune and write
-    python baselines/baselines.py --family FAMILY_ID [--order 4] [--grouping NAME]
+    python baselines/baselines.py --family FAMILY_ID [--order 4] [--grouping NAME] [--ancillas N]
     python baselines/baselines.py --rebuild [SUBMISSION_ID ...]       # rebuild and compare
 """
 
@@ -594,6 +594,147 @@ def build_suzuki_circuit(task: dict, synth, *, order: int, grouping: str, steps:
     return {"submission_id": submission_id, "task_id": task["id"], "n_qubits": task["target_qubits"], "gates": gates}
 
 
+def _inverse(gates):
+    inv = {"S": "Sdg", "Sdg": "S", "T": "Tdg", "Tdg": "T"}
+    return [[inv.get(g[0], g[0]), *g[1:]] for g in reversed(gates)]
+
+
+def _logical_and(a, b, k):
+    """|a, b, 0> -> |a, b, a AND b> with 4 T gates (Gidney, arXiv:1709.06648)."""
+    return [["H", k], ["T", k], ["CNOT", a, k], ["CNOT", b, k], ["CNOT", k, a], ["CNOT", k, b],
+            ["Tdg", a], ["Tdg", b], ["T", k], ["CNOT", k, a], ["CNOT", k, b], ["H", k], ["S", k]]
+
+
+def _full_adder(a, b, c, k):
+    """|a, b, c, 0> -> |a^c, b^c, a^b^c, majority> with 4 T gates."""
+    return [["CNOT", c, a], ["CNOT", c, b], *_logical_and(a, b, k), ["CNOT", c, k], ["CNOT", a, c], ["CNOT", b, c]]
+
+
+def _equal_rotations(rotations, rz, ancillas):
+    """Rz by the same angle, up to sign, on distinct qubits, given as (qubit, angle).
+
+    With ancillas, three of them become two: one on the sum bit of a full adder
+    and one by twice the angle on its carry (Hamming-weight phasing, arXiv:1902.10673).
+    """
+    gates = []
+    shared = len(rotations) // 3 if ancillas else 0
+    for i in range(shared):
+        three, k = rotations[3 * i:3 * i + 3], ancillas[i % len(ancillas)]
+        x = three[0][1]
+        add = [["X", q] for q, angle in three if angle * x < 0] + _full_adder(*(q for q, _ in three), k)
+        gates += add + rz(x, three[2][0]) + rz(2.0 * x, k) + _inverse(add)
+    for q, angle in rotations[3 * shared:]:
+        gates += rz(angle, q)
+    return gates
+
+
+def _bond_layer(group, dt, rz, ancillas):
+    """The exchange terms c (XX + YY + ZZ) of disjoint bonds.
+
+    After CNOT and H the three terms are Z_a, Z_b and -Z_a Z_b, which add up to
+    1 - 4 |11><11|. So a bond takes three rotations, or one on the AND of a and b.
+    """
+    gates = []
+    bonds = {}
+    for p, c in group:
+        bonds.setdefault(tuple(q for q, ch in enumerate(p) if ch != "I"), []).append(c)
+    for i, ((a, b), cs) in enumerate(sorted(bonds.items())):
+        if len(cs) != 3 or len(set(cs)) != 1:
+            raise ValueError("a bond needs XX, YY and ZZ with one coefficient")
+        x, frame = 2.0 * cs[0] * dt, [["CNOT", a, b], ["H", a]]
+        if ancillas:
+            k = ancillas[i % len(ancillas)]
+            both = _logical_and(a, b, k)
+            core = both + rz(2.0 * x, k) + _inverse(both)
+        else:
+            core = rz(x, a) + rz(x, b) + [["CNOT", a, b]] + rz(-x, b) + [["CNOT", a, b]]
+        gates += frame + core + _inverse(frame)
+    return gates
+
+
+def _hopping_layer(group, dt, rz, ancillas):
+    """The hopping terms c (XZX + YZY) of both spins on disjoint bonds of a Hubbard chain, two qubits per site.
+
+    One CZ removes the Z of both spins, so their rotations run in parallel.
+    """
+    frame, rotations = [], []
+    coefficient = {(p.index(next(ch for ch in p if ch != "I")), c) for p, c in group}
+    first = dict(coefficient)
+    if len(first) != len(coefficient) or len(group) != 2 * len(first):
+        raise ValueError("a hopping term needs XZX and YZY with one coefficient")
+    for a in sorted(q for q in first if q % 2 == 0):
+        frame += [["CZ", a + 1, a + 2]]
+        for q in (a, a + 1):
+            x = 2.0 * first[q] * dt
+            frame += [["CNOT", q, q + 2], ["H", q], ["CNOT", q, q + 2]]
+            rotations += [(q, x), (q + 2, -x)]
+    rotations.sort()
+    equal = len({abs(x) for _, x in rotations}) == 1
+    return frame + _equal_rotations(rotations, rz, ancillas if equal else ()) + _inverse(frame)
+
+
+def _diagonal_layer(group, dt, rz, ancillas):
+    """Z terms and nearest-neighbour ZZ terms on disjoint supports; equal ones share rotations."""
+    frame, rotations = [], []
+    for p, c in group:
+        support = [q for q, ch in enumerate(p) if ch != "I"]
+        if len(support) == 2:
+            frame.append(["CNOT", *support])
+        rotations.append((support[-1], 2.0 * c * dt))
+    equal = len({abs(x) for _, x in rotations}) == 1
+    return frame + _equal_rotations(rotations, rz, ancillas if equal else ()) + _inverse(frame)
+
+
+def build_shared_suzuki_circuit(task: dict, synth, *, order: int, grouping: str, steps: int, ancillas: int,
+                                precision=None, submission_id: str = "baseline"):
+    """build_suzuki_circuit for the two chain families, with each group's rotations in parallel and shared through ancillas.
+
+    An ancilla holds a logical AND, which costs 8 T gates with its uncomputation and saves
+    one or two rotations. With `ancillas` 0 only the layout differs from build_suzuki_circuit. The formula
+    applies its second group twice as often as the others, so the group with the
+    fewest rotations goes there.
+    """
+    if ancillas and isinstance(synth, ExactRz):
+        raise ValueError("sharing rotations through ancillas costs T gates, so it is for Clifford+T only")
+    return _shared_suzuki_circuit(task, synth, order=order, grouping=grouping, steps=steps, ancillas=ancillas,
+                                  precision=precision, submission_id=submission_id)
+
+
+def _shared_suzuki_circuit(task, synth, *, order, grouping, steps, ancillas, precision, submission_id):
+    """build_shared_suzuki_circuit without its check, so the tuner can take the formula's own error with exact rotations."""
+    n, layer = task["target_qubits"], {"even-odd": _bond_layer, "even-odd-hopping": _hopping_layer}.get(grouping)
+    if task["controlled"] or layer is None:
+        raise ValueError(f"no shared circuit for grouping {grouping!r}, or for a controlled task")
+    clean = list(range(n, n + ancillas))
+
+    def rz(angle, q):
+        return [[g, q] for g in synth.synthesize_rz(angle, precision)]
+
+    def gates_of(group, dt, rz):
+        diagonal = all(set(p) <= {"I", "Z"} for p, _ in group)
+        return (_diagonal_layer if diagonal else layer)(group, dt, rz, clean)
+
+    once = conserved_single_qubit_terms(task)
+    done = {p for p, _ in once}
+    groups = split_terms([(p, float(c)) for p, c in task["terms"] if set(p) != {"I"} and p not in done], grouping)
+    if len(groups) == 3:
+        count = [sum(g[0] == "ROTATION" for g in gates_of(g, 1.0, lambda _, q: [["ROTATION", q]])) for g in groups]
+        groups.insert(1, groups.pop(count.index(min(count))))
+    gates = _diagonal_layer(once, float(task["t"]), rz, clean) if once else []
+    for k, dt in suzuki_schedule(len(groups), float(task["t"]), steps, order):
+        gates += gates_of(groups[k], dt, rz)
+    gates = peephole_circuit(n + ancillas, gates)
+    gates = [["RZ", g[1], g[0][1]] if isinstance(g[0], tuple) else g for g in gates]
+    return {"submission_id": submission_id, "task_id": task["id"], "n_qubits": n + ancillas, "gates": gates}
+
+
+def suzuki_circuit(task, synth, *, ancillas=None, **kw):
+    """The plain circuit, or with a number of ancillas (0 included) the shared one."""
+    if ancillas is None:
+        return build_suzuki_circuit(task, synth, **kw)
+    return build_shared_suzuki_circuit(task, synth, ancillas=ancillas, **kw)
+
+
 def _attempt_at(task, U_tgt, msha, synth, variant, steps, precision, small_term_threshold=None):
     stats = {"rotations": 0, "identity_rotations": 0, "terms_with_gates": set()}
     circ = build_trotter_circuit(task, synth, steps=steps, precision=precision, variant=variant,
@@ -793,6 +934,15 @@ def _least_steps(ok):
     return hi
 
 
+def _circuit_error(n_qubits, gates, U):
+    """The verifier's error, by the fast route when there are no ancillas."""
+    n = U.shape[0].bit_length() - 1
+    if n_qubits == n:
+        return _unitary_error(n, gates, U)
+    V, idx, _ = verify.simulate_isometry(n_qubits, n, gates)
+    return verify.phase_invariant_isometry_error(V, idx, U)["achieved_error"]
+
+
 def _unitary_error(n, gates, U):
     """The verifier's error for a circuit without ancillas, from the eigenphases of U^dag V.
 
@@ -806,7 +956,7 @@ def _unitary_error(n, gates, U):
     return 2.0 * math.sin(w / 4.0)
 
 
-def tune_suzuki(task, synth, order, grouping, log=print):
+def tune_suzuki(task, synth, order, grouping, log=print, ancillas=None):
     """The cheapest passing (circuit, receipt, steps, precision) of one formula on one member, or None.
 
     Starts at the fewest steps whose error with exact rotations passes, and adds
@@ -816,19 +966,25 @@ def tune_suzuki(task, synth, order, grouping, log=print):
     suite, U, n = verify.load_suite(), verify.target_unitary(task), task["target_qubits"]
     limit = MAX_ERROR_OVER_EPSILON * task["epsilon"]
     trotter = {}
+    formula = {"order": order, "grouping": grouping, "ancillas": ancillas}
+    n_qubits = n + (ancillas or 0)
 
     def exact(steps):
         if steps not in trotter:
-            c = build_suzuki_circuit(task, ExactRz(), order=order, grouping=grouping, steps=steps)
+            # The same circuit with exact rotations: its group order and its rotation count, ancillas included.
+            if ancillas:
+                c = _shared_suzuki_circuit(task, ExactRz(), **formula, steps=steps, precision=None, submission_id="exact")
+            else:
+                c = suzuki_circuit(task, ExactRz(), **formula, steps=steps)
             gates = [(verify.Rz(g[2]), (g[1],)) if g[0] == "RZ" else (g[0], tuple(g[1:])) for g in c["gates"]]
-            trotter[steps] = _unitary_error(n, gates, U), sum(isinstance(g[0], verify.Rz) for g in gates)
+            trotter[steps] = _circuit_error(n_qubits, gates, U), sum(isinstance(g[0], verify.Rz) for g in gates)
         return trotter[steps][0] <= limit
 
     if verify.task_gate_set(task) == verify.CLIFFORD_RZ:
         steps = _least_steps(exact)
         if steps is None:
             return None
-        c = build_suzuki_circuit(task, ExactRz(), order=order, grouping=grouping, steps=steps)
+        c = suzuki_circuit(task, ExactRz(), **formula, steps=steps)
         try:
             verify.validate_circuit_structure(c, task, suite)
         except ValueError as e:
@@ -847,20 +1003,20 @@ def tune_suzuki(task, synth, order, grouping, log=print):
         exact(steps)
         err, rotations = trotter[steps]
         # Independent rotation errors add up like a random walk; the bisection corrects the guess.
-        guess = math.log10(math.sqrt(limit ** 2 - err ** 2) / math.sqrt(rotations))
+        guess = math.log10(math.sqrt(max(limit ** 2 - err ** 2, 0.01 * limit ** 2)) / math.sqrt(rotations))
         lo, hi, found, capped = guess - 0.8, guess + 0.4, None, False
         for _ in range(PRECISION_ROUNDS):
             mid = 0.5 * (lo + hi)
-            c = build_suzuki_circuit(task, synth, order=order, grouping=grouping, steps=steps, precision=10.0 ** mid)
+            c = suzuki_circuit(task, synth, **formula, steps=steps, precision=10.0 ** mid)
             try:
                 _, _, gates = verify.validate_circuit_structure(c, task, suite)
             except ValueError as e:
                 log(f"    steps={steps}: {e}")
                 capped = True
                 break
-            if _unitary_error(n, gates, U) <= limit:
+            if _circuit_error(n_qubits, gates, U) <= limit:
                 lo = mid
-                r = verify.count_resources(n, 0, gates)
+                r = verify.count_resources(n_qubits, n_qubits - n, gates)
                 cost = (r["t_count"], r["t_depth"])
                 if found is None or cost < found[0]:
                     found = (cost, c, steps, 10.0 ** mid)
@@ -889,8 +1045,16 @@ def tune_suzuki(task, synth, order, grouping, log=print):
     return c, r, steps, precision
 
 
-def family_baseline_id(family, order, grouping):
-    return f"baseline-{family['id'].split('.', 1)[1].split('-t')[0]}-suzuki{order}-{grouping}"
+def family_baseline_id(family, order, grouping, ancillas=None):
+    shared = {None: "", 0: "-parallel", 1: "-1-ancilla"}.get(ancillas, f"-{ancillas}-ancillas")
+    return f"baseline-{family['id'].split('.', 1)[1].split('-t')[0]}-suzuki{order}-{grouping}{shared}"
+
+
+def _family_recipe(gate_set, order, grouping, ancillas, members):
+    return {"script": "baselines/baselines.py", "order": order, "grouping": grouping,
+            **({} if ancillas is None else {"ancillas": ancillas}), "members": members,
+            **({"pygridsynth": version("pygridsynth")} if gate_set == verify.CLIFFORD_T else {}),
+            "max_error_over_epsilon": MAX_ERROR_OVER_EPSILON}
 
 
 def _family_synth(family):
@@ -900,13 +1064,14 @@ def _family_synth(family):
 
 def _family_circuit(task, synth, recipe, label):
     m = recipe["members"][label]
-    return build_suzuki_circuit(task, synth, order=recipe["order"], grouping=recipe["grouping"], steps=m["steps"],
-                                precision=m.get("rotation_precision"))
+    return suzuki_circuit(task, synth, order=recipe["order"], grouping=recipe["grouping"], steps=m["steps"],
+                          ancillas=recipe.get("ancillas"), precision=m.get("rotation_precision"))
 
 
 def family_submission(family, suite, recipe, circuits, *, source_repository, source_revision):
     """{file name: text} of a family baseline."""
-    sid = family_baseline_id(family, recipe["order"], recipe["grouping"])
+    ancillas = recipe.get("ancillas")
+    sid = family_baseline_id(family, recipe["order"], recipe["grouping"], ancillas)
     texts = {layout.member_file(m["label"]): verify.dumps_circuit(
         m["task_id"], circuits[m["label"]]["n_qubits"], circuits[m["label"]]["gates"],
         verify.task_gate_set(m["task"])) for m in family["members"]}
@@ -915,8 +1080,9 @@ def family_submission(family, suite, recipe, circuits, *, source_repository, sou
         "track_id": family["track"], "family_id": family["id"],
         "task_ids": [f"{m['task_id']}@{suite['version']}" for m in family["members"]],
         "submission_id": sid, "authors": [BASELINE_AUTHOR], "baseline": True,
-        "method": {"name": FAMILY_METHOD[recipe["order"]],
-                   "tags": ["commuting-groups"] + (["higher-order-product"] if recipe["order"] > 2 else [])},
+        "method": {"name": FAMILY_METHOD[recipe["order"]] + (", rotations shared through ancillas" if ancillas else ""),
+                   "tags": ["commuting-groups"] + (["higher-order-product"] if recipe["order"] > 2 else [])
+                   + (["hamming-weight-phasing"] if ancillas else [])},
         "recipe": recipe,
         "artifact": verify.family_artifact({n: verify.sha256_bytes(t.encode("ascii")) for n, t in texts.items()}),
         "provenance": {"source_repository": source_repository, "source_revision": source_revision},
@@ -948,36 +1114,32 @@ def family_from_recipes(family_id, paths, source_revision, out=SUBMISSIONS):
             if line.startswith("RECIPE "):
                 rec = json.loads(line[len("RECIPE "):])
                 if rec.pop("family") == family_id:
-                    tuned.setdefault((rec.pop("order"), rec.pop("grouping")), {}).update(rec)
-    for (order, grouping), members in sorted(tuned.items()):
+                    tuned.setdefault((rec.pop("order"), rec.pop("grouping"), rec.pop("ancillas", None)), {}).update(rec)
+    for (order, grouping, ancillas), members in tuned.items():
         missing = [m["label"] for m in family["members"] if m["label"] not in members]
         if missing:
             print(f"  order {order} {grouping}: no recipe for {', '.join(missing)}, not written")
             continue
-        recipe = {"script": "baselines/baselines.py", "order": order, "grouping": grouping,
-                  "members": {m["label"]: members[m["label"]] for m in family["members"]},
-                  **({"pygridsynth": version("pygridsynth")} if gate_set == verify.CLIFFORD_T else {}),
-                  "max_error_over_epsilon": MAX_ERROR_OVER_EPSILON}
+        recipe = _family_recipe(gate_set, order, grouping, ancillas,
+                                {m["label"]: members[m["label"]] for m in family["members"]})
         circuits = {m["label"]: _family_circuit(m["task"], synth, recipe, m["label"]) for m in family["members"]}
         _write_family(family, suite, recipe, circuits, source_revision, out)
 
 
-def run_family(family_id, orders, groupings, source_revision, members=None, out=SUBMISSIONS):
+def run_family(family_id, orders, groupings, source_revision, members=None, out=SUBMISSIONS, ancillas=None):
     """Tune one family. With `members`, only those are tuned and nothing is written, to try a member on its own."""
     suite = verify.load_suite()
     family = verify.load_family(suite, family_id)
     synth, gate_set = _family_synth(family)
     for order in orders:
         for grouping in groupings or FAMILY_GROUPINGS[family["model"]]:
-            recipe = {"script": "baselines/baselines.py", "order": order, "grouping": grouping, "members": {},
-                      **({"pygridsynth": version("pygridsynth")} if gate_set == verify.CLIFFORD_T else {}),
-                      "max_error_over_epsilon": MAX_ERROR_OVER_EPSILON}
+            recipe = _family_recipe(gate_set, order, grouping, ancillas, {})
             circuits = {}
             for m in family["members"]:
                 if members and m["label"] not in members:
                     continue
                 print(f"  {family_id} order {order} {grouping} {m['label']}", flush=True)
-                best = tune_suzuki(m["task"], synth, order, grouping, log=lambda s: print(s, flush=True))
+                best = tune_suzuki(m["task"], synth, order, grouping, log=lambda s: print(s, flush=True), ancillas=ancillas)
                 if best is None:
                     print(f"  {m['label']}: no passing configuration within the caps, so no baseline of this kind")
                     break
@@ -985,7 +1147,8 @@ def run_family(family_id, orders, groupings, source_revision, members=None, out=
                 recipe["members"][m["label"]] = {"steps": best[2],
                                                  **({"rotation_precision": best[3]} if best[3] is not None else {})}
             if members:
-                print("RECIPE", json.dumps({"family": family_id, "order": order, "grouping": grouping, **recipe["members"]}), flush=True)
+                print("RECIPE", json.dumps({"family": family_id, "order": order, "grouping": grouping,
+                                            **({} if ancillas is None else {"ancillas": ancillas}), **recipe["members"]}), flush=True)
             elif len(circuits) == len(family["members"]):
                 _write_family(family, suite, recipe, circuits, source_revision, out)
 
@@ -1065,6 +1228,8 @@ def main():
     ap.add_argument("--family", help="family id: tune its Suzuki baselines instead")
     ap.add_argument("--order", type=int, action="append", choices=(2, 4))
     ap.add_argument("--grouping", action="append")
+    ap.add_argument("--ancillas", type=int, choices=(0, 1, 2),
+                    help="with --family: run each group's rotations in parallel and share equal ones through this many ancillas")
     ap.add_argument("--member", action="append", help="with --family: tune only this member, and write nothing")
     ap.add_argument("--recipes", nargs="+", metavar="FILE",
                     help="with --family: write baselines from the RECIPE lines in these outputs of --member runs")
@@ -1080,7 +1245,8 @@ def main():
     elif args.family and args.recipes:
         family_from_recipes(args.family, args.recipes, args.source_revision)
     elif args.family:
-        run_family(args.family, args.order or (2, 4), args.grouping, args.source_revision, args.member)
+        run_family(args.family, args.order or (2, 4), args.grouping, args.source_revision, args.member,
+                   ancillas=args.ancillas)
     else:
         run(args.task, args.variant, args.source_revision)
 

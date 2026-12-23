@@ -1,0 +1,67 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.1.0",
+ "track_id": "lattice-evolution",
+ "family_id": "lattice-evolution.hubbard-chain-t0.97-eps1e-3",
+ "task_ids": [
+  "lattice-evolution.hubbard-chain-4q-t0.97-eps1e-3@0.1.0",
+  "lattice-evolution.hubbard-chain-6q-t0.97-eps1e-3@0.1.0",
+  "lattice-evolution.hubbard-chain-8q-t0.97-eps1e-3@0.1.0",
+  "lattice-evolution.hubbard-chain-10q-t0.97-eps1e-3@0.1.0"
+ ],
+ "submission_id": "baseline-hubbard-chain-suzuki4-even-odd-hopping-2-ancillas",
+ "authors": [
+  "@mathysrennela"
+ ],
+ "baseline": true,
+ "method": {
+  "name": "fourth-order Suzuki + gridsynth (Ross-Selinger), rotations shared through ancillas",
+  "tags": [
+   "commuting-groups",
+   "higher-order-product",
+   "hamming-weight-phasing"
+  ]
+ },
+ "recipe": {
+  "script": "baselines/baselines.py",
+  "order": 4,
+  "grouping": "even-odd-hopping",
+  "ancillas": 2,
+  "members": {
+   "4q": {
+    "steps": 3,
+    "rotation_precision": 7.781234831049886e-05
+   },
+   "6q": {
+    "steps": 3,
+    "rotation_precision": 3.012356010886706e-05
+   },
+   "8q": {
+    "steps": 4,
+    "rotation_precision": 2.3788021808069683e-05
+   },
+   "10q": {
+    "steps": 4,
+    "rotation_precision": 1.565532210819448e-05
+   }
+  },
+  "pygridsynth": "2.0.0",
+  "max_error_over_epsilon": 0.98
+ },
+ "artifact": {
+  "kind": "synthesis-circuit-family",
+  "path": ".",
+  "sha256": "bffa6a4d84dee299ff898c6608a10626699f08f7029101784921935fc930ee89",
+  "files": {
+   "circuit.10q.txt": "464302fc880267ff03094a492e2c4d5d692499aa5d3d1c974ec0ab31134265dc",
+   "circuit.4q.txt": "f084ab0096aff04e0c4e61fb820857d77446cc19f0f733a12237bf90e262cc05",
+   "circuit.6q.txt": "db711773b54effdaf7ffbc6b5aa3538ed447f32679c0aa3c2d367ae5b769d537",
+   "circuit.8q.txt": "6eaee260e24c705ca0e19b7324cee1bd23406fdea9b6c215f7a6fbb1cadca957"
+  }
+ },
+ "provenance": {
+  "source_repository": "https://github.com/unitaryfoundation/synthesis-challenge",
+  "source_revision": "f7921f37eb11136df60245de0aaa8ba78c811573"
+ }
+}
