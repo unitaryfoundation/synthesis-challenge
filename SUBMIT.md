@@ -127,7 +127,7 @@ Gates are H, S, Sdg, X, Y, Z, T, Tdg, CNOT and CZ. Qubits 0 to `target_qubits âˆ
 
 ### Family entries
 
-No family is open yet. Two are listed as drafts in `suite/suite.json`: their members and caps can still change, and the verifier refuses entries for them until their status is `open`. A family is one model at several sizes, listed under `families`, and an entry for it holds one circuit for every member:
+Two families are open: the Heisenberg chain and the Hubbard chain, listed under `families` in `suite/suite.json`. A family whose status is `draft` takes no entries yet. A family is one model at several sizes, listed under `families`, and an entry for it holds one circuit for every member:
 
 - **Files:** `submission.json` and one `circuit.<member>.txt` per member, such as `circuit.8q.txt`, each in the format of section 2 and naming that member's task. A missing or extra file is refused.
 - **Envelope:** `family_id` names the family, `task_ids` lists every member's task in the order of `suite/suite.json`, and `artifact` has kind `synthesis-circuit-family` with the SHA-256 of each circuit file.
@@ -199,4 +199,4 @@ Entries are judged in merge order alone, against the baselines and the significa
 
 Maintainers merge through GitHub's merge queue, which runs the checks once more on your pull request merged with `main`. If the queue drops it (most often because an identical circuit merged first), the pull request page says so. The failing run is under the Actions tab, filtered by the `merge_group` event; no diagnosis comment is posted for it.
 
-The v0.1 suite is frozen at `0.1.0`, so a new submission names `0.1.0` in `challenge_version` and in the `@` suffix of each entry in `task_ids`. Entries merged before the freeze, which name `0.1.0-draft`, stay valid.
+The suite is at `0.2.0`, so a new submission names `0.2.0` in `challenge_version` and in the `@` suffix of each entry in `task_ids`, for a v0.1 task as for a family. Entries merged earlier, which name `0.1.0` or `0.1.0-draft`, stay valid.

@@ -928,6 +928,8 @@ def test_new_entries_must_declare_a_training_regime():
     raw = (src / "circuit.txt").read_bytes()
     env, circ = json.loads((src / "submission.json").read_text()), verify.parse_circuit_text(raw)
     check = lambda e, **kw: verify.check_envelope(e, src.name, circ, verify.sha256_bytes(raw), verify.load_suite(), **kw)  # noqa: E731
+    current = verify.load_suite()["version"]  # as a new entry would declare it, whatever version this one was made at
+    env = {**env, "challenge_version": current, "task_ids": [t.partition("@")[0] + "@" + current for t in env["task_ids"]]}
     assert check(env, require_current_version=True) is None
     del env["training_regime"]
     assert check(env) is None  # committed entries stay valid

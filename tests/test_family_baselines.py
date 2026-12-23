@@ -18,7 +18,7 @@ FID = "lattice-evolution.hubbard-chain-t0.97-eps1e-3"
 
 @pytest.fixture
 def small_family(monkeypatch):
-    """The Hubbard draft family, cut to its two smallest members to keep this quick."""
+    """The Hubbard family, cut to its two smallest members to keep this quick."""
     suite = verify.load_suite()
     family = next(f for f in suite["families"] if f["id"] == FID)
     family = {**family, "members": [{**m, "scored": True} for m in family["members"][:2]]}
