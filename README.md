@@ -23,7 +23,7 @@ The commands need [uv](https://docs.astral.sh/uv/) and, once per clone, `uv sync
 
 Two tracks group the tasks. Tracks are never ranked or summed; each task, and each family, has its own frontier. [`TRACKS.md`](TRACKS.md) says what each one tests.
 
-Six single tasks, from v0.1:
+The single tasks. The two at 100 qubits were added in 0.2.0, and are [checked by a bound](#tasks-at-application-size):
 
 | Track | Task | Target qubits | Ancilla cap | t | Role |
 | --- | --- | ---: | ---: | ---: | --- |
@@ -33,8 +33,10 @@ Six single tasks, from v0.1:
 | `lattice-evolution` | Fermi–Hubbard 2×2 (a 4-site ring) | 8 | 4 | 0.26 | scored |
 | `lattice-evolution` | Fermi–Hubbard 1×4 chain, controlled | 8 + 1 | 3 | 0.28 | scored |
 | `lattice-evolution` | Heisenberg chain with a disordered Z field | 10 | 0 | 0.11 | scored |
+| `lattice-evolution` | Heisenberg chain with a disordered Z field, 100 sites | 100 | 0 | 0.4 | scored, by a bound |
+| `lattice-evolution` | Fermi–Hubbard chain, 50 sites | 100 | 0 | 0.97 | scored, by a bound |
 
-Each of these times is t = π / (λ_max − λ_min) of the task's Hamiltonian, rounded to two significant figures, so its eigenphases span half the unit circle. With ε = 10⁻³, ε/t is about 1.6 mHa on both molecular tasks, which is chemical accuracy. Every one of them except LiH needs several Trotter steps; the LiH (2e, 4o) Hamiltonian is close to diagonal, so its grouped baselines pass in one step.
+The time of each v0.1 task is t = π / (λ_max − λ_min) of its Hamiltonian, rounded to two significant figures, so its eigenphases span half the unit circle. With ε = 10⁻³, ε/t is about 1.6 mHa on both molecular tasks, which is chemical accuracy. Every v0.1 task except LiH needs several Trotter steps; the LiH (2e, 4o) Hamiltonian is close to diagonal, so its grouped baselines pass in one step.
 
 Two open size families, added in 0.2.0. An entry holds one circuit for every member and is ranked on its figures at each scored size:
 
@@ -43,7 +45,7 @@ Two open size families, added in 0.2.0. An entry holds one circuit for every mem
 | `lattice-evolution` | `lattice-evolution.heisenberg-chain-t0.4-eps1e-3` | 4, 6, 8, 10 | 8, 10 (three fields each) | 2 | 0.4 | scored |
 | `lattice-evolution` | `lattice-evolution.hubbard-chain-t0.97-eps1e-3` | 4, 6, 8, 10 | 8, 10 | 2 | 0.97 | scored |
 
-All members of a family share its time t, which does not follow the rule above. The 4- and 6-qubit members are verified and shown, but never count. [`SUBMIT.md`](SUBMIT.md#family-entries) says how to file a family entry.
+All members of a family share its time t, which does not follow the rule above. The 100-qubit tasks use the same times. The 4- and 6-qubit members are verified and shown, but never count. [`SUBMIT.md`](SUBMIT.md#family-entries) says how to file a family entry.
 
 The task files are under [`suite/tasks/`](suite/tasks/), pinned by SHA-256 in `suite/tasks/MANIFEST.json`.
 
@@ -56,9 +58,18 @@ The task files are under [`suite/tasks/`](suite/tasks/), pinned by SHA-256 in `s
 - **Significant record:** the entry was board-advancing when it merged, and against some point of its significance frontier that uses no more ancillas than it does, it cuts T-count by at least 5% while T-depth rises by at most 5%, or cuts T-depth by at least 5% while T-count rises by at most 5%. Its significance frontier is the baselines plus the significant records merged before it. Using fewer ancillas is never significant on its own; it shows as a record in a smaller ancilla cell. Significant records are settled on `main` in merge order, and only on scored tasks: the H₂ smoke task has valid entries and records but no significant records. A significant record keeps its level after it is beaten.
 - **Verified badges:** chips computed strictly from the verifier's receipt (never from self-reported fields): `error-headroom` (the receipt's `numerical_upper_bound`, the error plus numerical margin that pass/fail compares with ε, is at most 0.98 ε), `zero-ancilla` (0 ancillas), and `clean-ancilla` (ancillas uncomputed with verified leakage at most 10⁻¹²). A family entry earns a badge only when all its circuits do, scored or not; it earns `clean-ancilla` when at least one circuit uses ancillas and every one that does is clean.
 
+## Tasks at application size
+
+The two 100-qubit tasks are too large for any simulation, so they are checked by a provable error bound instead. An entry is not a circuit but a product formula: the factors of one step, each a set of commuting Pauli rotations, the number of steps, and one Clifford+T word per rotation. [`verify/certified.py`](verify/certified.py) computes a commutator bound on the formula's error (Childs et al., [arXiv:1912.08854](https://arxiv.org/abs/1912.08854)) and the exact error of every word, and the entry passes when their sum is at most ε. The T-count is that of the words. The T-depth follows a fixed layout of the rotations, stated in that file.
+
+- **What the figure means:** a certificate that this many T gates suffice, at a size where the exact error cannot be computed. The error shown for an entry is an upper bound, and the circuit may be much better than it says.
+- **What is ranked:** the formula and the synthesis. Tuning against the exact error is impossible here, so a lead cannot come from fitting one small instance.
+- **What does not fit:** anything that is not an explicit product formula, such as a circuit rewritten as a whole by an optimiser, and rotations shared through ancillas. Molecular Hamiltonians do not fit either: this bound is far too loose for them, and at their sizes qubitization is the method of choice.
+- **Caps:** provisional, set from a laptop run until they are measured on the pinned runner.
+
 ## Scope
 
-The error is the exact one, computed from the full 2ⁿ-dimensional matrix, and entries are tuned against it. That is possible only because the instances are small. At 50 or 100 qubits nobody can compute that number, and a compiler has to work from a provable bound, which costs more T gates. So a T-count on this board is what a circuit for this instance can cost, not what the same method would cost at a useful size, and part of the saving over another method may come from the tuning. [`spikes/error_bounds.py`](spikes/error_bounds.py) measures the difference, and [`fieldnotes/`](fieldnotes/) reports it.
+On every task but the two at 100 qubits, the error is the exact one, computed from the full 2ⁿ-dimensional matrix, and entries are tuned against it. That is possible only because the instances are small. At 50 or 100 qubits nobody can compute that number, and a compiler has to work from a provable bound, which costs more T gates. So a T-count on this board is what a circuit for this instance can cost, not what the same method would cost at a useful size, and part of the saving over another method may come from the tuning. [`spikes/error_bounds.py`](spikes/error_bounds.py) measures the difference, and [`fieldnotes/`](fieldnotes/) reports it.
 
 v0.1 ranks circuits for six specific small instances. It does not show how a method scales: a circuit can win by using a property of one small instance that larger members of its family lack. [`fieldnotes/`](fieldnotes/) has a dated note on where this happens.
 
@@ -83,7 +94,7 @@ One directory per entry, `submissions/<id>/`, with `<id>` in lowercase `[a-z0-9-
   A family entry has one such file per member instead, `circuit.<member>.txt`.
 - `submission.json`: the common envelope, with your GitHub handle in `authors` (written with its `@`), the task, the method and the SHA-256 of `circuit.txt`. Only the ids listed under `baselines` in `suite/suite.json` are baselines, and only they may set `"baseline": true`.
 
-The baselines under `submissions/baseline-*` are examples of both files, tuned against the verifier. The 11 for single tasks are second-order Trotter with gridsynth rotations. Those for the families, `submissions/baseline-*-chain-suzuki4-*`, are fourth-order Suzuki formulas with one circuit per member; the ones named `-parallel`, `-1-ancilla` and `-2-ancillas` run rotations in parallel, and share them through ancillas.
+The baselines under `submissions/baseline-*` are examples of both files, tuned against the verifier. The 11 for single tasks are second-order Trotter with gridsynth rotations. Those for the families, `submissions/baseline-*-chain-suzuki4-*`, are fourth-order Suzuki formulas with one circuit per member; the ones named `-parallel`, `-1-ancilla` and `-2-ancillas` run rotations in parallel, and share them through ancillas. The one named `-bond-blocks` puts the exchange and the field of each Heisenberg bond into one parity-controlled gate, whose words are searched for rather than built from rotations.
 
 ### Clifford+Rz circuits
 

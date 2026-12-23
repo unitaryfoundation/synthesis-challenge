@@ -147,6 +147,30 @@ uv run --frozen python cli/synth.py new <family id> <id> --member 8q=8q.json --m
 
 The entry passes only if every member does. [How it is ranked](#how-it-is-ranked) covers family records.
 
+### Entries for a task checked by a bound
+
+The two 100-qubit tasks take a product formula instead of a circuit, because they are certified by an error bound and never simulated (see the README). The entry still holds `circuit.txt` and `submission.json`, and `circuit.txt` reads:
+
+```text
+synthesis-formula 1
+task <task id>
+steps <how many times the step is repeated>
+order <1 to 8: how far the bound is expanded>
+factor
+X0X1 0.0123 HTSHTHtH
+Y0Y1 0.0123 HTSHTHtH
+factor
+Z0 -0.0481 THTSHT
+```
+
+- **A term** is a Pauli string, a coefficient c and a word. It stands for the rotation e^{-i c P}, and the word, over the letters of section 2 and applied left to right, approximates e^{-i c Z}. Write `-` for an empty word.
+- **A factor** is a set of terms that commute. The step applies the factors in file order, and the circuit is `steps` copies of the step.
+- **One spelling:** qubits rise within a string, and a coefficient is the shortest decimal of its double.
+- **The check:** `steps` × (the bound on the step + the summed word errors) ≤ ε. A higher `order` gives a tighter bound and takes more work, up to the task's `max_work`. A formula one order above its own is the least that is useful.
+- **Command:** `synth.py new <task id> <id> --formula formula.json ...`, with `{"steps": 12, "order": 6, "factors": [[["X0X1", 0.0123, "HTSHTHtH"], ...], ...]}`.
+
+`baselines/baselines.py` has a worked example in `certified_formula` and `tune_certified`.
+
 ## 4. Check it locally
 
 ```sh

@@ -1,6 +1,6 @@
 # Tracks
 
-Two tracks group the six v0.1 tasks and the two size families added in 0.2.0. A track is a grouping, never a ranking: each task has its own Pareto frontier of T-count, T-depth and ancillas, shown in nested ancilla cells (`ancillas ≤ k`), and no score is summed across a track. A family has one frontier too, over the figures at every scored size.
+Two tracks group the six v0.1 tasks, and the two size families and two 100-qubit tasks added in 0.2.0. The 100-qubit tasks are checked by a bound; [the README](README.md#tasks-at-application-size) describes them. A track is a grouping, never a ranking: each task has its own Pareto frontier of T-count, T-depth and ancillas, shown in nested ancilla cells (`ancillas ≤ k`), and no score is summed across a track. A family has one frontier too, over the figures at every scored size.
 
 - **`molecular-evolution`:** Molecular Hamiltonians: many non-local terms with a wide spread of coefficients. These reward term ordering, grouping and the handling of many small terms.
 - **`lattice-evolution`:** Lattice Hamiltonians: few, geometrically local terms. These reward commuting-layer parallelism and the structure of the lattice.
@@ -33,7 +33,7 @@ A family is one model at several sizes, and an entry holds one circuit for every
 
 The caps have two sources. The verifier simulates the whole circuit, which limits it to 12 qubits in all, so the ancilla cap is at most what the target leaves free. The dense-op cap is calibrated so that the worst legal circuit still verifies within the time budget. Neither is a statement about hardware.
 
-The baselines of the single tasks are second-order Trotter circuits with gridsynth rotations and a tuned step count and precision. They give every rotation the same precision and synthesise each one on its own. Current figures are on the board, and `cli/synth.py targets <task id>` prints what a new entry has to reach.
+The baselines of the v0.1 tasks are second-order Trotter circuits with gridsynth rotations and a tuned step count and precision. They give every rotation the same precision and synthesise each one on its own. Current figures are on the board, and `cli/synth.py targets <task id>` prints what a new entry has to reach.
 
 - **H₂** has 4 qubits, few enough for generic unitary synthesis, so a result says little about Hamiltonian simulation. Use it to try the workflow.
 - **H₄ chain** has 184 non-identity terms with a wide spread of sizes. Its cost is the number of rotations. Two ideas have paid off: applying the smallest terms less often, and diagonalising commuting groups so that their rotations run side by side.

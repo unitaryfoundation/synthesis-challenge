@@ -36,7 +36,9 @@ that the recipe still reproduces it byte for byte.
 
 A family (families in suite.json) gets the Suzuki formulas of order 2 and 4 with
 each grouping of FAMILY_GROUPINGS, tuned the same way for every member. Only the
-number of steps and one shared precision per member depend on its error.
+number of steps and one shared precision per member depend on its error. The
+grouping "bond-blocks" of the Heisenberg chain has a circuit of its own
+(build_bond_block_circuit), with words from axis_words.py.
 
     python baselines/baselines.py [--task TASK_ID] [--variant NAME]   # tune and write
     python baselines/baselines.py --family FAMILY_ID [--order 4] [--grouping NAME] [--ancillas N]
@@ -58,8 +60,10 @@ import numpy as np
 HERE = pathlib.Path(__file__).parent.resolve()
 ROOT = HERE.parent
 sys.path.insert(0, str(ROOT / "verify"))
+import certified  # noqa: E402
 import layout  # noqa: E402
 import verify  # noqa: E402
+from axis_words import AxisWords  # noqa: E402
 from hamiltonian import hamiltonian_matrix  # noqa: E402
 
 SUBMISSIONS = ROOT / "submissions"
@@ -728,8 +732,91 @@ def _shared_suzuki_circuit(task, synth, *, order, grouping, steps, ancillas, pre
     return {"submission_id": submission_id, "task_id": task["id"], "n_qubits": n + ancillas, "gates": gates}
 
 
+# --- bond blocks: the Heisenberg chain with the field inside the bonds ---
+
+BOND_BLOCKS = "bond-blocks"
+_AXIS_WORDS = AxisWords()
+
+
+def heisenberg_chain_terms(task):
+    """(XX + YY couplings, ZZ couplings, fields) of an open chain, or ValueError if the task is not one."""
+    n = task["target_qubits"]
+    c = {p: float(x) for p, x in task["terms"] if set(p) != {"I"}}
+
+    def take(letters, q):
+        return c.pop("I" * q + letters + "I" * (n - q - len(letters)), 0.0)
+    xx, yy, zz = ([take(g + g, q) for q in range(n - 1)] for g in "XYZ")
+    h = [take("Z", q) for q in range(n)]
+    if task["controlled"] or c or xx != yy:
+        raise ValueError(f"{BOND_BLOCKS} needs an uncontrolled open chain with equal XX and YY couplings and Z fields")
+    return xx, zz, h
+
+
+def _axis_word(axis, synth, precision):
+    """V, in time order, with V^dag Z V = axis.sigma: a Clifford+T word, or two exact rotations."""
+    if not isinstance(synth, ExactRz):
+        return simplify_1q(_AXIS_WORDS.synthesize(axis, precision))
+    turn = synth.synthesize_rz(-math.atan2(axis[1], axis[0]))
+    tilt = synth.synthesize_rz(-math.acos(max(-1.0, min(1.0, axis[2]))))
+    return (*turn, "Sdg", "H", *tilt, "H", "S")
+
+
+def _inverse_word(word):
+    return tuple(("RZ", -g[1]) if isinstance(g, tuple) else INV_1Q[g] for g in reversed(word))
+
+
+def _bond_block(q, exchange, zz, difference, word, rz):
+    """exp(-i [exchange (XX + YY) + zz ZZ + difference (Z_q - Z_q+1)]) on qubits q and q + 1.
+
+    After CNOT(q, q+1), qubit q+1 holds the parity of the bond. ZZ is a Z on it. XX + YY
+    and Z_q - Z_q+1 vanish on even parity and are 2X and 2Z of qubit q on odd parity, so
+    they make one parity-controlled gate W = exp(-2i (exchange X + difference Z)). With
+    W = Y (n.sigma) and n.sigma = V^dag Z V, that is V, CZ, V^dag and a controlled Y.
+    """
+    a, d = 2.0 * exchange, 2.0 * difference
+    r = math.hypot(a, d)
+    s = math.sin(r) / r if r else 1.0
+    v = word((d * s, math.cos(r), -a * s))
+    p = q + 1
+    return [["CNOT", q, p], *rz(2.0 * zz, p), *([g, q] for g in v), ["CZ", p, q], *([g, q] for g in _inverse_word(v)),
+            ["Sdg", q], ["CNOT", p, q], ["S", q], ["CNOT", q, p]]
+
+
+def build_bond_block_circuit(task: dict, synth, *, order: int, steps: int, precision=None, submission_id: str = "baseline"):
+    """A Suzuki formula over the even and odd bonds of a Heisenberg chain, with the field inside the bonds.
+
+    The mean field commutes with the rest and is applied once. The other fields are
+    a sum of differences D_q (Z_q - Z_q+1), with D_q the running sum of the fields
+    minus their mean, so each goes into the block of its bond at no extra cost.
+    This leaves two groups instead of three. The formula applies the odd bonds,
+    of which there are fewer, once more than the even ones.
+    """
+    xy, zz, h = heisenberg_chain_terms(task)
+    n, t = task["target_qubits"], float(task["t"])
+    mean = math.fsum(h) / n
+    diff = [math.fsum(h[:q + 1]) - (q + 1) * mean for q in range(n - 1)]
+    words = {}
+
+    def rz(angle, q):
+        return [[g, q] for g in synth.synthesize_rz(angle, precision)]
+
+    def word(axis):
+        if axis not in words:
+            words[axis] = _axis_word(axis, synth, precision)
+        return words[axis]
+
+    gates = [g for q in range(n) for g in rz(2.0 * mean * t, q)]
+    for k, dt in suzuki_schedule(2, t, steps, order):
+        for q in range(1 - k, n - 1, 2):
+            gates += _bond_block(q, xy[q] * dt, zz[q] * dt, diff[q] * dt, word, rz)
+    gates = [["RZ", g[1], g[0][1]] if isinstance(g[0], tuple) else g for g in peephole_circuit(n, gates)]
+    return {"submission_id": submission_id, "task_id": task["id"], "n_qubits": n, "gates": gates}
+
+
 def suzuki_circuit(task, synth, *, ancillas=None, **kw):
-    """The plain circuit, or with a number of ancillas (0 included) the shared one."""
+    """The plain circuit, the one with bond blocks, or with a number of ancillas (0 included) the shared one."""
+    if ancillas is None and kw["grouping"] == BOND_BLOCKS:
+        return build_bond_block_circuit(task, synth, **{k: v for k, v in kw.items() if k != "grouping"})
     if ancillas is None:
         return build_suzuki_circuit(task, synth, **kw)
     return build_shared_suzuki_circuit(task, synth, ancillas=ancillas, **kw)
@@ -915,7 +1002,7 @@ def run(task_ids=None, variants=None, source_revision="unrecorded"):
 
 # --- families ---
 
-FAMILY_GROUPINGS = {"heisenberg_chain": ("pauli-type", "even-odd"), "hubbard_chain": ("even-odd-hopping",)}
+FAMILY_GROUPINGS = {"heisenberg_chain": ("pauli-type", "even-odd", BOND_BLOCKS), "hubbard_chain": ("even-odd-hopping",)}
 FAMILY_METHOD = {2: "second-order Suzuki + gridsynth (Ross-Selinger)", 4: "fourth-order Suzuki + gridsynth (Ross-Selinger)"}
 PRECISION_ROUNDS = 5
 
@@ -1045,6 +1132,131 @@ def tune_suzuki(task, synth, order, grouping, log=print, ancillas=None):
     return c, r, steps, precision
 
 
+# --- tasks checked by a bound ---
+
+CERTIFIED_GROUPING = {"heisenberg_chain": "even-odd", "hubbard_chain": "even-odd-hopping"}
+CERTIFIED_EXPANSION = 6  # the order the bound is expanded to; one above the formula's own order is the least useful
+
+
+def _mask(pauli):
+    return (sum(1 << q for q, ch in enumerate(pauli) if ch in "XY"),
+            sum(1 << q for q, ch in enumerate(pauli) if ch in "ZY"))
+
+
+def certified_groups(task, grouping, middle):
+    """The task's commuting groups, with group `middle` in the middle of the symmetric formula."""
+    groups = split_terms([(p, float(c)) for p, c in task["terms"] if set(p) != {"I"}], grouping)
+    groups.insert(1, groups.pop(middle))
+    return groups
+
+
+def certified_formula(task, synth, *, order, grouping, middle, steps, precision):
+    """One step of a Suzuki formula as a certified.Formula, each rotation e^{-i c Z} as a gridsynth word."""
+    groups = certified_groups(task, grouping, middle)
+    factors = []
+    for k, time in suzuki_schedule(len(groups), task["t"] / steps, 1, order):
+        factors.append([(*_mask(p), c * time,
+                         "" if precision is None else
+                         "".join(verify.GATE_LETTER[g] for g in synth.synthesize_rz(2.0 * c * time, precision)))
+                        for p, c in groups[k]])
+    return certified.Formula(steps, CERTIFIED_EXPANSION, factors)
+
+
+def tune_certified(task, order, grouping, log=print):
+    """The cheapest (formula, parameters) of one Suzuki order whose certified error is within the usual headroom.
+
+    The formula's bound is a polynomial in 1 / steps, so it is expanded once for each choice of the middle group.
+    An estimate of 3 log2(1 / precision) T gates a rotation picks the two most promising (middle group, steps);
+    for each, a bisection looks for the loosest rotation precision whose words fit what the bound leaves.
+    """
+    synth, limit, candidates = GridSynth(), MAX_ERROR_OVER_EPSILON * task["epsilon"], []
+    H = certified.hamiltonian(task)
+    for middle in range(len(certified_groups(task, grouping, 0))):
+        unit = certified_formula(task, synth, order=order, grouping=grouping, middle=middle, steps=1, precision=None)
+        rows = certified.formula_rows([{(x, z): c for x, z, c, _ in f} for f in unit.factors], H, CERTIFIED_EXPANSION,
+                                      certified._Work(task["max_work"]))
+        first = None
+        for steps in range(1, 100000):
+            bound = math.fsum(c / (m + 1) / steps ** (m + 1) for m, c in enumerate(rows)) * (1.0 + certified.ROUNDING)
+            room = limit / steps - bound
+            if room <= 0.05 * limit / steps:
+                continue
+            first = first or steps
+            estimate = steps * unit.terms() * (3.0 * math.log2(unit.terms() / room) + 4.0)
+            candidates.append((estimate, middle, steps, room, unit.terms()))
+            if steps >= first + 8:
+                break
+        log(f"    middle={middle}: fewest steps {first}")
+    best = None
+    for _, middle, steps, room, terms in sorted(candidates)[:2]:
+        lo = math.log10(room / terms)  # every word is within its precision, so this one fits
+        hi, found = lo + 0.6, None
+        for mid in [lo] + [None] * (PRECISION_ROUNDS - 2):
+            mid = 0.5 * (lo + hi) if mid is None else mid
+            f = certified_formula(task, synth, order=order, grouping=grouping, middle=middle, steps=steps,
+                                  precision=10.0 ** mid)
+            words = math.fsum(certified.word_error(w, c) + certified.WORD_SLACK for fac in f.factors
+                              for _, _, c, w in fac)
+            if words <= room:
+                lo, found = mid, (f, 10.0 ** mid)
+            else:
+                hi = mid
+        if found is None:
+            continue
+        res = certified.resources(found[0], task["target_qubits"])
+        cost = (res["t_count"], res["t_depth"])
+        log(f"    middle={middle} steps={steps}: precision={found[1]:.3e} T={cost[0]} D={cost[1]}")
+        if best is None or cost < best[0]:
+            best = (cost, found[0], {"order": order, "grouping": grouping, "middle": middle, "steps": steps,
+                                     "rotation_precision": found[1]})
+    return best and best[1:]
+
+
+def certified_baseline_id(task, order):
+    return f"baseline-{task['id'].split('.', 1)[1].split('-t')[0]}-suzuki{order}-certified"
+
+
+def certified_submission(task, suite, formula, recipe, *, source_repository, source_revision):
+    """(id, {file name: text}) of a baseline for a task that is checked by a bound."""
+    sid = certified_baseline_id(task, recipe["order"])
+    text = certified.dumps(task["id"], formula)
+    env = {
+        "schema_version": "0.1.0", "challenge_id": verify.CHALLENGE_ID, "challenge_version": suite["version"],
+        "track_id": task["track"], "task_ids": [f"{task['id']}@{suite['version']}"], "submission_id": sid,
+        "authors": [BASELINE_AUTHOR], "baseline": True,
+        "method": {"name": FAMILY_METHOD[recipe["order"]] + ", certified by a commutator bound",
+                   "tags": ["commuting-groups"] + (["higher-order-product"] if recipe["order"] > 2 else [])},
+        "recipe": {"script": "baselines/baselines.py", "check": "bound", **recipe,
+                   "pygridsynth": version("pygridsynth"), "max_error_over_epsilon": MAX_ERROR_OVER_EPSILON},
+        "training_regime": "general",
+        "artifact": {"kind": "synthesis-circuit", "path": verify.CIRCUIT_FILE,
+                     "sha256": verify.sha256_bytes(text.encode("ascii"))},
+        "provenance": {"source_repository": source_repository, "source_revision": source_revision},
+    }
+    return sid, {verify.CIRCUIT_FILE: text, verify.ENVELOPE_FILE: json.dumps(env, indent=1, ensure_ascii=False) + "\n"}
+
+
+def _certified_from_recipe(task, recipe):
+    return certified_formula(task, GridSynth(), order=recipe["order"], grouping=recipe["grouping"],
+                             middle=recipe["middle"], steps=recipe["steps"], precision=recipe["rotation_precision"])
+
+
+def run_certified(task_id, orders, source_revision, out=SUBMISSIONS):
+    """Tune and write the Suzuki baselines of one task that is checked by a bound."""
+    suite, (task, _) = verify.load_suite(), verify.load_task(task_id)
+    for order in orders:
+        print(f"{task_id}: order {order}", flush=True)
+        formula, recipe = tune_certified(task, order, CERTIFIED_GROUPING[task["model"]])
+        sid, files = certified_submission(task, suite, formula, recipe, source_repository="https://github.com/unitaryfoundation/synthesis-challenge",
+                                          source_revision=source_revision)
+        (out / sid).mkdir(parents=True, exist_ok=True)
+        for name, text in files.items():
+            (out / sid / name).write_text(text)
+        r = verify.verify_submission_dir(out / sid)
+        print(f"  {sid}: {'passed' if r['passed'] else 'FAILED: ' + str(r['reason'])}"
+              + (f", {verify.figures(r)}" if r["passed"] else ""), flush=True)
+
+
 def family_baseline_id(family, order, grouping, ancillas=None):
     shared = {None: "", 0: "-parallel", 1: "-1-ancilla"}.get(ancillas, f"-{ancillas}-ancillas")
     return f"baseline-{family['id'].split('.', 1)[1].split('-t')[0]}-suzuki{order}-{grouping}{shared}"
@@ -1071,6 +1283,7 @@ def _family_circuit(task, synth, recipe, label):
 def family_submission(family, suite, recipe, circuits, *, source_repository, source_revision):
     """{file name: text} of a family baseline."""
     ancillas = recipe.get("ancillas")
+    blocks = recipe["grouping"] == BOND_BLOCKS
     sid = family_baseline_id(family, recipe["order"], recipe["grouping"], ancillas)
     texts = {layout.member_file(m["label"]): verify.dumps_circuit(
         m["task_id"], circuits[m["label"]]["n_qubits"], circuits[m["label"]]["gates"],
@@ -1080,9 +1293,11 @@ def family_submission(family, suite, recipe, circuits, *, source_repository, sou
         "track_id": family["track"], "family_id": family["id"],
         "task_ids": [f"{m['task_id']}@{suite['version']}" for m in family["members"]],
         "submission_id": sid, "authors": [BASELINE_AUTHOR], "baseline": True,
-        "method": {"name": FAMILY_METHOD[recipe["order"]] + (", rotations shared through ancillas" if ancillas else ""),
+        "method": {"name": FAMILY_METHOD[recipe["order"]] + (", rotations shared through ancillas" if ancillas else "")
+                   + (", exchange and field of a bond in one parity-controlled gate" if blocks else ""),
                    "tags": ["commuting-groups"] + (["higher-order-product"] if recipe["order"] > 2 else [])
-                   + (["hamming-weight-phasing"] if ancillas else [])},
+                   + (["hamming-weight-phasing"] if ancillas else [])
+                   + (["symmetry-reduction", "unitary-synthesis"] if blocks else [])},
         "recipe": recipe,
         "artifact": verify.family_artifact({n: verify.sha256_bytes(t.encode("ascii")) for n, t in texts.items()}),
         "provenance": {"source_repository": source_repository, "source_revision": source_revision},
@@ -1176,6 +1391,15 @@ def rebuild(ids=None, write=False):
         rec = env["recipe"]
         suite = verify.load_suite()
         accepted_versions = verify.accepted_suite_versions(suite)
+        if rec.get("check") == "bound":
+            if rec.get("pygridsynth") != version("pygridsynth"):
+                raise SystemExit(f"{d.name}: recorded pygridsynth {rec.get('pygridsynth')!r} is not installed")
+            task, _ = verify.load_task(env["task_ids"][0].partition("@")[0])
+            text = certified.dumps(task["id"], _certified_from_recipe(task, rec))
+            same = (d / verify.CIRCUIT_FILE).read_bytes() == text.encode()
+            print(f"{d.name}: {'reproduced' if same else 'DIFFERS'}", flush=True)
+            bad += [] if same else [d.name]
+            continue
         if "family_id" in env:
             family = verify.load_family(suite, env["family_id"])
             fam_synth, gate_set = _family_synth(family)
@@ -1226,6 +1450,7 @@ def main():
     ap.add_argument("--task", action="append", help="task id (repeatable); default all")
     ap.add_argument("--variant", action="append", choices=VARIANTS)
     ap.add_argument("--family", help="family id: tune its Suzuki baselines instead")
+    ap.add_argument("--certified", metavar="TASK_ID", help="a task checked by a bound: tune its Suzuki baselines")
     ap.add_argument("--order", type=int, action="append", choices=(2, 4))
     ap.add_argument("--grouping", action="append")
     ap.add_argument("--ancillas", type=int, choices=(0, 1, 2),
@@ -1242,6 +1467,8 @@ def main():
     args = ap.parse_args()
     if args.rebuild is not None:
         rebuild(args.rebuild, write=args.write)
+    elif args.certified:
+        run_certified(args.certified, args.order or (2, 4), args.source_revision)
     elif args.family and args.recipes:
         family_from_recipes(args.family, args.recipes, args.source_revision)
     elif args.family:

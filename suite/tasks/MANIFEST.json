@@ -91,6 +91,32 @@
    "identity_circuit_error": 1.3926191065,
    "expm_vs_eigh_below": 1e-12
   },
+  "lattice-evolution.heisenberg-chain-100q-t0.4-eps1e-3": {
+   "sha256": "1947296c809b276c1fd1fd5e7bb0c818a2a29d62ba6403b3b1011d4d953ec4ee",
+   "track": "lattice-evolution",
+   "role": "scored",
+   "target_qubits": 100,
+   "max_ancillas": 0,
+   "check": "bound",
+   "max_terms": 20000,
+   "max_work": 60000000,
+   "num_terms": 397,
+   "t": 0.4,
+   "epsilon": 0.001
+  },
+  "lattice-evolution.hubbard-chain-100q-t0.97-eps1e-3": {
+   "sha256": "955f0bf58fec3bdb5c0e29c43682bdf4fc2c79a4eec7901148521bd006fd6d9a",
+   "track": "lattice-evolution",
+   "role": "scored",
+   "target_qubits": 100,
+   "max_ancillas": 0,
+   "check": "bound",
+   "max_terms": 20000,
+   "max_work": 60000000,
+   "num_terms": 347,
+   "t": 0.97,
+   "epsilon": 0.001
+  },
   "lattice-evolution.heisenberg-chain-4q-t0.4-eps1e-3": {
    "sha256": "83c343ffcf073bf0b7849d9389ea7ac2d50605e248e2b456ad1ff0445c1788e2",
    "track": "lattice-evolution",
