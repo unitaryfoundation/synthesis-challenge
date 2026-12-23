@@ -1,8 +1,10 @@
-"""synth: inspect tasks/frontiers, import OpenQASM, prepare, verify and preflight a submission.
+"""synth: inspect tasks, frontiers and past attempts, import OpenQASM, prepare, verify and preflight a submission.
 
     python cli/synth.py tasks [--json]
     python cli/synth.py frontier <task-id> [--json]
     python cli/synth.py targets [<task-id>] [--json]
+    python cli/synth.py recent [--limit N] [--json]
+    python cli/synth.py negatives [--task <task-id>] [--json]
     python cli/synth.py import-qasm <file.qasm> [--out gates.json]
     python cli/synth.py check-rz <task-id> (--gates gates.json | --qasm circuit.qasm) [--json]
     python cli/synth.py new <task-id> <id> (--gates gates.json | --qasm circuit.qasm)
@@ -29,6 +31,7 @@ import argparse
 import contextlib
 import json
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -39,6 +42,7 @@ sys.path.insert(0, str(ROOT / "verify"))
 sys.path.insert(0, str(HERE))
 import check_rz  # noqa: E402
 import frontier  # noqa: E402
+import frontmatter  # noqa: E402
 import layout  # noqa: E402
 import qasm_import  # noqa: E402
 import verify  # noqa: E402
@@ -129,7 +133,6 @@ def _scan_task_entries(root=ROOT, task_id=None):
     main passed the full verifier in CI.
     """
     suite = verify.load_suite()
-    baseline_ids = set(suite["baselines"])
     tasks_by_id = {}
     for meta in suite["tasks"]:
         tid = meta["id"]
@@ -148,32 +151,37 @@ def _scan_task_entries(root=ROOT, task_id=None):
             continue
         if tracked is not None and sid not in tracked:
             continue
-        raw_env = verify._read_regular(d / verify.ENVELOPE_FILE, verify.MAX_ENVELOPE_BYTES, verify.ENVELOPE_FILE)
-        raw = verify._read_regular(d / verify.CIRCUIT_FILE, verify.MAX_CIRCUIT_BYTES, verify.CIRCUIT_FILE)
-        if isinstance(raw_env, str) or isinstance(raw, str):
-            continue
-        artifact = verify.sha256_bytes(raw)
-        try:
-            env = verify.parse_strict_json(raw_env)
-            circuit = verify.parse_circuit_text(raw)
-            if circuit["task_id"] not in by_task:
-                continue
-            if verify.check_envelope(env, sid, circuit, artifact, suite):
-                continue
-            n_qubits, n_anc, parsed = verify.validate_circuit_structure(circuit, tasks_by_id[circuit["task_id"]],
-                                                                         suite)
-        except (ValueError, RecursionError):
-            continue
-        by_task[circuit["task_id"]].append({
-            "submission_id": sid,
-            "task_id": circuit["task_id"],
-            "baseline": sid in baseline_ids,
-            "passed": True,
-            "artifact_sha256": artifact,
-            "resources": verify.count_resources(n_qubits, n_anc, parsed,
-                                                 verify.task_gate_set(tasks_by_id[circuit["task_id"]])),
-        })
+        entry = _structural_task_entry(d, suite, tasks_by_id)
+        if entry:
+            by_task[entry["task_id"]].append(entry)
     return by_task
+
+
+def _structural_task_entry(d, suite, tasks_by_id):
+    """One entry on a task of `tasks_by_id`, on the terms of _scan_task_entries, or None."""
+    sid = d.name
+    raw_env = verify._read_regular(d / verify.ENVELOPE_FILE, verify.MAX_ENVELOPE_BYTES, verify.ENVELOPE_FILE)
+    raw = verify._read_regular(d / verify.CIRCUIT_FILE, verify.MAX_CIRCUIT_BYTES, verify.CIRCUIT_FILE)
+    if isinstance(raw_env, str) or isinstance(raw, str):
+        return None
+    artifact = verify.sha256_bytes(raw)
+    try:
+        env = verify.parse_strict_json(raw_env)
+        circuit = verify.parse_circuit_text(raw)
+        task = tasks_by_id.get(circuit["task_id"])
+        if task is None or verify.check_envelope(env, sid, circuit, artifact, suite):
+            return None
+        n_qubits, n_anc, parsed = verify.validate_circuit_structure(circuit, task, suite)
+    except (ValueError, RecursionError):
+        return None
+    return {
+        "submission_id": sid,
+        "task_id": circuit["task_id"],
+        "baseline": sid in suite["baselines"],
+        "passed": True,
+        "artifact_sha256": artifact,
+        "resources": verify.count_resources(n_qubits, n_anc, parsed, verify.task_gate_set(task)),
+    }
 
 
 def _family_ids():
@@ -362,6 +370,16 @@ def cmd_tasks(args):
     return 0
 
 
+def _print_sizes(sizes):
+    """The ranked figures of a family entry, one line per size."""
+    for s in sizes:
+        r = s["resources"]
+        count, depth, _ = frontier.objectives(r)
+        print(f"    {s['size']:>3} qubits  {'T' if count == 't_count' else 'R'}={r[count]:>8,}  D={r[depth]:>7,}  "
+              f"anc={r['ancillas']}"
+              + ("" if s["scored"] else "  (not scored)"))
+
+
 def _family_frontier(family_id, as_json):
     ents = _scan_family_entries(ROOT, family_id)
     fr = frontier.board_order(frontier.pareto_frontier(ents))
@@ -374,12 +392,7 @@ def _family_frontier(family_id, as_json):
         print("  (no entries)")
     for e in fr:
         print(f"  {e['submission_id']}{' [baseline]' if e['baseline'] else ''}")
-        for s in e["sizes"]:
-            r = s["resources"]
-            count, depth, _ = frontier.objectives(r)
-            print(f"    {s['size']:>3} qubits  {'T' if count == 't_count' else 'R'}={r[count]:>8,}  D={r[depth]:>7,}  "
-                  f"anc={r['ancillas']}"
-                  + ("" if s["scored"] else "  (not scored)"))
+        _print_sizes(e["sizes"])
     return 0
 
 
@@ -443,9 +456,7 @@ def significance_points(task_id, entries):
 
     Replays the entries in merge order, as the board does (see verify/frontier.py).
     """
-    sys.path.insert(0, str(ROOT / "site"))
-    import site_data
-
+    site_data = _site_data()
     task, _ = verify.load_task(task_id)
     entries = [{**e, "task_role": task["role"]} for e in entries]
     order = {sid: i for i, sid in enumerate(site_data._git_added_order(ROOT))}
@@ -519,6 +530,176 @@ def cmd_targets(args):
                 print(f"      {letter}<={b[f'max_{count}']:>6,}  D<={b[f'max_{depth}']:>6,}  against {b['witness']}"
                       + ("" if b["sure"] else "  (and move the frontier)"))
     return 0
+
+
+def _site_data():
+    sys.path.insert(0, str(HERE.parent / "site"))
+    import site_data
+    return site_data
+
+
+def _merged_rev(root):
+    """The newest commit of the upstream main that this checkout contains, or HEAD if no such ref is known.
+
+    On a branch, HEAD's own history would list unmerged entries, and would date
+    everything a merge of main brought in by that merge.
+    """
+    remote = default_upstream_remote(root)
+    for ref in dict.fromkeys((f"{remote}/main", "origin/main")):
+        if _ref_exists(root, ref):
+            proc = subprocess.run(["git", "-C", str(root), "merge-base", "HEAD", f"refs/remotes/{ref}"],
+                                  capture_output=True, text=True, check=False)
+            if proc.returncode == 0:
+                return proc.stdout.strip()
+    return "HEAD"
+
+
+def _history_warnings(root, rev):
+    """Why the merge order and dates read from `rev` cannot be relied on, if they cannot."""
+    if not (root / ".git").exists():
+        return ["not a git checkout: there is no merge history to read"]
+    warnings = []
+    if rev == "HEAD":
+        warnings.append("no upstream main has been fetched, so this reads the history of HEAD, which may list "
+                        "entries that are not merged")
+    if _site_data()._git_is_shallow(root):
+        warnings.append("this is a shallow clone, so merge dates are unknown and the order may be wrong; "
+                        "`git fetch --unshallow` gets the full history")
+    return warnings
+
+
+def _recent_submissions(root, limit, rev):
+    """The last `limit` merged entries, newest first, with their figures and what they declare."""
+    order, times = _site_data()._git_submission_history(root, rev)
+    suite = verify.load_suite()
+    tasks_by_id = {t["id"]: verify.load_task(t["id"])[0] for t in suite["tasks"]}
+    rows = []
+    for sid in reversed(order):
+        if len(rows) == limit:
+            break
+        d = root / "submissions" / sid
+        if not verify.SUBMISSION_ID_RE.fullmatch(sid) or d.is_symlink() or not d.is_dir():
+            continue  # retired since, or never an entry
+        e = _structural_task_entry(d, suite, tasks_by_id) or verify.structural_family_entry(d, suite)
+        if not e:
+            continue
+        env = json.loads((d / verify.ENVELOPE_FILE).read_text(encoding="utf-8"))
+        rows.append({
+            "submission_id": sid,
+            "merged_at": times.get(sid, {}).get("merged_at"),
+            **({"family_id": e["family_id"], "sizes": e["sizes"]} if "sizes" in e
+               else {"task_id": e["task_id"], **_figures(e)}),
+            "baseline": e["baseline"],
+            "method": env["method"]["name"],
+            "training_regime": env.get("training_regime"),
+        })
+    return rows
+
+
+def _section(body, heading):
+    """The text under a level-2 heading of a fieldnote, or None. Headings inside code fences do not count."""
+    found, fenced = None, False
+    for line in body.splitlines():
+        if line.startswith("```"):
+            fenced = not fenced
+        if not fenced and re.match(r"##?\s", line):
+            if found is not None:
+                break
+            if line[2:].strip().lower() == heading.lower():
+                found = []
+                continue
+        if found is not None:
+            found.append(line)
+    return "\n".join(found).strip() or None if found is not None else None
+
+
+def _fieldnotes(root):
+    """The committed fieldnotes, newest first, as the board reads them."""
+    proc = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--", "fieldnotes/"],
+                          capture_output=True, text=True, check=False)
+    tracked = set(proc.stdout.split("\0")) if proc.returncode == 0 else None
+    return [{"path": n["path"], "title": n["meta"].get("title") or n["slug"], "date": n["meta"].get("date"),
+             "author": n["meta"].get("author"), "tasks": frontmatter.task_ids(n["meta"]), "body": n["body"]}
+            for n in _site_data()._load_fieldnotes(root) if tracked is None or n["path"] in tracked]
+
+
+def cmd_recent(args):
+    root = pathlib.Path(ROOT)
+    rev = _merged_rev(root)
+    warnings = _history_warnings(root, rev)
+    for w in warnings:
+        print(f"warning: {w}", file=sys.stderr)
+    subs = _recent_submissions(root, args.limit, rev)
+    notes = [{k: v for k, v in n.items() if k != "body"} for n in _fieldnotes(root)[:args.limit]]
+    if args.json:
+        print(json.dumps({"note": LOCAL_NOTE, "warnings": warnings, "submissions": subs, "fieldnotes": notes}, indent=1))
+        return 0
+    print(f"({LOCAL_NOTE})\n\nRecently merged submissions, newest first:")
+    if not subs:
+        print("  (none in this checkout's git history)")
+    for r in subs:
+        print(f"  {(r['merged_at'] or '')[:10] or 'date unknown'}  {r['submission_id']}{' [baseline]' if r['baseline'] else ''}")
+        print(f"    {r.get('family_id') or r['task_id']}")
+        if "sizes" in r:
+            _print_sizes(r["sizes"])
+        else:
+            print("    " + _columns({"resources": {k: r[k] for k in (*frontier.AXES["clifford+t"],
+                                                                     *frontier.AXES["clifford+rz"]) if k in r}}))
+        print(f"    {r['method']} ({r['training_regime'] or 'training regime not declared'})")
+    print("\nRecent fieldnotes, newest first:")
+    if not notes:
+        print("  (none)")
+    for n in notes:
+        print(f"  {n['date'] or 'no date'}  {n['title']}\n    {n['path']}")
+    return 0
+
+
+def _related_tasks(task_id):
+    """The ids a fieldnote on `task_id` may name: a family and its members count as one subject."""
+    suite = verify.load_suite()
+    if task_id in {t["id"] for t in suite["tasks"]}:
+        return {task_id}
+    for f in suite.get("families", []):
+        members = {m["task_id"] for m in f["members"]}
+        if task_id == f["id"]:
+            return {task_id} | members
+        if task_id in members:
+            return {task_id, f["id"]}
+    sys.exit(f"unknown task or family id: {task_id} (see `synth.py tasks`)")
+
+
+def cmd_negatives(args):
+    related = _related_tasks(args.task) if args.task else None
+    rows = []
+    for n in _fieldnotes(pathlib.Path(ROOT)):
+        # A note that names no task is about the whole suite, so it is never filtered out.
+        if related and n["tasks"] and not related & set(n["tasks"]):
+            continue
+        body = n.pop("body")
+        rows.append({**n, "outcome": _section(body, "Outcome"),
+                     "retry": _section(body, "What would make a retry worthwhile")})
+    if related:
+        rows.sort(key=lambda r: not r["tasks"])  # stable: notes naming the task first, each group newest first
+    if args.json:
+        print(json.dumps({"task": args.task, "fieldnotes": rows}, indent=1))
+        return 0
+    if not rows:
+        print("(no fieldnotes)")
+    for r in rows:
+        print(f"{r['date'] or 'no date'}  {r['title']}\n  {r['path']}")
+        print(f"  tasks: {', '.join(r['tasks']) or 'none named (whole suite)'}")
+        for label, text in (("outcome", r["outcome"]), ("worth a retry if", r["retry"])):
+            print(f"  {label}:")
+            print("\n".join(f"    {line}" if line else "" for line in (text or "(no such section; read the note)").splitlines()))
+        print()
+    return 0
+
+
+def _positive_int(text):
+    n = int(text)
+    if n < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return n
 
 
 def cmd_check_rz(args):
@@ -856,6 +1037,17 @@ def main(argv=None):
     p.add_argument("task_id", nargs="?")
     p.add_argument("--json", action="store_true", help="output machine-readable JSON")
     p.set_defaults(fn=cmd_targets)
+
+    p = sub.add_parser("recent", help="list recently merged submissions and recent fieldnotes")
+    p.add_argument("--limit", type=_positive_int, default=10, metavar="N",
+                   help="at most N submissions and N fieldnotes (default: 10)")
+    p.add_argument("--json", action="store_true", help="output machine-readable JSON")
+    p.set_defaults(fn=cmd_recent)
+
+    p = sub.add_parser("negatives", help="show what past attempts found and what would make a retry worthwhile")
+    p.add_argument("--task", metavar="ID", help="only fieldnotes on this task or family, and those on the whole suite")
+    p.add_argument("--json", action="store_true", help="output machine-readable JSON")
+    p.set_defaults(fn=cmd_negatives)
 
     p = sub.add_parser("import-qasm", help="convert an OpenQASM 2.0 Clifford+T file to a JSON gate list")
     p.add_argument("qasm", help="path to an OpenQASM 2.0 file")

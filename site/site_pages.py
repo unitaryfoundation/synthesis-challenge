@@ -658,7 +658,8 @@ def rules_page(board):
                  f"T-count and T-depth are each at most {bar} worse. Unscored sizes are verified and shown, and "
                  "never count.</p>")
     P.append("<h2>Verified badges</h2><p>Badges are awarded strictly from verifier receipts, never self-reported "
-             "fields:</p><dl class=facts>"
+             "fields. A family entry earns one only when all its circuits do, scored or not; for clean ancillas, "
+             "all its circuits that use any.</p><dl class=facts>"
              + "".join(f"<dt><code>{esc(slug)}</code> ({esc(label)})</dt><dd>{esc(desc)}</dd>"
                        for slug, (label, desc) in BADGE_INFO.items()) + "</dl>")
     rule = suite.get("evolution_time_rule")

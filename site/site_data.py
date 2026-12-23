@@ -51,24 +51,34 @@ def compute_badges(receipt: dict):
     error-headroom uses `numerical_upper_bound`, the figure pass/fail compares
     with epsilon (achieved error plus the numerical margin), so it means
     exactly "verified error <= 0.98 epsilon".
+
+    A family entry earns only what all its circuits earn, scored or not:
+    clean-ancilla when at least one uses ancillas and each that does is clean.
     """
     if not receipt.get("passed"):
         return []
+    circuits = list(receipt["members"].values()) if "members" in receipt else [receipt]
+    errors = [c.get("error") or {} for c in circuits]
+    ancillas = [(c.get("resources") or {}).get("ancillas") for c in circuits]
     badges = []
-    err = receipt.get("error") or {}
-    eps = err.get("epsilon_target")
-    upper = err.get("numerical_upper_bound")
-    if _real(eps) and _real(upper) and eps > 0 and upper <= HEADROOM_RATIO * eps:
+    if circuits and all(_has_headroom(err) for err in errors):
         badges.append("error-headroom")
-    res = receipt.get("resources") or {}
-    anc = res.get("ancillas")
-    if anc == 0 and not isinstance(anc, bool):
-        badges.append("zero-ancilla")
-    elif isinstance(anc, int) and anc > 0:
-        leak = err.get("ancilla_leakage")
-        if _real(leak) and leak <= CLEAN_ANCILLA_TOL:
+    if circuits and all(isinstance(a, int) and not isinstance(a, bool) for a in ancillas):
+        if not any(ancillas):
+            badges.append("zero-ancilla")
+        elif all(a == 0 or _is_clean(err) for a, err in zip(ancillas, errors)):
             badges.append("clean-ancilla")
     return badges
+
+
+def _has_headroom(err: dict) -> bool:
+    eps, upper = err.get("epsilon_target"), err.get("numerical_upper_bound")
+    return _real(eps) and _real(upper) and eps > 0 and upper <= HEADROOM_RATIO * eps
+
+
+def _is_clean(err: dict) -> bool:
+    leak = err.get("ancilla_leakage")
+    return _real(leak) and leak <= CLEAN_ANCILLA_TOL
 
 
 def _read_note_text(path: pathlib.Path):
@@ -119,8 +129,8 @@ def _to_utc_z(iso_str: str) -> str:
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _git_submission_history(root: pathlib.Path):
-    """Return (order, times) from main's first-parent git history.
+def _git_submission_history(root: pathlib.Path, rev: str = "HEAD"):
+    """Return (order, times) from main's first-parent git history, as of `rev`.
 
     `order` is submission ids in the order their directories first appeared on
     this branch, oldest first. On main this is merge order: each submission
@@ -145,7 +155,8 @@ def _git_submission_history(root: pathlib.Path):
     shallow = _git_is_shallow(root)
     out = subprocess.run(
         ["git", "-C", str(root), "log", "--first-parent", "--diff-merges=first-parent", "--no-renames",
-         "--reverse", "--diff-filter=A", "--name-only", "--format=COMMIT %cI", "--", "submissions/*/submission.json"],
+         "--reverse", "--diff-filter=A", "--name-only", "--format=COMMIT %cI", rev, "--",
+         "submissions/*/submission.json"],
         check=True, capture_output=True, text=True).stdout
     order = []
     times = {}
