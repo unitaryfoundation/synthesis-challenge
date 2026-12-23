@@ -593,8 +593,10 @@ def rsqrt_poly(d, bits_v, F, guard, segs=None, s=0, mult="rows", keep=False):
     Horner's rule with truncated schoolbook multiplications, everything undone after the copy.
 
     mult: "rows" (schoolbook) or "tree" (`wallace`). keep: no local clean-up anywhere (`add_keep`, kept lookup
-    nodes), which halves the ANDs for more ancillas. Returns (circuit, segments) or None if the fit misses.
+    nodes), which halves the ANDs for more ancillas; "lookup" or "arith" keeps the garbage of that part only.
+    Returns (circuit, segments) or None if the fit misses.
     """
+    keep_lookup, keep_arith = keep in (True, "lookup"), keep in (True, "arith")
     segs = segs or uniform_segments(bits_v)
     coeffs = fit_poly(segs, d, F, guard, bits_v)
     if coeffs is None:
@@ -629,7 +631,7 @@ def rsqrt_poly(d, bits_v, F, guard, segs=None, s=0, mult="rows", keep=False):
         if s:
             reg = load(c, index[:K - bits_v], words, sum(widths), s)
         else:
-            reg = load(c, index, words, sum(widths), leaves=leaves, keep=keep)
+            reg = load(c, index, words, sum(widths), leaves=leaves, keep=keep_lookup)
         regs, at = [], 0
         for wk in widths:
             regs.append(reg[at:at + wk])
@@ -637,8 +639,8 @@ def rsqrt_poly(d, bits_v, F, guard, segs=None, s=0, mult="rows", keep=False):
         v = c.inp[:bits_v]
         r = regs[d]
         for k in reversed(range(d)):
-            p = mul(c, v, r, drop, keep=keep) if mult == "rows" else wallace(c, v, r, drop, keep)
-            (add_keep if keep else add)(c, p[bits_v - drop:], regs[k])
+            p = mul(c, v, r, drop, keep=keep_arith) if mult == "rows" else wallace(c, v, r, drop, keep_arith)
+            (add_keep if keep_arith else add)(c, p[bits_v - drop:], regs[k])
             r = regs[k]
         return r[F - 16:F]
     bennett(c, compute)
@@ -843,6 +845,14 @@ def measure(label, c, spec_args, w):
     return (a, dep, anc, label, verdict, dt)
 
 
+def improvements(new, published, margin=0.05):
+    """The points of `new` that no published point comes within `margin` of on every axis at once: a point counts
+    as beating the published circuits only if each published point is worse by more than the margin somewhere."""
+    good = [p for p in published if p[4] == "pass"]
+    return [t for t in new if t[4] == "pass" and not any(
+        all(p[i] <= (1 + margin) * t[i] for i in range(3)) for p in good)]
+
+
 def report(rows):
     good = [r for r in rows if r[4] == "pass"]
     print("  frontier (ANDs, AND depth, ancillas):")
@@ -899,12 +909,20 @@ def run_rsqrt():
         else:
             print(f"  piecewise polynomial d={d}, {kind} segments up to 2^{bits_v}: misses the tolerance")
             continue
-        for mult, keep in [("rows", False), ("tree", False), ("rows", True), ("tree", True)]:
-            c, segs = rsqrt_poly(d, bits_v, F, guard, segs=segs, mult=mult, keep=keep)
-            label = (f"piecewise polynomial d={d}, {len(segs)} {kind} segments up to 2^{bits_v}, F={F} guard={guard}, "
-                     f"{mult}, keep={keep}")
-            rows.append(measure(label, c, spec, WOUT))
+        for mult in ("rows", "tree"):
+            for keep in (False, "lookup", "arith", True):
+                c, segs = rsqrt_poly(d, bits_v, F, guard, segs=segs, mult=mult, keep=keep)
+                label = (f"piecewise polynomial d={d}, {len(segs)} {kind} segments up to 2^{bits_v}, F={F} "
+                         f"guard={guard}, {mult}, keep={keep}")
+                rows.append(measure(label, c, spec, WOUT))
     report(rows)
+    published = [r for r in rows if ", tree," not in r[3]]
+    print("  published constructions only (everything but the tree multipliers):")
+    report(published)
+    new = improvements([r for r in rows if ", tree," in r[3]], published)
+    print(f"  tree-multiplier points with no published point within 5% on every axis: {len(new)}")
+    for r in new:
+        print(f"    {r[0]}, {r[1]}, {r[2]}  {r[3]}")
     print("  published counts, compute only, Toffoli gates (lower bounds at p = 0, n = 16):")
     for d in (1, 2, 3):
         M, t = haner_poly_toffolis(d)

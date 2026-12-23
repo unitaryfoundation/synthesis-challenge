@@ -167,3 +167,24 @@ def test_keeping_garbage_halves_the_count_and_costs_ancillas():
 def test_the_timing_circuit_passes():
     dt, m, verdict = ap.worst_case_timing(10, 2000, 64)
     assert verdict is None and m >= 2000
+
+
+def test_the_margin_test_for_criterion_two():
+    pub = [(100, 100, 100, "p", "pass"), (90, 200, 50, "q", "pass"), (10, 10, 10, "bad", "fail")]
+    new = [(96, 100, 100, "within 5%", "pass"), (100, 90, 104, "7% less depth", "pass"),
+           (50, 50, 50, "much better", "fail")]
+    assert [t[3] for t in ap.improvements(new, pub)] == ["7% less depth"]
+
+
+def test_the_published_reference_and_the_tree_point_that_beats_it_on_depth():
+    """The published construction (Sanders et al.: lookup-loaded coefficients on dyadic segments, schoolbook) with all
+    garbage kept, and the same circuit with tree multipliers: 3% fewer ANDs, 7% less depth, 4 more ancillas."""
+    spec = ap.rsqrt_spec()
+    got = {}
+    for mult in ("rows", "tree"):
+        c, _ = ap.rsqrt_poly(2, 10, 20, 2, mult=mult, keep=True)
+        assert ap.check(c.n, c.ops, c.k, c.out, *spec) is None
+        got[mult] = ap.figures(c.n, c.ops, c.k, 16)
+    assert got == {"rows": (447, 81, 561), "tree": (434, 75, 565)}
+    c, _ = ap.rsqrt_poly(2, 10, 20, 2, keep="arith")
+    assert ap.check(c.n, c.ops, c.k, c.out, *spec) is None
