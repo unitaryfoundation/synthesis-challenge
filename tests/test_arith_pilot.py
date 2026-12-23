@@ -1,0 +1,169 @@
+"""Arithmetic pilot: the bit check, its phase argument against a statevector, and the circuits of the comparison."""
+
+import pathlib
+import sys
+
+import numpy as np
+import pytest
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "spikes"))
+import arith_pilot as ap  # noqa: E402
+import extsim  # noqa: E402
+
+
+def small_product(n=2):
+    """a * b for n-bit a and b, schoolbook, on the output register."""
+    k, want = ap.product_spec(n, False)
+    return ap.mult_schoolbook(n), want
+
+
+def test_the_check_accepts_a_correct_circuit_and_refuses_each_kind_of_fault():
+    c, want = small_product(2)
+    assert ap.check(c.n, c.ops, c.k, c.out, want, want) is None
+    # wrong output: one CNOT onto the output removed
+    i = next(i for i, op in enumerate(c.ops) if op[0] == "CNOT" and op[2] in c.out)
+    assert "wrong output" in ap.check(c.n, c.ops[:i] + c.ops[i + 1:], c.k, c.out, want, want)
+    # dirty ancilla: the last AND_UNC, which clears a partial product, dropped
+    j = max(i for i, op in enumerate(c.ops) if op[0] == "AND_UNC")
+    assert "ancilla" in ap.check(c.n, c.ops[:j] + c.ops[j + 1:], c.k, c.out, want, want)
+    # an AND onto a target that is not clean
+    a, b, t = next(op for op in c.ops if op[0] == "AND")[1:]
+    assert "not clean" in ap.check(c.n, [("CNOT", 0, t), ("AND", 1, 2, t)] + c.ops, c.k, c.out, want, want)
+    # an AND_UNC whose target is not the AND of its controls
+    assert "is not" in ap.check(c.n, [("CNOT", 0, t), ("AND_UNC", 1, 2, t)] + c.ops, c.k, c.out, want, want)
+    # the input changed, and malformed or unknown ops
+    assert ap.check(c.n, c.ops + [("X", 0)], c.k, c.out, want, want) == "input changed"
+    for bad in [("AND", 0, 0, c.n - 1), ("CNOT", 0, c.n), ("T", 0), ("CNOT", 0)]:
+        assert "malformed" in ap.check(c.n, [bad] + c.ops, c.k, c.out, want, want)
+    # outside the domain any output is accepted, inside it is not
+    wrong = want + 1
+    assert ap.check(c.n, c.ops, c.k, c.out, wrong, wrong, np.zeros(len(want), bool)) is None
+    assert ap.check(c.n, c.ops, c.k, c.out, wrong, wrong, np.ones(len(want), bool))
+
+
+def test_the_phase_argument_against_a_statevector():
+    """On every input with clean ancillas, the Clifford+T expansion maps |x>|0> to |x>|xy>|0> with amplitude 1."""
+    c, want = small_product(2)
+    n = c.n
+    xs = np.arange(1 << c.k)
+    cols = [sum(int(x >> q & 1) << (n - 1 - q) for q in range(c.k)) for x in xs]
+    out = extsim.simulate(n, c.ops, inputs=cols)
+    for col, x in enumerate(xs):
+        target = cols[col] | sum(int(want[x] >> i & 1) << (n - 1 - q) for i, q in enumerate(c.out))
+        assert abs(out[target, col] - 1) < 1e-9
+        assert np.abs(out[:, col]).sum() == pytest.approx(1)
+    # and the statevector refuses the AND_UNC that the bit check refuses
+    a, b, t = next(op for op in c.ops if op[0] == "AND")[1:]
+    bad = [("CNOT", 0, t), ("AND_UNC", 1, 2, t)]
+    with pytest.raises(extsim.BranchError):
+        extsim.simulate(n, bad, inputs=cols)
+    assert ap.check(n, bad + c.ops, c.k, c.out, want, want)
+
+
+def test_reverse_undoes_a_computation():
+    n = 3
+    k, want = ap.product_spec(n, False)
+    c = ap.Circuit(2 * n, 2 * n)
+    ap.bennett(c, lambda c: ap.wallace(c, c.inp[:n], c.inp[n:]))
+    assert ap.check(c.n, c.ops, c.k, c.out, want, want) is None
+    # without the undo, garbage is left behind
+    half = c.ops[:len(c.ops) // 2 + n]
+    assert ap.check(c.n, half, c.k, c.out, want, want) == "ancilla not returned to 0"
+
+
+@pytest.mark.parametrize("n,m", [(1, 1), (1, 3), (3, 3), (2, 5), (4, 4)])
+@pytest.mark.parametrize("keep", [False, True])
+def test_the_adders(n, m, keep):
+    c = ap.Circuit(n + m, 0)
+    (ap.add_keep if keep else ap.add)(c, c.inp[:n], c.inp[n:])  # add_keep leaves garbage, and modifies a
+    bits = ap.run_bits(c.n, c.ops, n + m)
+    size = 1 << (n + m)
+    x = np.arange(size)
+    got = sum(ap.unpack(bits[q], size).astype(np.int64) << i for i, q in enumerate(c.inp[n:]))
+    assert (got == ((x & ((1 << n) - 1)) + (x >> n)) % (1 << m)).all()
+    assert sum(op[0] == "AND" for op in c.ops) == (m - 1 if m > 1 else 0)
+    if not keep:
+        assert all(bits[q] == 0 for q in range(n + m, c.n))
+
+
+@pytest.mark.parametrize("n", [3, 4, 5])
+def test_every_product_circuit_passes(n):
+    k, want = ap.product_spec(n, False)
+    for build in (ap.mult_schoolbook, ap.mult_wallace, ap.mult_karatsuba):
+        c = build(n)
+        assert ap.check(c.n, c.ops, c.k, c.out, want, want) is None
+    k, want = ap.product_spec(n, True)
+    for c in (ap.square_schoolbook(n), ap.square_rows_tight(n), ap.mult_wallace(n, True), ap.square_lookup(n, 0),
+              ap.square_lookup(n, 2)):
+        assert ap.check(c.n, c.ops, c.k, c.out, want, want) is None
+
+
+def test_the_counts_quoted_in_the_note_at_eight_bits():
+    k, want = ap.product_spec(8, False)
+    assert ap.figures(*_nk(ap.mult_schoolbook(8)), 16) == (120, 64, 16)
+    k, want = ap.product_spec(8, True)
+    c = ap.square_rows_tight(8)
+    assert ap.check(c.n, c.ops, c.k, c.out, want, want) is None
+    assert ap.figures(*_nk(c), 16)[0] < ap.figures(*_nk(ap.square_schoolbook(8)), 16)[0]
+
+
+def _nk(c):
+    return c.n, c.ops, c.k
+
+
+def test_unary_prefix_selects_segments_of_different_sizes():
+    c = ap.Circuit(4, 2)
+    leaves = [(0,), (1, 0), (1, 1, 0), (1, 1, 1)]
+    words = [1, 2, 3, 0]
+    ap.unary_prefix(c, c.inp[::-1], leaves, lambda ctl, j: [("CNOT", ctl, c.out[i]) for i in range(2)
+                                                            if words[j] >> i & 1])
+    x = np.arange(16)
+    want = np.where(x < 8, 1, np.where(x < 12, 2, np.where(x < 14, 3, 0)))
+    assert ap.check(c.n, c.ops, c.k, c.out, want, want) is None
+
+
+def test_a_piecewise_polynomial_meets_the_tolerance_and_a_broken_one_does_not():
+    spec = ap.rsqrt_spec()
+    c, segs = ap.rsqrt_poly(2, 10, 20, 2)
+    assert ap.check(c.n, c.ops, c.k, c.out, *spec) is None
+    assert len(segs) == 48
+    # tighter than the tolerance allows: one output step
+    lo, hi, dom = spec
+    assert ap.check(c.n, c.ops, c.k, c.out, lo + 1, hi - 1, dom)
+    # a flipped coefficient bit is caught
+    i = next(i for i, op in enumerate(c.ops) if op[0] == "CNOT" and i > 100)
+    assert ap.check(c.n, c.ops[:i] + c.ops[i + 1:], c.k, c.out, *spec)
+
+
+def test_the_spec_leaves_x_equal_one_out():
+    lo, hi, dom = ap.rsqrt_spec()
+    assert not dom[1 << 14] and dom[(1 << 14) + 1] and dom[-1] and not dom[:1 << 14].any()
+    X = (1 << 14) + 1
+    assert lo[X] <= 2 ** 23 / X ** 0.5 + 1 and hi[X] >= 2 ** 23 / X ** 0.5 - 1 and hi[X] < 1 << 16
+
+
+def test_the_newton_and_adaptive_points_quoted_in_the_note():
+    spec = ap.rsqrt_spec()
+    c = ap.rsqrt_newton(14, 8, 20, 4, bias=2)
+    assert ap.check(c.n, c.ops, c.k, c.out, *spec) is None
+    assert ap.figures(c.n, c.ops, c.k, 16) == (12545, 9954, 553)
+    segs = ap.adaptive_segments(1, 9, 20, 2)
+    c, _ = ap.rsqrt_poly(1, 9, 20, 2, segs=segs)
+    assert len(segs) == 137 and ap.check(c.n, c.ops, c.k, c.out, *spec) is None
+    assert ap.figures(c.n, c.ops, c.k, 16) == (683, 593, 79)
+
+
+def test_keeping_garbage_halves_the_count_and_costs_ancillas():
+    spec = ap.rsqrt_spec()
+    clean, _ = ap.rsqrt_poly(2, 10, 20, 2)
+    kept, _ = ap.rsqrt_poly(2, 10, 20, 2, keep=True)
+    assert ap.check(kept.n, kept.ops, kept.k, kept.out, *spec) is None
+    a0, _, n0 = ap.figures(clean.n, clean.ops, clean.k, 16)
+    a1, _, n1 = ap.figures(kept.n, kept.ops, kept.k, 16)
+    assert a1 < 0.55 * a0 and n1 > 4 * n0
+
+
+def test_the_timing_circuit_passes():
+    dt, m, verdict = ap.worst_case_timing(10, 2000, 64)
+    assert verdict is None and m >= 2000
