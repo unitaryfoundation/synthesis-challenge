@@ -66,6 +66,12 @@ def summary(log: str):
             out.append(neutralise(text))
             if _PROSE_ITEM.match(text):
                 keep_detail = True
+    # Several jobs can fail in one run: drop the passing lines first, so a long sweep
+    # does not push out another job's failures.
+    spare = len(out) - MAX_LINES
+    if spare > 0:
+        passing = [i for i, line in enumerate(out) if re.match(r"ok |  [a-z ]+ +ok\b", line)][:spare]
+        out = [line for i, line in enumerate(out) if i not in set(passing)]
     return out[-MAX_LINES:]
 
 

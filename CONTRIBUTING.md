@@ -49,7 +49,7 @@ The scope check accepts submission changes next to a change of `suite/suite.json
 - a changed directory whose id was already listed and still is;
 - a deleted directory whose id was listed and no longer is.
 
-A merged entry that is not a baseline stays immutable, and cannot be relabelled as one. The `checks` job runs `main`'s verifier. It verifies a new baseline's circuit if `main` already has the task, and otherwise reports the baseline as deferred. The required `tests` job verifies every entry in full, under the pull request's own suite.
+A merged entry that is not a baseline stays immutable, and cannot be relabelled as one. The `checks` job runs `main`'s verifier. It verifies a new baseline's circuit if `main` already has the task, and otherwise reports the baseline as deferred. The sweep behind the required `tests` check verifies every entry in full, under the pull request's own suite.
 
 ### Adding a family
 
@@ -88,6 +88,8 @@ Pull requests into `main` merge through GitHub's merge queue. The queue builds e
 
 If the queue drops a pull request, `pr-diagnosis.yml` posts no comment, because it handles only `pull_request` runs. The failing run is listed under the repository's Actions tab, filtered by the `merge_group` event, on a branch named `gh-readonly-queue/main/pr-<number>-<sha>`. The duplicate check is the one most likely to fail only there, when another pull request with the same circuit merged first.
 
+The `tests` check is the verdict on several parallel jobs in the same workflow. `scope` reads which paths changed, `unit` runs the test suite in three shards, and `sweep` verifies every committed entry in three shards when a trusted path changed. A test or an entry you add lands in one of the shards without being listed anywhere. `tests/durations.json` holds measured seconds of test files and of the slowest tests, only to balance the shards: when one `unit` job takes much longer than the others, update it from the durations pytest prints there. `pytest --shard 1/3` and `verify/verify_changed.py --root . --all --shard 1/3` run one shard locally.
+
 ## When main fails
 
 A pull request that adds only submission data skips the Python self-tests, so a test that depends on what is under `submissions/` can first fail on `main`. When the latest `pr-checks`, `hygiene`, `site` or `reverify` run on `main` fails, `.github/workflows/main-health.yml` opens one issue, "main is failing its checks", naming the commit the failures started at. It keeps the issue up to date and closes it once all four pass. If someone closes it by hand while `main` still fails, the next run opens a new one. Watch the repository's issues to be notified.
@@ -103,9 +105,9 @@ A test may read the committed entries, but it must not assume who wrote them, ho
 - the warnings on the run: `would not move the frontier` means an existing entry matches or beats this one on every ranked figure, which is also what a padded or reordered copy of a known circuit looks like;
 - the method, its tags and the note, which nobody verifies.
 
-**A trusted change** is judged by the reviewer. Start from the diff of `verify/validator_manifest.json`, which lists every trusted file that changed. Then ask whether the change could make an entry pass, fail or rank differently. If it can, the `tests` job's sweep over all committed entries has to pass, and the pull request should say which entries move.
+**A trusted change** is judged by the reviewer. Start from the diff of `verify/validator_manifest.json`, which lists every trusted file that changed. Then ask whether the change could make an entry pass, fail or rank differently. If it can, the sweep over all committed entries (the `sweep` jobs behind the `tests` check) has to pass, and the pull request should say which entries move.
 
-**A baseline change** is allowed next to any edit of `suite/suite.json`, however small. A replaced baseline is judged only in the `tests` job, by the pull request's own verifier; the `checks` job then says `no submission added: nothing to verify`. So review the suite, the baselines and any change under `verify/` as one thing.
+**A baseline change** is allowed next to any edit of `suite/suite.json`, however small. A replaced baseline is judged only in the `sweep` jobs, by the pull request's own verifier; the `checks` job then says `no submission added: nothing to verify`. So review the suite, the baselines and any change under `verify/` as one thing.
 
 **Several trusted changes** all edit the manifest, so each one conflicts with the next. Merge them one at a time. To resolve the conflict, take `main`'s manifest, merge, and re-pin; never merge the hashes by hand.
 
