@@ -21,7 +21,7 @@
     ".github/workflows/pr-checks.yml": "648610a384e8030ae4e8db54720a890d1845dbadf5543f2b7d2847e89b31df4b",
     ".github/workflows/pr-diagnosis.yml": "9e16c0030dffd25829fe128d72c8a1c2dd603e68f71f8d49dfb81634bf798b43",
     ".github/workflows/reverify.yml": "be614d6955c1e29fbea6242643a80a2dd00155ea513fbf7b4c83d8359d43df55",
-    ".github/workflows/site.yml": "f0b1f924b820d4e6bb3f8925559f3fa978f4a2fc6f2831e7f1161c2bd82d13d8",
+    ".github/workflows/site.yml": "d7f5df60eae623d31ade589f9b74f24534e16281033f34bb8809a88a4a034360",
     ".githooks/pre-commit": "afc6362c3f8e4537e380cc74d67765293db10a29786e83f756f4fa42d05d4dd9",
     ".githooks/pre-push": "b58f4f9ced9a8b5538b3405464d1a22660cbd0c55301fc40cba99cd593090533",
     "calibration/calibrate_caps.py": "bdae272959df530ac4a6172deccbb5136fb7481aee319d898dfaf64d6f04e490",
