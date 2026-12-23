@@ -31,6 +31,8 @@ Two tracks group the tasks. Tracks are never ranked or summed; each task has its
 | `lattice-evolution` | Fermi–Hubbard 2×2 (a 4-site ring) | 8 | 4 | 0.26 | scored |
 | `lattice-evolution` | Fermi–Hubbard 1×4 chain, controlled | 8 + 1 | 3 | 0.28 | scored |
 | `lattice-evolution` | Heisenberg chain with a disordered Z field | 10 | 0 | 0.11 | scored |
+| `lattice-evolution` | Heisenberg chain with a disordered Z field, 100 sites | 100 | 0 | 0.4 | scored, by a bound |
+| `lattice-evolution` | Fermi–Hubbard chain, 50 sites | 100 | 0 | 0.97 | scored, by a bound |
 
 Each time is t = π / (λ_max − λ_min) of the task's Hamiltonian, rounded to two significant figures, so its eigenphases span half the unit circle. With ε = 10⁻³, ε/t is about 1.6 mHa on both molecular tasks, which is chemical accuracy. Every task except LiH needs several Trotter steps; the LiH (2e, 4o) Hamiltonian is close to diagonal, so its grouped baselines pass in one step.
 
@@ -45,9 +47,18 @@ The task files are under [`suite/tasks/`](suite/tasks/), pinned by SHA-256 in `s
 - **Significant record:** the entry was board-advancing when it merged, and against some point of its significance frontier that uses no more ancillas than it does, it cuts T-count by at least 5% while T-depth rises by at most 5%, or cuts T-depth by at least 5% while T-count rises by at most 5%. Its significance frontier is the baselines plus the significant records merged before it. Using fewer ancillas is never significant on its own; it shows as a record in a smaller ancilla cell. Significant records are settled on `main` in merge order, and only on scored tasks: the H₂ smoke task has valid entries and records but no significant records. A significant record keeps its level after it is beaten.
 - **Verified badges:** chips computed strictly from the verifier's receipt (never from self-reported fields): `error-headroom` (the receipt's `numerical_upper_bound`, the error plus numerical margin that pass/fail compares with ε, is at most 0.98 ε), `zero-ancilla` (0 ancillas), and `clean-ancilla` (ancillas uncomputed with verified leakage at most 10⁻¹²).
 
+## Tasks at application size
+
+The two 100-qubit tasks are too large for any simulation, so they are checked by a provable error bound instead. An entry is not a circuit but a product formula: the factors of one step, each a set of commuting Pauli rotations, the number of steps, and one Clifford+T word per rotation. [`verify/certified.py`](verify/certified.py) computes a commutator bound on the formula's error (Childs et al., [arXiv:1912.08854](https://arxiv.org/abs/1912.08854)) and the exact error of every word, and the entry passes when their sum is at most ε. The T-count is that of the words. The T-depth follows a fixed layout of the rotations, stated in that file.
+
+- **What the figure means:** a certificate that this many T gates suffice, at a size where the exact error cannot be computed. The error shown for an entry is an upper bound, and the circuit may be much better than it says.
+- **What is ranked:** the formula and the synthesis. Tuning against the exact error is impossible here, so a lead cannot come from fitting one small instance.
+- **What does not fit:** anything that is not an explicit product formula, such as a circuit rewritten as a whole by an optimiser, and rotations shared through ancillas. Molecular Hamiltonians do not fit either: this bound is far too loose for them, and at their sizes qubitization is the method of choice.
+- **Caps:** provisional, set from a laptop run until they are measured on the pinned runner.
+
 ## Scope
 
-The error is the exact one, computed from the full 2ⁿ-dimensional matrix, and entries are tuned against it. That is possible only because the instances are small. At 50 or 100 qubits nobody can compute that number, and a compiler has to work from a provable bound, which costs more T gates. So a T-count on this board is what a circuit for this instance can cost, not what the same method would cost at a useful size, and part of the saving over another method may come from the tuning. [`spikes/error_bounds.py`](spikes/error_bounds.py) measures the difference, and [`fieldnotes/`](fieldnotes/) reports it.
+On every task but the two at 100 qubits, the error is the exact one, computed from the full 2ⁿ-dimensional matrix, and entries are tuned against it. That is possible only because the instances are small. At 50 or 100 qubits nobody can compute that number, and a compiler has to work from a provable bound, which costs more T gates. So a T-count on this board is what a circuit for this instance can cost, not what the same method would cost at a useful size, and part of the saving over another method may come from the tuning. [`spikes/error_bounds.py`](spikes/error_bounds.py) measures the difference, and [`fieldnotes/`](fieldnotes/) reports it.
 
 v0.1 ranks circuits for six specific small instances. It does not show how a method scales: a circuit can win by using a property of one small instance that larger members of its family lack. [`fieldnotes/`](fieldnotes/) has a dated note on where this happens.
 

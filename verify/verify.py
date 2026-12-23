@@ -70,6 +70,7 @@ import numpy as np
 from scipy.linalg import expm
 from scipy.optimize import minimize_scalar
 
+import certified
 import envelope_schema
 import frontier
 import layout
@@ -189,6 +190,7 @@ def sha256_file(path) -> str:
 
 VERIFIER_FILES = (
     "verify/verify.py",
+    "verify/certified.py",
     "verify/hamiltonian.py",
     "verify/frontier.py",
     "verify/layout.py",
@@ -378,6 +380,8 @@ def parse_circuit_text(raw: bytes, what: str = CIRCUIT_FILE):
         raise ValueError(f"{what} must end with a newline")
     text = raw.decode("ascii")
     lines = text[:-1].split("\n")
+    if lines[0] == certified.MAGIC:  # a formula, for a task that is checked by a bound
+        return certified.parse(text, what)
     if len(lines) < 3:
         raise ValueError(f"{what} needs the three header lines")
     gate_set = next((k for k, f in FORMATS.items() if f.magic == lines[0]), None)
@@ -474,6 +478,15 @@ def validate_circuit_structure(circuit: dict, task: dict, suite: dict):
     """Strict structural validation. Returns (n_total_qubits, n_ancillas, gates) or raises ValueError."""
     if not isinstance(circuit, dict):
         raise ValueError("circuit artifact must be a JSON object")
+    by_bound, is_formula = task.get("check") == "bound", circuit.get("kind") == certified.KIND
+    if by_bound != is_formula:
+        raise ValueError(f"{task['id']} takes a formula ({certified.MAGIC!r}), not a circuit" if by_bound
+                         else f"{task['id']} takes a circuit, not a formula")
+    if by_bound:
+        if circuit.get("task_id") != task["id"]:
+            raise ValueError(f"task_id mismatch: got {circuit.get('task_id')!r}, want {task['id']!r}")
+        certified.structure(circuit["formula"], task)
+        return task["target_qubits"], 0, circuit["formula"]
     for req in ("task_id", "n_qubits", "gates"):
         if req not in circuit:
             raise ValueError(f"missing required field: {req}")
@@ -619,6 +632,8 @@ def pauli_layers(n_qubits: int, gates) -> int:
 
 def count_resources(n_qubits: int, n_ancillas: int, gates, gate_set: str = CLIFFORD_T):
     """Exact integer resource counts, pinned-definition T-depth (or rotation depth) and total depth."""
+    if isinstance(gates, certified.Formula):
+        return certified.resources(gates, n_qubits)
     t_count = 0
     clifford_1q = 0
     cnot_count = 0
@@ -983,7 +998,8 @@ def _rejection(reason, t0, *, task=None, submission_id=None, manifest_sha256=Non
         "manifest_sha256": manifest_sha256,
         "task_sha256": task_sha256(task["id"]) if task and (TASKS_DIR / f"{task['id']}.json").exists() else None,
         "evaluator_sha256": verifier_hashes(),
-        "verification": {"tier": "static", "method": method_text(task_gate_set(task) if task else CLIFFORD_T)},
+        "verification": {"tier": "static", "method": BOUND_METHOD if task and task.get("check") == "bound"
+                         else method_text(task_gate_set(task) if task else CLIFFORD_T)},
         "passed": False,
         "evidence": [],
         "reason": reason,
@@ -1302,6 +1318,59 @@ def verify_submission_dir(path, *, require_current_version: bool = False):
     return res
 
 
+BOUND_METHOD = "provable commutator bound in the Pauli norm, plus the exact error of every Clifford+T word"
+
+
+def _certified_receipt(formula, task, suite, t0, *, submission_id, task_digest, manifest_sha256, artifact_sha256):
+    """The receipt of a formula for a task that is checked by a bound (verify/certified.py)."""
+    try:
+        cert = certified.certify(formula, task)
+    except certified.WorkCap as e:
+        return _rejection(str(e), t0, task=task, submission_id=submission_id, manifest_sha256=manifest_sha256,
+                          artifact_sha256=artifact_sha256)
+    passed = cert["certified_error"] <= task["epsilon"]
+    return {
+        "schema_version": "0.1.0",
+        "challenge_id": CHALLENGE_ID,
+        "suite_version": suite["version"],
+        "track_id": task["track"],
+        "task_id": task["id"],
+        "task_role": task.get("role"),
+        "submission_id": submission_id,
+        "artifact_sha256": artifact_sha256,
+        "manifest_sha256": manifest_sha256,
+        "task_sha256": task_digest,
+        "evaluator_sha256": verifier_hashes(),
+        "verification": {
+            "tier": "static",
+            "method": BOUND_METHOD,
+            "statement": (
+                "the declared product formula, with each rotation compiled as its declared Clifford+T word, is within "
+                "epsilon of the pinned target unitary in the phase-invariant spectral norm, by a commutator bound "
+                "computed in complex128 with an empirical rounding allowance (not a proven rounding bound)"
+                if passed else None
+            ),
+        },
+        "environment": _environment(),
+        "passed": passed,
+        "reason": None if passed else (f"certified error {cert['certified_error']:.6e} (formula bound "
+                                       f"{cert['formula_bound']:.3e} + words {cert['word_error']:.3e}) > epsilon "
+                                       f"{task['epsilon']:.6e}"),
+        "evidence": ["structurally_valid"] + (["correctness_checked", "bound_checked"] if passed else []),
+        "resources": certified.resources(formula, task["target_qubits"]),
+        "error": {
+            "epsilon_target": task["epsilon"],
+            # An upper bound, not the error: the board shows it as certified.
+            "achieved_error": cert["certified_error"],
+            "certified": True,
+            "formula_bound": cert["formula_bound"],
+            "word_error": cert["word_error"],
+        },
+        "bound_work": cert["work"],
+        "verify_seconds": round(time.perf_counter() - t0, 4),
+    }
+
+
 def verify_circuit(circuit: dict, *, submission_id=None, task=None, U_tgt=None, manifest_sha256=None,
                    artifact_sha256=None):
     """Run full Tier 1 static verification on a parsed circuit. Returns a result envelope.
@@ -1337,6 +1406,9 @@ def verify_circuit(circuit: dict, *, submission_id=None, task=None, U_tgt=None, 
     except ValueError as e:
         return reject(str(e), task=task, submission_id=submission_id, manifest_sha256=manifest_sha256)
 
+    if isinstance(gates, certified.Formula):
+        return _certified_receipt(gates, task, suite, t0, submission_id=submission_id, task_digest=task_digest,
+                                  manifest_sha256=manifest_sha256, artifact_sha256=artifact_sha256)
     gate_set = task_gate_set(task)
     resources = count_resources(n_qubits, n_anc, gates, gate_set)
     V_mat, idx, sim_cost = simulate_isometry(n_qubits, task["target_qubits"], gates)

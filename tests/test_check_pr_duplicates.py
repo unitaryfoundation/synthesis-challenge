@@ -70,7 +70,7 @@ def test_every_committed_circuit_survives_reordering_and_no_two_are_equal():
         data = path.read_bytes()
         out = layout.reordered(data)
         assert sorted(out.split(b"\n")) == sorted(data.split(b"\n")) and layout.reordered(out) == out, path
-        if len(data) < 20_000:
+        if len(data) < 20_000 and data.startswith(layout.CIRCUIT_MAGIC.encode() + b"\n"):
             circuit = verify.parse_circuit_text(out)
             same = verify.parse_circuit_text(data)
             count = [verify.count_resources(c["n_qubits"], 0, [(g[0], tuple(g[1:])) for g in c["gates"]])

@@ -265,6 +265,34 @@ def sha256_text(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def write_bound_task(task, suite, out_dir, manifest):
+    """A task checked by a provable bound (verify/certified.py). It is too large for any matrix, so the file holds
+    the terms and the caps, and none of the figures that need the spectrum."""
+    tid, n, t = task["id"], task["system_qubits"], task["t"]
+    if task["controlled"] or task["max_ancillas"] != 0:
+        raise RuntimeError(f"{tid}: a task checked by a bound is uncontrolled and has no ancillas")
+    if f"-t{t:g}-" not in tid:
+        raise RuntimeError(f"{tid}: the task id does not carry t = {t:g}")
+    terms = FAMILY_BUILDERS[task["model"]]({"size": n, "field": task.get("field")})
+    bundle = {
+        "id": tid, "suite_version": task["suite_version"], "track": task["track"], "role": task["role"],
+        "description": task["description"], "scenario": task.get("scenario"), "model": task["model"],
+        "hamiltonian_source": None, "system_qubits": n, "controlled": False, "target_qubits": n,
+        "check": "bound", "max_ancillas": 0, "max_terms": task["max_terms"], "max_work": task["max_work"],
+        "t": t, "epsilon": suite["epsilon"],
+        "lambda1_t": round(sum(abs(c) for p, c in terms if set(p) != {"I"}) * t, DERIVED_DECIMALS),
+        "terms": [[p, c] for p, c in terms],
+    }
+    text = dumps_canonical(bundle)
+    (out_dir / f"{tid}.json").write_text(text)
+    manifest["tasks"][tid] = {
+        "sha256": sha256_text(text), "track": task["track"], "role": task["role"], "target_qubits": n,
+        "max_ancillas": 0, "check": "bound", "max_terms": task["max_terms"], "max_work": task["max_work"],
+        "num_terms": len(terms), "t": t, "epsilon": suite["epsilon"],
+    }
+    print(f"{tid}: n_tgt={n} terms={len(terms):3d} checked by a bound")
+
+
 def main():
     suite = json.loads((SUITE / "suite.json").read_text())
     out_dir = SUITE / "tasks"
@@ -280,6 +308,9 @@ def main():
         if task["track"] not in suite["tracks"]:
             raise RuntimeError(f"{tid}: unknown track {task['track']!r}")
         source = None
+        if task.get("check") == "bound":
+            write_bound_task(task, suite, out_dir, manifest)
+            continue
         if task["model"] in MOLECULAR_MODELS:
             terms, source = molecular_data(task["model"])
         elif member:
