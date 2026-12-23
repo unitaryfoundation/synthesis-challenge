@@ -24,6 +24,7 @@
  "tests/test_family_baselines.py::test_a_committed_family_baseline_verifies_with_headroom[baseline-heisenberg-chain-bm4-bond-blocks]": 34.2,
  "tests/test_family_baselines.py::test_a_committed_family_baseline_verifies_with_headroom[baseline-heisenberg-chain-bm4-even-odd-1-ancilla]": 60.4,
  "tests/test_family_baselines.py::test_a_committed_family_baseline_verifies_with_headroom[baseline-heisenberg-chain-bm4-even-odd-2-ancillas]": 69.2,
+ "tests/test_family_baselines.py::test_a_committed_family_baseline_verifies_with_headroom[baseline-heisenberg-chain-o4-bond-blocks]": 32.3,
  "tests/test_family_baselines.py::test_a_committed_family_baseline_verifies_with_headroom[baseline-heisenberg-chain-suzuki4-bond-blocks]": 20.6,
  "tests/test_family_baselines.py::test_a_committed_family_baseline_verifies_with_headroom[baseline-heisenberg-chain-suzuki4-even-odd-1-ancilla]": 78.3,
  "tests/test_family_baselines.py::test_a_committed_family_baseline_verifies_with_headroom[baseline-heisenberg-chain-suzuki4-even-odd-2-ancillas]": 128.7,
