@@ -99,7 +99,7 @@ Together they could close part of the gap, not visibly all of it at these sizes.
 
 ## Does the 100-qubit track make this unnecessary?
 
-https://github.com/unitaryfoundation/synthesis-challenge/pull/191, still open, checks product formulas at 100 qubits by a commutator bound. It removes one reason given in the issue, that nothing goes past the dense limit. It does not answer the same question:
+https://github.com/unitaryfoundation/synthesis-challenge/pull/191 checks product formulas at 100 qubits by a commutator bound. It removes one reason given in the issue, that nothing goes past the dense limit. It does not answer the same question:
 
 - It bounds a formula with one word per rotation, where the bound can be far above the error. Here the input is the gate list, and nearly all of the bound is the true operator error.
 - It covers one method. Lookups, alias sampling, measurement and alpha have no place in it.
