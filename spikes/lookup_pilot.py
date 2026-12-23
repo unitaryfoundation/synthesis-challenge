@@ -100,9 +100,39 @@ def _bits(v, w):
     return int(format(v, f"0{w}b")[::-1], 2)
 
 
-def parallel_lookup(data, k, w, s, p, s_erase):
+def parallel_erase(qubits, values, k, s, pe, alloc, first_outcome=0):
+    """`erasure.erase` with its fixup lookup over 2^pe parallel parts, each with its own index bits and one-hot copy.
+
+    `alloc(m)` returns m clean qubits. Costs the ANDs of `erasure.erase` plus about 2^pe.
+    """
+    B, h, P = 1 << s, k - s, 1 << pe
+    assert 1 <= pe <= h - 1
+    lo, top, rest = list(range(h, k)), list(range(pe)), list(range(pe, h))
+    n_blocks = math.ceil(len(values) / B)
+    per_part = 1 << (h - pe)
+    parts = [q for q in range(P) if q * per_part < n_blocks]
+    reg = {q: alloc(B) for q in parts}
+    idx = {q: (rest if q == 0 else alloc(len(rest))) for q in parts}
+    work = {q: alloc(len(rest)) for q in parts}
+    onehot = alloc(P)
+    encode, decode = erasure.unary(lo, reg[0])
+    fan = ([("CNOT", a, b) for q in parts if q for a, b in zip(reg[0], reg[q])]
+           + [("CNOT", a, b) for q in parts if q for a, b in zip(rest, idx[q])])
+    split, join = erasure.unary(top, onehot)
+    ops = [("MX", q) for q in qubits] + encode + fan + split
+    for q in parts:
+        def leaf(c, j, rg=reg[q]):
+            return [("CZ_IF", c, rg[r], values[j * B + r] << first_outcome)
+                    for r in range(B) if j * B + r < len(values) and values[j * B + r]]
+        ops += _controlled_unary(onehot[q], idx[q], work[q], min(per_part, n_blocks - q * per_part), leaf,
+                                 first=q * per_part)
+    return ops + join + fan + decode
+
+
+def parallel_lookup(data, k, w, s, p, s_erase, pe=0):
     """The lookup with its load over 2^p parallel parts and all swaps of a level at once. Returns (n, ops).
 
+    With pe > 0 the fixup lookup of the erasure also runs over 2^pe parts.
     Layout: k index, w output (word 0 of copy 0), then the other registers.
     Needs 1 <= p <= k - s - 1, so that each part iterates over at least one bit.
     """
@@ -129,9 +159,13 @@ def parallel_lookup(data, k, w, s, p, s_erase):
     # Qubits that are clean again before the erasure, which reuses them.
     pool = [x for q in parts if q for x in idx[q]] + [x for q in parts for x in work[q]] + onehot + tmp + ctl
     need = (1 << s_erase) + k - s_erase - 1
-    if len(pool) < need:
+    if not pe and len(pool) < need:
         pool += take(need - len(pool))
-    n = nxt
+
+    def alloc(m):  # clean qubits for the erasure: reuse the pool first
+        got = pool[:m]
+        del pool[:m]
+        return got + take(m - len(got))
 
     ops = [("CNOT", a, b) for q in parts if q for a, b in zip(rest, idx[q])]  # each part reads its own index bits
     encode, decode = erasure.unary(top, onehot)
@@ -179,8 +213,49 @@ def parallel_lookup(data, k, w, s, p, s_erase):
         if q:
             v |= sum(_bits(x, w) << (r * w) for r, x in enumerate(loaded)) << offset[q]
         junk.append(v)
-    ops += erasure.erase(junk_qubits, junk, k, s_erase, pool)
-    return n, ops
+    ops += parallel_erase(junk_qubits, junk, k, s_erase, pe, alloc) if pe else erasure.erase(junk_qubits, junk, k,
+                                                                                             s_erase, pool)
+    return nxt, ops
+
+
+def linear_basis(columns):
+    """Indices of a maximal set of GF(2)-independent columns, and each column as a set of those indices."""
+    basis, pivots, combo = [], [], []  # basis: (reduced vector, set of pivot indices it is the sum of)
+    for i, v in enumerate(columns):
+        used = set()
+        for b, (bv, bset) in enumerate(basis):
+            if v ^ bv < v:
+                v ^= bv
+                used ^= bset
+        if v:
+            basis.append((v, used ^ {len(pivots)}))
+            basis.sort(key=lambda x: -x[0])
+            pivots.append(i)
+            combo.append({len(pivots) - 1})
+        else:
+            combo.append(used)
+    return pivots, [{pivots[x] for x in c} for c in combo]
+
+
+def compressed_lookup(data, k, w, s, s_erase):
+    """Look up only a GF(2) basis of the output bits, then make the others with CNOTs. Returns (n, ops, rank).
+
+    A table whose output bits, as functions of the index, span r < w dimensions costs a lookup of r-bit words.
+    """
+    cols = [int("".join(str(data[j] >> (w - 1 - i) & 1) for j in reversed(range(len(data)))), 2) for i in range(w)]
+    pivots, combo = linear_basis(cols)
+    r = len(pivots)
+    small = [sum((data[j] >> (w - 1 - i) & 1) << (r - 1 - a) for a, i in enumerate(pivots)) for j in range(len(data))]
+    n0, ops0 = erasure.lookup(small, k, r, s, s_erase)
+    shift = {q: k + pivots[q - k] for q in range(k, k + r)}
+    others = [i for i in range(w) if i not in pivots]
+
+    def m(q):
+        return shift.get(q, q if q < k else q + w - r)
+    ops = [(op[0], *(m(q) for q in op[1:-1]), op[-1]) if op[0] in ("Z_IF", "CZ_IF") else (op[0], *map(m, op[1:]))
+           for op in ops0]
+    ops += [("CNOT", k + i, k + o) for o in others for i in sorted(combo[o])]
+    return n0 + w - r, ops, r
 
 
 def frontier(points):
@@ -192,10 +267,11 @@ def frontier(points):
 def run(data, k, w, published_grid, parallel_grid):
     """Build and check every circuit. Returns a list of (ands, depth, ancillas, label, verdict)."""
     builds = ([(f"published s={s} s_erase={se}", lambda s=s, se=se: (oracles.qrom_unary(data, k, w) if s == 0
-                                                        else erasure.lookup(data, k, w, s, se)))
+                                                                     else erasure.lookup(data, k, w, s, se)))
                for s, se in published_grid]
-              + [(f"parallel s={s} p={p} s_erase={se}", lambda s=s, p=p, se=se: parallel_lookup(data, k, w, s, p, se))
-                 for s, p, se in parallel_grid])
+              + [(f"parallel s={s} p={p} s_erase={se} pe={pe}",
+                  lambda s=s, p=p, se=se, pe=pe: parallel_lookup(data, k, w, s, p, se, pe))
+                 for s, p, se, pe in parallel_grid])
     out = []
     for label, build in builds:
         t0 = time.perf_counter()
@@ -225,11 +301,17 @@ if __name__ == "__main__":
     small = [int(x) for x in rng.integers(0, 1 << 8, 1000)]
     print("table of 1,000 words of 8 bits, 10 index bits")
     rows = run(small, 10, 8, [(0, 0)] + [(s, se) for s in range(1, 5) for se in range(2, 7)],
-               [(s, p, se) for s in (2, 3) for p in (1, 2, 3, 4) for se in (4, 5)])
+               [(s, p, se, pe) for s in (2, 3) for p in (1, 2, 3, 4) for se in (3, 4, 5) for pe in (0, 1, 2, 3)
+                if pe <= 10 - se - 1])
     report(rows, 1000, 8)
     rng = np.random.default_rng(55)
     big = [int(x) for x in rng.integers(0, 1 << 32, 101_475)]
     print("table of 101,475 words of 32 bits, 17 index bits")
     rows = run(big, 17, 32, [(0, 0)] + [(s, se) for s in (4, 5, 6, 7) for se in (7, 8, 9)],
-               [(5, 2, 8), (5, 4, 8), (6, 2, 8), (6, 4, 8), (6, 6, 9)])
+               [(5, 2, 8, 0), (5, 4, 8, 0), (6, 2, 8, 0), (6, 4, 8, 0), (6, 6, 9, 0),
+                (6, 2, 7, 2), (6, 4, 6, 4), (6, 6, 5, 6), (5, 4, 6, 4)])
     report(rows, 101_475, 32)
+    t0 = time.perf_counter()
+    cols = [int("".join(str(big[j] >> (31 - i) & 1) for j in reversed(range(len(big)))), 2) for i in range(32)]
+    print(f"  GF(2) rank of the 32 output bits over the table: {len(linear_basis(cols)[0])} "
+          f"({time.perf_counter() - t0:.0f} s)")

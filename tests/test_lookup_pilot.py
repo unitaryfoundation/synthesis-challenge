@@ -49,3 +49,32 @@ def test_a_broken_parallel_lookup_is_refused():
 def test_the_frontier_drops_only_dominated_points():
     pts = [(5, 5, 5, "a"), (5, 5, 6, "b"), (4, 9, 9, "c"), (5, 5, 5, "d")]
     assert sorted(p[3] for p in lp.frontier(pts)) == ["a", "c", "d"]
+
+
+@pytest.mark.parametrize("s,p,s_erase,pe", [(2, 1, 3, 1), (2, 2, 2, 3), (3, 2, 3, 2)])
+def test_a_parallel_fixup_passes_and_lowers_depth(s, p, s_erase, pe):
+    n, ops = lp.parallel_lookup(DATA, K, W, s, p, s_erase, pe)
+    assert erasure.check(n, ops, K, {}, erasure.register(DATA, K, W)) is None
+    n0, ops0 = lp.parallel_lookup(DATA, K, W, s, p, s_erase)
+    ands, depth, _ = lp.figures(n, ops, K, W)
+    ands0, depth0, _ = lp.figures(n0, ops0, K, W)
+    assert ands <= ands0 + 2 ** pe and depth < depth0
+
+
+def test_linear_structure_shrinks_the_lookup_to_its_rank():
+    # Bit 0 (the most significant) is the XOR of bits 2 and 3, and bit 1 is always 0: rank 2 of 4.
+    dep = [(((x >> 1 ^ x) & 1) << 3) | (x & 3) for x in DATA]
+    n, ops, rank = lp.compressed_lookup(dep, K, W, 2, 3)
+    assert rank == 2
+    assert erasure.check(n, ops, K, {}, erasure.register(dep, K, W)) is None
+    n0, ops0 = erasure.lookup(dep, K, W, 2, 3)
+    assert erasure.ands(ops) < erasure.ands(ops0)
+    assert lp.compressed_lookup(DATA, K, W, 2, 3)[2] == W  # random words: full rank, nothing to gain
+    broken = [op for op in ops if op != ops[-1]]
+    assert erasure.check(n, broken, K, {}, erasure.register(dep, K, W))
+
+
+def test_linear_basis():
+    pivots, combo = lp.linear_basis([0b011, 0b101, 0b110, 0b000, 0b011])
+    assert pivots == [0, 1]
+    assert combo == [{0}, {1}, {0, 1}, set(), {0}]
