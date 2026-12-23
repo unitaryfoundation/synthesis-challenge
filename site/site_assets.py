@@ -2,7 +2,7 @@
 #   path: site/site_assets.py
 #   commit: 738f95693dc8998f7218c45760931ae613e00c85
 #   adapted: the board, detail and record-chart scripts dropped (the synthesis pages need no script);
-#     SYNTH_CSS appended for the draft banner, level chips, task facts and the running-best chart
+#     SYNTH_CSS appended for the draft banner, level chips, task facts and the charts
 """Static assets of the site: the palette, the inline SVG marks and icons, and the shared CSS."""
 
 import re
@@ -1083,11 +1083,21 @@ dl.facts .hint{{color:#666;margin-left:8px}}
 .taskgrid{{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}}
 .taskcard{{border:1px solid #e5e5e5;border-radius:10px;padding:14px}}
 .taskcard h3{{margin:0 0 6px;font-size:16px}}
-.chart{{max-width:640px}}
+.chartbox{{overflow-x:auto;max-width:720px}}
+.chartbox .chart{{display:block;width:100%;min-width:600px}}
 .chart .ax{{stroke:#999;stroke-width:1}}
 .chart .run{{fill:none;stroke:{ACCENT};stroke-width:2}}
-.chart .pt{{fill:{ACCENT}}}
-.chart .pt.sig{{fill:{HILITE};stroke:{DARK}}}
+.chart .ref{{stroke:#555;stroke-width:1.5;stroke-dasharray:6 4}}
+.chart .pt{{fill:{ACCENT};stroke:#fff;stroke-width:2;paint-order:stroke}}
+.chart .pt.sig{{fill:{HILITE};stroke:{DARK};stroke-width:1.5;paint-order:normal}}
+.scatter .hit{{fill:transparent}}
+.scatter .mark{{stroke:#fff;stroke-width:3;paint-order:stroke}}
+.scatter .mark.front{{stroke:{DARK};stroke-width:2;paint-order:normal}}
+.scatter .leader{{stroke:#999;stroke-width:1}}
+.chart text.title{{font-weight:600}}
+.scatter text.name{{fill:{DARK};font-weight:600;stroke:#fff;stroke-width:4;paint-order:stroke;pointer-events:none}}
+.chartkey{{display:flex;flex-wrap:wrap;gap:6px 18px;list-style:none;margin:10px 0;padding:0;font-size:13px}}
+.chartkey svg{{width:16px;height:16px;vertical-align:-3px;margin-right:6px}}
 .chart text{{font-size:11px;fill:#555}}
 .chart .grid{{stroke:#e5e5e5;stroke-width:1}}
 .chart .series{{fill:none;stroke-width:2;stroke-linejoin:round}}
