@@ -1,0 +1,51 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.2.0",
+ "track_id": "lattice-evolution",
+ "family_id": "lattice-evolution.heisenberg-chain-t0.4-eps1e-3",
+ "task_ids": [
+  "lattice-evolution.heisenberg-chain-4q-t0.4-eps1e-3@0.2.0",
+  "lattice-evolution.heisenberg-chain-6q-t0.4-eps1e-3@0.2.0",
+  "lattice-evolution.heisenberg-chain-8q-f1-t0.4-eps1e-3@0.2.0",
+  "lattice-evolution.heisenberg-chain-8q-f2-t0.4-eps1e-3@0.2.0",
+  "lattice-evolution.heisenberg-chain-8q-f3-t0.4-eps1e-3@0.2.0",
+  "lattice-evolution.heisenberg-chain-10q-f1-t0.4-eps1e-3@0.2.0",
+  "lattice-evolution.heisenberg-chain-10q-f2-t0.4-eps1e-3@0.2.0",
+  "lattice-evolution.heisenberg-chain-10q-f3-t0.4-eps1e-3@0.2.0"
+ ],
+ "submission_id": "heisenberg-chain-tket-default",
+ "authors": [
+  "@MathysRennela"
+ ],
+ "method": {
+  "name": "TKET (pytket 2.18.6) with default settings on a second-order Suzuki formula",
+  "tags": [
+   "trotter-product",
+   "peephole-optimization",
+   "phase-gadget-optimization"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit-family",
+  "path": ".",
+  "sha256": "ee6f00c13a495928e4a891f8ea60825a706bfbcad07916200e9ea32e08811bf2",
+  "files": {
+   "circuit.10q-f1.txt": "ac6db3bfaa3bf2bcc9429528e0125406755e2298f4adf0f43230d2126f44cc66",
+   "circuit.10q-f2.txt": "0b9f61264a80228ab350a2e46b6b39b2cdd4e25bcda0fbbffe1acee432250339",
+   "circuit.10q-f3.txt": "6af90668f1edff8f188b665efdef52c8c4332d0a38fcf85b7e4f39eca98b1c2d",
+   "circuit.4q.txt": "babd2aaee477fe8d27db1d14026c425f4de9abbea87f4baf56640a484b9df38c",
+   "circuit.6q.txt": "20cbe029390869f4c8d8795fe7a7389a07e852ab6e948f1e1903c5e1ff59e903",
+   "circuit.8q-f1.txt": "676446f98f4de8639edcb961f6523dfcb8a41c99ab5cf37e12208df6ef98730b",
+   "circuit.8q-f2.txt": "a3ec0f965b8276615b92d98e13a35956d06318312cdae58f66e8ac57c15db7f8",
+   "circuit.8q-f3.txt": "64fc62cf8ae70fd47bb0900135f5e0e2fa1c7ec2b1f03052431125dc92bcb7d5"
+  }
+ },
+ "provenance": {
+  "source_repository": "https://github.com/unitaryfoundation/synthesis-challenge",
+  "source_revision": "2f1e594aa036e1bc6b39ca9aba42f3c38be3b627",
+  "agent_model": "Claude Sonnet 5.6",
+  "agent_harness": "Claude Code"
+ },
+ "training_regime": "general"
+}
