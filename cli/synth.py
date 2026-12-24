@@ -14,6 +14,7 @@
     python cli/synth.py verify <id> [--json]
     python cli/synth.py format
     python cli/synth.py preflight --author <github-login>
+    python cli/synth.py submit <id> [--author <github-login>] [--branch <name>] [--yes]
     python cli/synth.py hooks
 
 `new` writes submissions/<id>/circuit.txt from a JSON gate list or OpenQASM 2.0
@@ -32,6 +33,7 @@ import contextlib
 import json
 import pathlib
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -979,6 +981,176 @@ def cmd_preflight(args):
     return code
 
 
+def _git_out(root, *args):
+    """The output of a git command that only reads, or None if it fails."""
+    proc = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, check=False)
+    return proc.stdout if proc.returncode == 0 else None
+
+
+def _run(cmd):
+    """Run one step of `submit` that changes something, from the repository root. The tests replace it."""
+    print("+ " + " ".join(shlex.quote(str(c)) for c in cmd), flush=True)
+    return subprocess.run([str(c) for c in cmd], cwd=str(ROOT), stdin=subprocess.DEVNULL, check=False).returncode
+
+
+def _gh_login():
+    """The login `gh` is signed in as, or None."""
+    try:
+        proc = subprocess.run(["gh", "api", "user", "--jq", ".login"], capture_output=True, text=True, check=False,
+                              stdin=subprocess.DEVNULL, timeout=_GH_TIMEOUT_SECONDS)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return (proc.stdout.strip() or None) if proc.returncode == 0 else None
+
+
+_GITHUB_REMOTE = re.compile(r"(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)"
+                            r"([A-Za-z0-9-]+)/([\w.-]+?)(?:\.git)?/?")
+
+
+def _github_repo(url):
+    """`owner/name` of a GitHub remote URL, or None for another host."""
+    m = _GITHUB_REMOTE.fullmatch(url.strip())
+    return f"{m.group(1)}/{m.group(2)}" if m else None
+
+
+def pr_body(template, values):
+    """The pull-request template with each `**Label:**` paragraph filled from `values`.
+
+    The template's own instructions are left out. A label that `values` lacks keeps its placeholder, so that
+    preflight's prose check refuses the body instead of letting a new field of the template go unfilled.
+    """
+    out = []
+    for para in template.strip().split("\n\n"):
+        m = re.match(r"\*\*([^*\n]+):\*\*", para)
+        if m:
+            out.append(f"**{m.group(1)}:** {values[m.group(1)]}" if m.group(1) in values else para)
+    return "\n\n".join(out) + "\n"
+
+
+def _reported(e):
+    """What the verifier counts for an entry, as the template words it: "T-count 2324, T-depth 550, ancillas 1"."""
+    def line(r):
+        return ", ".join(f"{frontier.AXIS_NAME[a]} {r[a]}" for a in frontier.objectives(r))
+    if "sizes" not in e:
+        return line(e["resources"])
+    return "; ".join(f"at {s['size']} qubits{'' if s['scored'] else ' (not scored)'}, {line(s['resources'])}"
+                     for s in e["sizes"])
+
+
+def _entry_paths(root, sid):
+    """The paths a submission pull request adds: submissions/<id>/ and, if it exists, notes/<id>.md."""
+    return [f"submissions/{sid}/"] + ([f"notes/{sid}.md"] if (pathlib.Path(root) / "notes" / f"{sid}.md").is_file()
+                                      else [])
+
+
+def submit_plan(root, sid, *, login, branch=None):
+    """What `submit` would run for submissions/<sid>/, or sys.exit with the reason it cannot.
+
+    Returns {"branch", "new_branch", "commit", "base", "remote", "head", "title", "body", "steps"}, where each step
+    is a command; nothing here changes anything.
+    """
+    root = pathlib.Path(root)
+    suite = verify.load_suite()
+    d = root / "submissions" / sid
+    if not verify.SUBMISSION_ID_RE.fullmatch(sid) or not d.is_dir() or d.is_symlink():
+        sys.exit(f"no entry submissions/{sid}/: write it with `synth.py new` first")
+    e = entry_figures.figures([d], suite).get(sid)
+    if e is None:
+        sys.exit(f"submissions/{sid}/ does not pass the verifier's structural checks: run `synth.py verify {sid}`")
+    env = json.loads((d / verify.ENVELOPE_FILE).read_text(encoding="utf-8"))
+    if login.lower() not in {a.lstrip("@").lower() for a in env.get("authors", [])}:
+        sys.exit(f"@{login}, who would open the pull request, is not among the authors of {sid}: "
+                 "the authorship check refuses that")
+    status = _git_out(root, "status", "--porcelain", "--untracked-files=all")
+    if status is None:
+        sys.exit("not a git checkout")
+    paths = _entry_paths(root, sid)
+    mine, other = [], []
+    for line in status.splitlines():
+        path = line[3:].split(" -> ")[-1].strip('"')
+        (mine if any(path == p or path.startswith(p) for p in paths) else other).append(line)
+    dirty = [line for line in other if not line.startswith("??")]
+    if dirty:
+        sys.exit("uncommitted changes outside the entry; commit or set them aside first:\n"
+                 + "\n".join(f"  {line}" for line in dirty))
+    remote = default_upstream_remote(root)
+    base = default_base_ref(root)
+    current = (_git_out(root, "rev-parse", "--abbrev-ref", "HEAD") or "HEAD").strip()
+    new_branch = current in ("HEAD", "main", base.partition("/")[2])
+    if branch and not new_branch and branch != current:
+        sys.exit(f"HEAD is on branch {current}: --branch names the branch to create from main")
+    name = branch or (f"submit-{sid}" if new_branch else current)
+    if new_branch and _git_out(root, "rev-parse", "--verify", "--quiet", f"refs/heads/{name}") is not None:
+        sys.exit(f"branch {name} already exists: pass --branch <name>, or switch to it and rerun")
+    origin = (_git_out(root, "remote", "get-url", "origin") or "").strip()
+    own = _github_repo(origin)
+    if own is None:
+        sys.exit(f"origin ({origin or 'not set'}) is not a GitHub repository: push your branch to one, or add it "
+                 "as origin")
+    fork = own.lower() != REPO.lower()
+    if fork and remote == "origin":
+        sys.exit(f"origin is {own}, not {REPO}: add this repository as upstream first, so that preflight checks "
+                 f"against its main:\n  git remote add upstream https://github.com/{REPO}.git")
+    head = f"{own.partition('/')[0]}:{name}" if fork else name
+    task = env.get("family_id") or env["task_ids"][0].partition("@")[0]
+    prov = env.get("provenance", {})
+    ai = " via ".join(x for x in (prov.get("agent_model"), prov.get("agent_harness")) if x) or "none"
+    template = (root / ".github" / "pull_request_template.md").read_text(encoding="utf-8")
+    body = pr_body(template, {
+        "Task": f"`{task}`",
+        "Method": f"{env['method']['name']} (tags: {', '.join(env['method']['tags']) or 'none'}; training regime: "
+                  f"{env.get('training_regime') or 'not declared'})",
+        "Local check": f"`make preflight AUTHOR={login}` passed, and the verifier reports {_reported(e)}.",
+        "AI assistance": ai,
+    })
+    steps = [["git", "fetch", "-q", remote, "main"]]
+    if new_branch:
+        steps.append(["git", "switch", "-c", name])
+    if mine:
+        steps += [["git", "add", "--", *paths], ["git", "commit", "-q", "-m", f"Submit {sid}", "--", *paths]]
+    steps += [[sys.executable, str(HERE / "synth.py"), "preflight", "--author", login, "--base", base, "--body", body],
+              ["git", "push", "-u", "origin", name],
+              ["gh", "pr", "create", "--repo", REPO, "--base", "main", "--head", head, "--title", f"Submit {sid}",
+               "--body-file", "<body>"]]
+    return {"branch": name, "new_branch": new_branch, "commit": bool(mine), "base": base, "remote": remote,
+            "head": head, "title": f"Submit {sid}", "body": body, "steps": steps}
+
+
+def _shown(cmd):
+    """A step as printed in the plan; preflight's --body is the drafted description shown below it."""
+    if "--body" in cmd:
+        cmd = ["python", "cli/synth.py", *cmd[2:cmd.index("--body")], "--body", "<the description below>"]
+    return " ".join(shlex.quote(str(c)) if c != "<body>" and c != "<the description below>" else c for c in cmd)
+
+
+def cmd_submit(args):
+    login = (args.author or _gh_login() or "").lstrip("@")
+    if not login:
+        sys.exit("cannot tell who will open the pull request: sign in with `gh auth login` or pass --author")
+    plan = submit_plan(ROOT, args.id, login=login, branch=args.branch)
+    print(f"submit {args.id} as @{login}:")
+    for i, cmd in enumerate(plan["steps"], 1):
+        print(f"  {i}. {_shown(cmd)}")
+    print("It stops at the first step that fails, so nothing is pushed unless preflight passes. It never force-pushes.")
+    print(f"\nPull request: {plan['title']}, from {plan['head']} into {REPO} main\n")
+    print(plan["body"])
+    if not args.yes:
+        print("Dry run: nothing was changed. Rerun with --yes to do it.")
+        return 0
+    with tempfile.NamedTemporaryFile("w", suffix=".md", prefix="synth-pr-", delete=False, encoding="utf-8") as f:
+        f.write(plan["body"])
+    try:
+        for cmd in plan["steps"]:
+            cmd = [f.name if c == "<body>" else c for c in cmd]
+            rc = _run(cmd)
+            if rc:
+                print(f"FAILED (exit {rc}): {_shown(cmd)}\nNothing after it ran.")
+                return rc
+    finally:
+        pathlib.Path(f.name).unlink(missing_ok=True)
+    return 0
+
+
 def cmd_hooks(args):
     subprocess.run(["git", "-C", str(ROOT), "config", "core.hooksPath", ".githooks"], check=True)
     print("git now uses .githooks/:")
@@ -1073,6 +1245,13 @@ def main(argv=None):
     p.add_argument("--body", help="the pull-request description, for the prose check")
     p.add_argument("--offline", action="store_true", help="skip the checks that need GitHub or the PR")
     p.set_defaults(fn=cmd_preflight)
+
+    p = sub.add_parser("submit", help="from a verified entry to an open pull request (a dry run without --yes)")
+    p.add_argument("id")
+    p.add_argument("--author", help="GitHub login that opens the pull request (default: the one `gh` is signed in as)")
+    p.add_argument("--branch", help="branch to create (default: submit-<id>), if HEAD is on main")
+    p.add_argument("--yes", action="store_true", help="do it: branch, commit, preflight, push and open the PR")
+    p.set_defaults(fn=cmd_submit)
 
     p = sub.add_parser("hooks", help="install the git hooks (.githooks/pre-commit and pre-push)")
     p.set_defaults(fn=cmd_hooks)
