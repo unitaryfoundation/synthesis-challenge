@@ -90,10 +90,11 @@
    "max_ancillas": 2,
    "max_gates": 400000,
    "max_dense_ops": [
-    5800,
-    2300,
-    1100
+    4600,
+    1900,
+    730
    ],
+   "caps_status": "measured by calibrate_caps.py on the pinned ubuntu-24.04 runner (image 20261129.29.1, calibrate-caps runs 51576655810, 51579293643 and 51579314136): with the 400000-gate cap, 60 s allow 4502, 5804 and 5840 dense ops without ancillas, 1666, 2424 and 2704 with 1, and 713, 924 and 1360 with 2. Each cap is 20% below the middle value, rounded down to two digits",
    "t": 0.64,
    "scenario": "One block of a Trotterized ground-state energy estimate for N2 pulled apart to 2.0 A, where the triple bond is breaking and no single determinant describes the ground state (FCI - HF about -388 mHa). With t = pi / (lambda_max - lambda_min), epsilon / t is about 1.6 mHa, chemical accuracy.",
    "description": "N2 stretched to 2.0 A, STO-3G, 1s and 2s orbitals frozen, (6e, 6o) active space of all the 2p orbitals, Jordan-Wigner with the two spin parities tapered from 12 qubits to 10, uncontrolled e^{-iHt}. The orbitals are those of the lowest closed-shell RHF solution found that keeps D2h: the pi and pi* orbitals along x are filled and those along y empty. PySCF's default run stops at a saddle point 179 mHa higher, and a solution 17 mHa lower that breaks D2h is deliberately not used.",
@@ -287,7 +288,7 @@
   }
  ],
  "dense_op_caps_status": "set at the v0.1 freeze from calibrate_caps.py on the pinned ubuntu-24.04 runner (image 20261129.29.1, calibrate-caps run 50767059930): with the 400000-gate cap, a worst-case circuit at full width verifies within 60 s; each cap is about 20% below the measured value and rounded down",
- "tasks_manifest_sha256": "f206efd478fa2cc748ee9de5b7085bb4285d77dda0fdadce0a6c8d3961e560f3",
+ "tasks_manifest_sha256": "5dadb86a15d22176e628d7396d9bc144f5e88a3b31878699dc8559639112c413",
  "baselines": [
   "baseline-h2-4q-commuting-groups",
   "baseline-h2-4q-parity-ancillas",

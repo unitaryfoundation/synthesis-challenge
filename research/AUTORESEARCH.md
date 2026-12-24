@@ -33,7 +33,7 @@ Read `notes/<id>.md` for each frontier entry, and the fieldnotes `negatives` nam
 uv run --frozen --group dev python research/example.py lattice-evolution.hubbard-1x4-8q-controlled-t0.28-eps1e-3 --formula S4 --steps 1 --precision 1e-5 --out gates.json
 ```
 
-[`example.py`](example.py) prints the formula's own error first, then the error and cost at each precision you give. Its defaults pass, but they are far behind the frontier: change them.
+[`example.py`](example.py) prints the formula's own error first, then the error and cost at each precision you give. Its defaults pass, but they are far behind the frontier: change them. `--largest-first` groups the terms by size instead of in task-file order, which can save steps when a few large terms dominate.
 
 | Module | Use it for |
 | --- | --- |

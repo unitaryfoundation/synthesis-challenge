@@ -47,16 +47,16 @@
    "expm_vs_eigh_below": 1e-12
   },
   "molecular-evolution.n2-stretched-10q-uncontrolled-t0.64-eps1e-3": {
-   "sha256": "aafa248a9dddc6c39e852b1f6c03a39aa65675749b62925911395c6a6175e8e4",
+   "sha256": "52d1f20a8690918c26711aab7b29bd991df85619b3a487b3a58eed75fa6a0ea6",
    "track": "molecular-evolution",
    "role": "scored",
    "target_qubits": 10,
    "max_ancillas": 2,
    "max_gates": 400000,
    "max_dense_ops": [
-    5800,
-    2300,
-    1100
+    4600,
+    1900,
+    730
    ],
    "num_terms": 247,
    "t": 0.64,
