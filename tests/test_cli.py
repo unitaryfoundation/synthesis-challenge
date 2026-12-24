@@ -844,7 +844,9 @@ def test_recent_warns_when_the_history_is_not_reliable(tmp_path, gates, monkeypa
         assert synth.main(["recent", "--json"]) == 0
         out, err = capsys.readouterr()
         data = json.loads(out)
-        assert [line.removeprefix("warning: ") for line in err.splitlines()] == data["warnings"]
+        # A cold check of the entries also says so on stderr, piped or not.
+        assert [line.removeprefix("warning: ") for line in err.splitlines()
+                if not line.endswith("the next run reuses the results")] == data["warnings"]
         return data
 
     full = tmp_path / "full"
