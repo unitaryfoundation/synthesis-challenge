@@ -15,6 +15,7 @@ This README states the rules; the verifier in `verify/` is their binding impleme
 | Have an AI agent work on a task | [the prompt in `SUBMIT.md`](SUBMIT.md#contribute-with-an-ai-agent), then [`AGENTS.md`](AGENTS.md) | `uv run --frozen python cli/synth.py frontier <task id> --json` |
 | Search for a better circuit from tested building blocks | [`research/AUTORESEARCH.md`](research/AUTORESEARCH.md) | `uv run --frozen --group dev python research/example.py <task id>` |
 | Learn what has been tried | the board's entry pages, [`notes/`](notes/) and [`fieldnotes/`](fieldnotes/) | `uv run --frozen python cli/synth.py negatives` |
+| Find a method nobody has tried on a task | [`research/OPEN_PROBLEMS.md`](research/OPEN_PROBLEMS.md) | `uv run --frozen python research/method_tags.py --task <task id>` |
 | Change the verifier, the board or the suite | [`CONTRIBUTING.md`](CONTRIBUTING.md) | `make test` |
 | Cite the challenge | [`CITATION.cff`](CITATION.cff) and [Citing](#citing) | |
 
