@@ -6,6 +6,8 @@ agent_model: "Claude Opus 5.6"
 agent_harness: "Claude Code"
 ---
 
+**Later:** `fieldnotes/2026-12-24-v02-ten-bit-pilot.md` corrects two findings below. A second published design shares the 16-bit frontier for arcsin, and with it in the baseline none of the 24 wins against strict is left.
+
 ## Question and answer
 
 `fieldnotes/2026-12-23-v02-arithmetic-pilot.md` gave 1/sqrt(x) a conditional go for the arithmetic track of https://github.com/unitaryfoundation/synthesis-challenge/issues/205. One condition was a second function, such as arcsin, that shows the same kind of room. This pilot tests that. It also tunes the baseline further, with the same builder for both functions.

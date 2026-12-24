@@ -44,7 +44,17 @@ import numpy as np
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import arith_pilot as ap  # noqa: E402
 
-K, WOUT = 16, 16
+K, WOUT = 16, 16  # input and output bits; `set_width` changes the second
+
+
+def set_width(bits):
+    """Give the output another number of bits. The tolerance stays one output step. The sweep and the figures of
+    this file are for 16; `spikes/shift_pilot.py` uses fewer."""
+    global WOUT
+    if bits != WOUT:
+        WOUT = bits
+        for cached in (spec, fit, plan):
+            cached.cache_clear()
 
 
 # ----------------------------------------------------------------------------------------------------------------
@@ -56,10 +66,10 @@ def spec(name):
     """(exact values, lowest accepted, highest accepted, domain) over the input X, and the size of the Xc domain."""
     X = np.arange(1 << K)
     if name == "asin":
-        exact = 2.0 ** 17 / np.pi * np.arcsin(np.exp(-X / 2.0 ** 13))
+        exact = 2.0 ** (WOUT + 1) / np.pi * np.arcsin(np.exp(-X / 2.0 ** 13))
         domain, size = np.ones(1 << K, dtype=bool), 1 << K
     else:
-        exact = 2.0 ** 23 / np.sqrt(np.maximum(X, 1))
+        exact = 2.0 ** (WOUT + 7) / np.sqrt(np.maximum(X, 1))
         domain, size = X > 1 << 14, ap.N_DOMAIN
     return exact, np.ceil(exact - 1).astype(np.int64), np.floor(exact + 1).astype(np.int64), domain, size
 
@@ -69,17 +79,21 @@ def check(name, c):
     return ap.check(c.n, c.ops, c.k, c.out, lo, hi, domain)
 
 
-@functools.lru_cache(maxsize=None)
 def precise_targets(name, digits=40):
     """The accepted interval of every input, from `mpmath` at `digits` digits; None outside the domain."""
+    return _precise_targets(name, digits, WOUT)
+
+
+@functools.lru_cache(maxsize=None)
+def _precise_targets(name, digits, bits):
     import mpmath
     out = []
     with mpmath.workdps(digits):
         for X in range(1 << 16):
             if name == "asin":
-                t = 65536 * 2 / mpmath.pi * mpmath.asin(mpmath.exp(-mpmath.mpf(X) / 8192))
+                t = 2 ** bits * 2 / mpmath.pi * mpmath.asin(mpmath.exp(-mpmath.mpf(X) / 8192))
             elif X > 1 << 14:
-                t = mpmath.mpf(2) ** 23 / mpmath.sqrt(X)
+                t = mpmath.mpf(2) ** (bits + 7) / mpmath.sqrt(X)
             else:
                 out.append(None)
                 continue
@@ -126,7 +140,7 @@ def independent_check(name, n, ops, out):
     for i, q in enumerate(out):
         y += value[q] * 2 ** i
     wrong = sum(t is not None and not t[0] <= v <= t[1] for v, t in zip(y.tolist(), precise_targets(name)))
-    return ands, max(layer), n - 32, wrong
+    return ands, max(layer), n - 16 - len(out), wrong
 
 
 # ----------------------------------------------------------------------------------------------------------------
@@ -153,7 +167,7 @@ def fit(name, start, size, d, F, guard, b, mask, joint, cap):
     bits of the multiplicand of the last product: a steep segment is then split rather than given a wide slope.
     """
     exact, lo, hi, domain, _ = spec(name)
-    unit = 1 << (F - 16)
+    unit = 1 << (F - WOUT)
     xc = np.arange(start, start + size)
     X = (1 << K) - 1 - xc
     keep = domain[X]
