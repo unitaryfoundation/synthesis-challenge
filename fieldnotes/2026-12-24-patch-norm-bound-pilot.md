@@ -33,7 +33,7 @@ These criteria were committed on their own, in the first commit of this note, be
 
 The script is `spikes/patch_norm.py`, tested in `tests/test_patch_norm.py`. It runs the expansion of `verify/certified.py` line for line, calling its `_commutator` and `_add`, with the norm as a parameter; a test checks that with the Pauli norm it returns exactly the verifier's rows.
 
-- **Windows.** On the chains, every run of w consecutive qubits (Jordan-Wigner order for Hubbard, spins of a site adjacent). On grids, every translate of the rectangles 2 x 3, 3 x 2, 2 x 4, 4 x 2 and 3 x 3 sites (at most 9 qubits). A string shared by k windows puts c / k in each.
+- **Windows.** On the chains, every run of w consecutive qubits (Jordan-Wigner order for Hubbard, spins of a site adjacent). On spin grids, every translate of rectangles of sites of at most 9 qubits: 2 x 3, 3 x 2, 2 x 4, 4 x 2 and 3 x 3 where they fit (2 x 2, 2 x 3 and 3 x 2 on the 3 x 3 grid). On the Hubbard grid, runs of qubits in Jordan-Wigner order as on the chain. A string shared by k windows puts c / k in each.
 - **Rigour.** Each window's spectral norm comes from numpy's `eigh`, then a proven upper bound replaces it (`rigorous_norm`): with R = M Q - Q Lambda and G = Q*Q - I computed in floating point, ||M|| <= (sqrt(1 + ||G||) max|lambda| + ||R||) / sqrt(1 - ||G||), where ||R|| and ||G|| are bounded by Frobenius norms of the computed matrices plus the standard bound on the rounding of each product (2 gamma_{N+4} times the product of absolute values). The rounding of building M is bounded by its row sums. On every window this added at most about 1e-12 of the norm. The proof is written in the function's docstring; nobody else has checked it.
 - **Steps.** The rows of the committed entry, at its own step count r0, are rescaled to r steps (row m goes as (r0 / r)^(m+1)). Two step counts are reported: the fewest with the formula bound at most epsilon / 2, as in `spikes/relevance_scale.py`, and the fewest with formula bound plus the entry's own word error per step at most epsilon, the word error per step held fixed.
 - **Exact error.** Up to 10 qubits, ||S^r - e^{-iHt}|| from dense matrices, and every patch norm compared with the dense spectral norm of the operator it replaces. At 12 qubits, the matrix-free Lanczos estimate of `spikes/relevance_scale.py`, with a 1% margin required because a Ritz value can sit below the true norm.
@@ -43,7 +43,7 @@ The script is `spikes/patch_norm.py`, tested in `tests/test_patch_norm.py`. It r
 
 ### Soundness (G1)
 
-No violation. At every step count from 1 to the fewest the exact error needs, the new bound was above the exact error, and every patch norm was above the dense spectral norm of its operator (about 120 to 200 operators per model up to 10 qubits).
+No violation. At every step count checked (from 1 to the fewest the exact error needs, except where listed), the new bound was above the exact error, and every patch norm was above the dense spectral norm of its operator (about 120 to 200 operators per model up to 10 qubits).
 
 - **Heisenberg chain, 8 qubits, w = 6:** the new bound is 11 to 29 times the exact error at r = 1 to 3, the old one 42 to 98 times. Steps to epsilon / 2: exact 3, new 5, old 7. The leading row has Pauli norm 260.3, patch norm 58.1 and full spectral norm 45.0.
 - **Heisenberg chain, 10 qubits, w = 8:** 4.5 to 20 times at r = 1, 2 and 5, against 28 to 114.
@@ -52,10 +52,11 @@ No violation. At every step count from 1 to the fewest the exact error needs, th
 - **Hubbard chain, 10 qubits, w = 8:** 13 to 26 times at r = 1 to 4, against 48 to 94. Steps: exact 4, new 7, old 9. Leading row: Pauli 13.15, patch 3.39, full 2.79.
 - **Hubbard chain, 12 qubits, w = 8 (Lanczos):** 10 to 29 times at r = 1 to 5, against 38 to 99. Steps: exact 5, new 8, old 10.
 - **Heisenberg 3 x 3, expansion order 5, windows of at most 6 qubits:** 101 to 252 times at r = 1 to 5, against 181 to 441. Steps: exact 5, new 13, old 15. Leading row: Pauli 4,478, patch 2,182, full 412.
+- **Transverse-field Ising 3 x 4, 12 qubits, windows of up to 9 qubits (Lanczos):** 11 to 50 times at r = 1 to 5, against 33 to 131. Steps: exact 5, new 9, old 11. Leading row: Pauli 2,119, patch 716.
+- **Heisenberg 3 x 4, 12 qubits, expansion order 5, windows of up to 9 qubits (Lanczos):** 43 to 149 times at r = 1 to 6, against 221 to 733. Steps: exact 6, new 12, old 17. Leading row: Pauli 9,213, patch 1,482.
+- **Hubbard 2 x 3 sites, 12 qubits, expansion order 5, runs of 8 qubits in Jordan-Wigner order (Lanczos):** 68 to 128 times at r = 1 to 5, against 114 to 214. Steps: exact 5, new 12, old 14. Leading row: Pauli 55.6, patch 29.4. The hops between rows have Jordan-Wigner strings that few windows contain.
 
-SMALL2D
-
-On chains, windows of 8 qubits recover most of what the full spectral norm would give. On the 3 x 3 grid they recover a factor of 2 out of 11: most strings of a 2D nested commutator do not fit in a window of 6 qubits.
+On chains, windows of 8 qubits recover most of what the full spectral norm would give. In 2D the window size matters more: on the 3 x 3 grid, windows of 6 qubits recover a factor of 2 out of 11 in the leading row, while on the 3 x 4 grid windows of 9 qubits recover a factor of 6 and save 5 of 17 steps.
 
 ### The committed 100-qubit entries (G2)
 
@@ -67,7 +68,7 @@ Rows patched with windows of 8 qubits, remainder pieces by the Pauli norm. Formu
 - **`submissions/baseline-hubbard-chain-100q-suzuki4-certified/`, 16 steps:** 7.28e-4 to 1.99e-4 (3.65 times). Steps 18 to 14, and 16 to 12.
 - **`submissions/baseline-hubbard-chain-100q-bm4-certified/`, 9 steps:** 8.52e-4 to 2.94e-4 (2.90 times). Steps 11 to 9, and 9 to 8.
 
-So the Suzuki entries would pass with a quarter fewer steps, and so a quarter fewer T gates, and the others with one step fewer (11% to 17%). The leading row (m = 4) falls 4 to 6 times; the remainder pieces, still taken by the Pauli norm, then make up 30% to 60% of the new bound.
+So the Suzuki entries would pass with a quarter fewer steps, and so about a quarter fewer T gates, and the others with one step fewer (11% to 17%). The leading row (m = 4) falls 3.7 to 6.7 times; the remainder pieces, still taken by the Pauli norm, then make up 13% to 56% of the new bound.
 
 - **Window width,** on the Heisenberg Suzuki entry, rows only: windows of 4 qubits give 1.44 times (steps 13 and 11), 6 give 3.59 times (11 and 9), 8 give 4.58 times (10 and 9), and 10 (every second start) give 4.82 times (10 and 9). The norms took 1 s, 3 s, 22 s and 487 s. Width 8 is where the gain stops paying.
 
@@ -75,7 +76,7 @@ So the Suzuki entries would pass with a quarter fewer steps, and so a quarter fe
 
 ### Cost (G3)
 
-Peak memory was 139 to 161 MB on every entry. With the rows patched, the norms took 15 to 51 s on top of an expansion of 74 to 154 s on this machine: at most 1.44 times the current bound. Patching the remainder pieces as well took 3.5 times the current bound, which fails G3 in this prototype; most of that is Python building one matrix per window, which a verifier could share between pieces.
+Peak memory was 139 to 161 MB on every entry. With the rows patched, the norms took 15 to 51 s on top of an expansion of 74 to 154 s on this machine: at most 1.44 times the current bound. Patching the remainder pieces as well took 3.5 times the current bound, which fails G3 in this prototype: there are about 200 pieces, and each needs its own matrix and eigenvalue problem per window.
 
 ### Rigour (G4)
 
@@ -106,7 +107,7 @@ All with a fourth-order Suzuki formula over commuting groups (41 factors with fi
 
 Memory is not what binds: 327 MB at 154 million units. Time is. `suite/suite.json` records that the pinned runner reaches 60 million units in about 42 s against a budget of 300 s, so at that rate 127 to 154 million units would take about 90 to 110 s.
 
-Patch norms do not help here. At order 4 every term of the bound is one of 164 remainder pieces, each a 100-qubit operator, so the patch norm needs up to 164 x 334 dense eigenvalue problems of up to 512 x 512 on the 10 x 10 grid. On a 4 x 4 grid, with 22 windows, the patched order-4 bound did not finish within 10 minutes here, and was stopped. On 3 x 3 at order 5 the windows recovered a factor of 2 of the 11 that the full spectral norm would give, which saved 2 of 15 steps.
+Patch norms do not lower the work here, and in this prototype they cost too much to add. At order 4 every term of the bound is one of 164 remainder pieces, each a 100-qubit operator, so the patch norm needs up to 164 x 334 dense eigenvalue problems of up to 512 x 512 on the 10 x 10 grid. On a 4 x 4 grid, with 22 windows, the patched order-4 bound did not finish within 10 minutes here, and was stopped. The tightening itself is real in 2D (17 steps to 12 on the 3 x 4 grid above); its cost at 100 qubits is what rules it out in this prototype.
 
 ### Verdict on 277
 
