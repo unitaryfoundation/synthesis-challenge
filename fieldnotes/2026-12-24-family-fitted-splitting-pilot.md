@@ -27,7 +27,7 @@ A held-out set, used for neither the fit nor any choice, checks transfer: 16 mor
 
 **Choice of R, on training data alone.** For each R, the T-count of the worst training member is estimated with the model of `spikes/long_time.py`, from that member's exact error. The fit with the lowest estimate wins, provided its worst training error is at most 0.9 of the 0.98e-3 the tuner allows. Two variants are fixed now:
 
-- **A, one formula for the family:** one R and one set of weights, fitted on both sizes at once and used by every member. This is what the issue asks.
+- **A, one formula for the family:** one R and one set of weights, fitted on both sizes at once and used by every member. This is what the issue asks. Its R is the one with the lowest sum of the two sizes' estimates.
 - **B, one formula per scored size:** fitted on the training draws of that size alone. The 8-qubit formula also serves the unscored 4- and 6-qubit members. It is still not fitted per member.
 
 The weights are then written to a file and committed before any scored member is evaluated.
