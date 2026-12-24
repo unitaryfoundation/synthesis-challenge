@@ -37,11 +37,16 @@ Usage:
   python3 verify/check_submission_scope.py [--root PATH] [--base origin/main]
                                            [--author LOGIN --maintainers a,b,c]
   python3 verify/check_submission_scope.py --classify [--root PATH] [--base origin/main]
+  python3 verify/check_submission_scope.py --trusted-changed [--root PATH] [--base origin/main]
+
+--trusted-changed prints "true" when the PR changes a trusted path (tier 1 of
+--classify) and "false" otherwise. pr-checks.yml reads it to decide whether the
+compatibility sweep runs, so the workflow and this check share one list.
 
 Without --author (a local, offline run) a baseline change is checked for its
 shape only; CI always passes the author.
 
-Exit codes: 0 in scope (and always 0 with --classify), 1 refused or git failed.
+Exit codes: 0 in scope (and always 0 with --classify or --trusted-changed), 1 refused or git failed.
 """
 
 import json
@@ -305,9 +310,16 @@ def main(argv):
     if classify_mode:
         argv = [a for a in argv if a != "--classify"]
 
+    trusted_mode = "--trusted-changed" in argv
+    if trusted_mode:
+        argv = [a for a in argv if a != "--trusted-changed"]
+
     files = changed_files(base, root)
     if files is None:
         return 1
+    if trusted_mode:
+        print("true" if classify(files)[0] == 1 else "false")
+        return 0
     if classify_mode:
         tier, reasons = classify(files)
         print("tier: %d" % tier)
