@@ -89,7 +89,7 @@ def test_the_bound_condition_is_the_one_the_verifier_uses():
     got = certified.certify(certified.Formula(2, 2, factors), task)
     H = {k: c / 2 for k, c in certified.hamiltonian(task).items()}
     b = certified.formula_bound([{(x, z): c for x, z, c, _ in f} for f in factors], H, 2, certified._Work(10**6))
-    w = sum(certified.word_error(word, c) + certified.WORD_SLACK for f in factors for *_, c, word in f)
+    w = sum(certified.word_error(word, c) + certified.word_slack(word) for f in factors for *_, c, word in f)
     assert got["certified_error"] == pytest.approx(2 * (b + w), rel=1e-12)
 
 

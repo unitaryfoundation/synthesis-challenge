@@ -38,8 +38,21 @@ by the task, since the order and the number of factors are the entrant's. One
 unit is one string read, copied, summed or multiplied, so the count also
 bounds the memory.
 
-Arithmetic is in doubles with nothing dropped, and the result is inflated by
-ROUNDING, an empirical allowance (not a proven rounding bound).
+Arithmetic is in doubles with nothing dropped, and rounding is bounded, not
+estimated (IEEE round to nearest; Higham, Accuracy and Stability of Numerical
+Algorithms, 2nd ed., section 2.2). A rounded sum or product v differs from the
+exact result of its rounded operands by at most U |v|, plus TINY for a product
+that underflows. Every operator carries a bound on the summed error of its
+coefficients: a commutator with a factor B multiplies the error it is given by
+at most 2 w k, where k is the most qubits of a string it acts on and w the most
+that B's absolute coefficients (which are exact) on one qubit add up to, and
+adds U times the magnitudes of what it computes. So the allowance grows with the
+magnitudes summed, not with the bound: coefficients that cancel get a large
+allowance even when the bound they leave is small. Each row of the bound is
+inflated by twice its operator's error bound, the factor 2 covering the
+rounding of the allowance's own arithmetic, and the few roundings that follow
+(the norms, the divisions and the final sums, each relative and at most U) are
+covered by ROUNDING. A word's 2x2 product has its own bound, word_slack.
 
 Stdlib only.
 """
@@ -51,8 +64,11 @@ MAGIC = "synthesis-formula 1"
 KIND = "formula"
 MAX_ORDER = 8
 MAX_STEPS = 1_000_000
-ROUNDING = 1e-9  # relative allowance on the formula bound
-WORD_SLACK = 1e-13  # absolute allowance on each word's error
+ROUNDING = 1e-9  # relative, for the last few roundings of the bound (each at most U), with a wide margin
+WORD_SLACK = 1e-13  # absolute, on each word's error, for its rotation and distance; word_slack adds its letters
+U = 2.0 ** -53  # unit roundoff of a double
+TINY = 2.0 ** -1074  # bounds the absolute error of a product that underflows
+SAFETY = 2.0  # on the error bounds, for the rounding of their own arithmetic
 
 _INDEX = r"(?:0|[1-9][0-9]{0,3})"
 TASK_ID_RE = re.compile(r"[a-z0-9][a-z0-9._-]{0,127}")
@@ -173,6 +189,17 @@ def word_error(word, c):
     return s * math.sqrt(2 / (1 + math.sqrt(1 - s * s)))
 
 
+def word_slack(word):
+    """A bound on how far word_error(word, c) can be below the exact distance, from rounding.
+
+    The letters S s X Y Z multiply by 0, 1 and i, which is exact. H and T are stored within U of the true gates,
+    in the spectral norm, and their products and sums round each entry of the 2x2 matrix by at most 2 U times its
+    operands: at most 5 U a letter in all, taken as 8 U. What follows (the rotation, from cos and sin within an
+    ulp, and the distance) rounds by a few tens of U at most, far below WORD_SLACK.
+    """
+    return WORD_SLACK + 8 * U * len(word)
+
+
 class _Work:
     def __init__(self, cap):
         self.done, self.cap = 0, cap
@@ -210,65 +237,120 @@ def _anticommute(x1, z1, x2, z2):
     return ((x1 & z2).bit_count() + (z1 & x2).bit_count()) & 1
 
 
-def _commutator(B, X, work):
-    """-i [B, X] for Hermitian sums of Pauli strings, as {(x, z): real coefficient}."""
+def _weight(B):
+    """The most that the absolute coefficients of B's strings on one qubit add up to."""
+    at = {}
+    for (x, z), c in B.items():
+        m, q = x | z, 0
+        while m:
+            if m & 1:
+                at[q] = at.get(q, 0.0) + abs(c)
+            m >>= 1
+            q += 1
+    return max(at.values(), default=0.0)
+
+
+def _commutator(B, X, work, weight):
+    """-i [B, X] for Hermitian sums of Pauli strings, as {(x, z): real coefficient}, its rounding, and its growth.
+
+    The rounding bounds the summed error that this call adds to the coefficients, taking X as exact. The growth
+    bounds the factor by which it multiplies the summed error of X's coefficients: a coefficient of X goes into the
+    products with B's strings on its qubits, and so is multiplied by at most 2 times its number of qubits times
+    weight, which is _weight(B).
+    """
     work.add(len(X))  # the index below reads every string once
     at, out = _by_qubit(X), {}
+    grow = 2.0 * weight * max((x | z).bit_count() for x, z in X)
+    magnitude, products = 0.0, 0
     for (x1, z1), cb in B.items():
         seen = _touching(at, x1, z1)
         work.add(len(seen) + 1)
+        products += len(seen)
         for x2, z2 in seen:
             if not _anticommute(x1, z1, x2, z2):
                 continue
             x3, z3 = x1 ^ x2, z1 ^ z2
             e = ((x1 & z1).bit_count() + (x2 & z2).bit_count() - (x3 & z3).bit_count()
                  + 2 * (z1 & x2).bit_count()) % 4
-            # B X - X B = 2 B X for strings that anticommute, and -2i i^e is real there.
+            # B X - X B = 2 B X for strings that anticommute, and -2i i^e is real there. Only the last product
+            # rounds: -2i i^e is +-2 and its product with cb is exact.
             c = (-2j * (1j ** e) * cb * X[(x2, z2)]).real
-            out[(x3, z3)] = out.get((x3, z3), 0.0) + c
-    return out
+            v = out.get((x3, z3), 0.0) + c
+            out[(x3, z3)] = v
+            magnitude += abs(c) + abs(v)
+    return out, U * magnitude + TINY * products, grow
 
 
 def _add(a, b, scale=1.0):
+    """a + scale b in place, and the rounding of its scaled terms and sums.
+
+    |scale c| counts twice: for the rounding of the product, and for that of scale, when it is the double nearest
+    to a fraction such as 1/6.
+    """
+    magnitude = 0.0
     for k, c in b.items():
-        a[k] = a.get(k, 0.0) + scale * c
-    return a
+        p = scale * c
+        v = a.get(k, 0.0) + p
+        a[k] = v
+        magnitude += 2 * abs(p) + abs(v)
+    return a, U * magnitude + TINY * len(b)
 
 
 def _norm(op):
     return math.fsum(abs(c) for c in op.values())
 
 
-def formula_bound(factors, H, order, work):
-    """Upper bound on |e^{-iB_K} ... e^{-iB_1} - e^{-iH}| from operators {(x, z): coefficient}."""
-    rows = formula_rows(factors, H, order, work)
-    return math.fsum(c / (m + 1) for m, c in enumerate(rows)) * (1.0 + ROUNDING)
+def formula_bound(factors, H, order, work, H_error=0.0):
+    """Upper bound on |e^{-iB_K} ... e^{-iB_1} - e^{-iH}| from operators {(x, z): coefficient}.
+
+    H_error bounds the summed error of H's coefficients, when H is itself rounded.
+    """
+    rows, errors = _expansion(factors, H, order, work, H_error)
+    return math.fsum((c + SAFETY * e) / (m + 1) for m, (c, e) in enumerate(zip(rows, errors))) * (1.0 + ROUNDING)
 
 
 def formula_rows(factors, H, order, work):
-    """The bound's terms c_0 .. c_order. With every factor and H scaled by s, term m scales as s^(m+1)."""
+    """The bound's terms c_0 .. c_order. With every factor and H scaled by s, term m scales as s^(m+1).
+
+    They leave out the rounding allowance, which does not scale so, and are meant for tuning a formula; only
+    formula_bound is a bound.
+    """
+    return _expansion(factors, H, order, work, 0.0)[0]
+
+
+def _expansion(factors, H, order, work, H_error):
+    """The rows c_0 .. c_order, and a bound on how far each could be above its computed value from rounding."""
     X = [{}] + [None] * (order - 1)
-    rest = []
+    E = [0.0] * order  # E[m] bounds the summed error of the coefficients of X[m]
+    rest, rest_error = [], 0.0
     for B in factors:
+        weight = _weight(B)
         work.add(sum(len(x) for x in X if x))  # the copies
         new = [None if x is None else dict(x) for x in X]
+        new_E = list(E)
         for m, x in enumerate(X):
             if not x:
                 continue
-            ad = x
+            ad, error = x, E[m]
             for q in range(1, order - m + 1):
-                ad = _commutator(B, ad, work)
+                ad, rounding, grow = _commutator(B, ad, work, weight)
+                error = grow * error + rounding
                 if not ad:
                     break
                 work.add(len(ad))  # its norm, or its sum into the next row
                 if m + q == order:
                     rest.append(_norm(ad) / math.factorial(q))
+                    rest_error += error / math.factorial(q)
                 else:
-                    new[m + q] = _add(new[m + q] or {}, ad, 1.0 / math.factorial(q))
-        _add(new[0], B)
-        X = new
-    _add(X[0], H, -1.0)
-    return [_norm(x or {}) for x in X] + [math.fsum(rest)]
+                    scale = 1.0 / math.factorial(q)
+                    new[m + q], rounding = _add(new[m + q] or {}, ad, scale)
+                    new_E[m + q] += scale * (1.0 + U) * error + rounding
+        new[0], rounding = _add(new[0], B)
+        new_E[0] += rounding
+        X, E = new, new_E
+    X[0], rounding = _add(X[0], H, -1.0)
+    E[0] += H_error + rounding
+    return [_norm(x or {}) for x in X] + [math.fsum(rest)], E + [rest_error]
 
 
 def hamiltonian(task):
@@ -326,13 +408,28 @@ def resources(formula, n_qubits):
     }
 
 
+def hamiltonian_error(task, steps):
+    """A bound on the summed error of the coefficients of {k: c / steps for k, c in hamiltonian(task).items()}.
+
+    A coefficient is c t rounded, summed with any other term on the same string, and multiplied by the rounded
+    1 / steps: at most len(terms) + 3 roundings, each relative to at most the sum of the |c t| / steps.
+    """
+    return (len(task["terms"]) + 3) * U * math.fsum(abs(c * task["t"]) for _, c in task["terms"]) / steps
+
+
 def certify(formula, task):
     """{"formula_bound", "word_error", "certified_error", "work"} for a formula that passed structure()."""
     work = _Work(task["max_work"])
     scale = 1.0 / formula.steps
     H = {k: c * scale for k, c in hamiltonian(task).items()}
     factors = [{(x, z): c for x, z, c, _ in f} for f in formula.factors]
-    bound = formula_bound(factors, H, formula.order, work)
-    words = math.fsum(word_error(word, c) + WORD_SLACK for f in formula.factors for _, _, c, word in f)
+    words = math.fsum(word_error(word, c) + word_slack(word) for f in formula.factors for _, _, c, word in f)
+    try:
+        bound = formula_bound(factors, H, formula.order, work, hamiltonian_error(task, formula.steps))
+    except OverflowError:  # fsum of coefficients so large that their sum overflows
+        bound = math.inf
+    certified_error = formula.steps * (bound + words)
+    if not math.isfinite(certified_error):  # an overflow, possibly as inf - inf
+        bound = certified_error = math.inf
     return {"formula_bound": formula.steps * bound, "word_error": formula.steps * words,
-            "certified_error": formula.steps * (bound + words), "work": work.done}
+            "certified_error": certified_error, "work": work.done}
