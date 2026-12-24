@@ -5,6 +5,7 @@ import math
 import pathlib
 import sys
 
+import mpmath
 import numpy as np
 import pytest
 import scipy.linalg
@@ -301,9 +302,13 @@ def test_the_bound_allows_for_the_rounding_of_coefficients_that_cancel():
     assert certified.certify(good, task)["certified_error"] <= task["epsilon"]
     big = 2.0 ** 54
     assert big + math.pi / 2 - big == 0.0
-    synth = baselines.GridSynth()
-    word = "".join(verify.GATE_LETTER[g] for g in synth.synthesize_rz(2 * big % (2 * math.pi), 1e-9))
+    # The word must be good, or the word check refuses the formula and the bound is never tested. 2 big reduced
+    # mod 2 pi in doubles is off by about 0.8 rad, so reduce it exactly.
+    with mpmath.workdps(60):
+        theta = float(mpmath.fmod(2 * mpmath.mpf(big), 2 * mpmath.pi))
+    word = "".join(verify.GATE_LETTER[g] for g in baselines.GridSynth().synthesize_rz(theta, 1e-9))
     inverse = "".join({"T": "t", "t": "T", "S": "s", "s": "S"}.get(ch, ch) for ch in reversed(word))
+    assert certified.word_error(word, big) < 1e-8 and certified.word_error(inverse, -big) < 1e-8
     q = (0, 0b111111)
     f = good.factors
     bad = certified.Formula(good.steps, good.order, [f[0] + [(*q, big, word)], f[1] + [(*q, math.pi / 2, "Z")],
@@ -311,7 +316,9 @@ def test_the_bound_allows_for_the_rounding_of_coefficients_that_cancel():
     certified.structure(bad, task)
     assert _circuit_error(good, task) < 1e-3 < 1.0 < _circuit_error(bad, task)
     cert = certified.certify(bad, task)
-    assert cert["formula_bound"] > 1.0 and cert["certified_error"] > task["epsilon"]
+    # The words are within 1e-8, so only the bound can refuse this formula. A relative allowance passed it at 5e-4.
+    assert cert["certified_error"] > task["epsilon"], cert
+    assert cert["formula_bound"] > 1.0 and cert["word_error"] < 1e-3
     # What the old allowance passed: the same bound as the good formula, times 1 + 1e-9.
     factors = [{(x, z): c for x, z, c, _ in fac} for fac in bad.factors]
     H = {k: c / bad.steps for k, c in certified.hamiltonian(task).items()}
