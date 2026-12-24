@@ -53,7 +53,7 @@ hubbard-chain-100q      2,041,632/65,376/0            = baselines               
 - LiH: 5.
 - N2: 0.
 - Hubbard 2x2: 6.
-- Hubbard 1x4: 7.
+- Hubbard 1x4: 6.
 - Heisenberg 10q: 2.
 - Heisenberg 100q: 1.
 - Hubbard 100q: 0.
@@ -121,7 +121,7 @@ The verifier reports `pauli_layers` next to T-depth: the layers of mutually comm
 
 Rescheduling the same gates cannot reach the 5% bar on any frontier. A lower depth needs fewer rotation layers.
 
-The v0.1 baselines are a different case. Their T-depths are 1.5 to 2.4 times their layer counts:
+The v0.1 baselines are a different case. Their T-depths are 1.4 to 2.4 times their layer counts:
 
 - Hubbard 2x2: 8,060 against 3,354.
 - LiH: 14,998 against 7,552.
