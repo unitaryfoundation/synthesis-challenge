@@ -104,6 +104,11 @@ def test_no_page_is_wider_than_the_screen(tmp_path, smoke_circuit, monkeypatch):
                  has_recipe=i % 2 == 0,
                  significance={"advances_by": ["t_count", "t_depth"],
                                "significance_witness": "baseline-with-a-long-witness-identifier"})
+    # And the longest credit: every entry builds on every other, and is first with every tag.
+    ids = list(board["entries"])
+    for e in board["entries"].values():
+        e.update(builds_on=ids, built_on_by=ids, first_with_tags=sorted(suite["method_tags"]))
+    (out / "contributors.html").write_text(site_pages.contributors_page(board))
     (out / "index.html").write_text(site_pages.home_page(board))
     (out / "significant-records.html").write_text(site_pages.significant_records_page(board))
     for tid in board["tasks"]:

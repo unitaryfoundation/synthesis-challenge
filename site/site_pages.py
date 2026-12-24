@@ -1009,8 +1009,11 @@ def entry_page(board, sid):
     if e.get("merged_at"):
         P.append(f"<dt>Merged at</dt><dd><time datetime='{esc(e['merged_at'])}'>{esc(e['merged_at'])}</time></dd>")
     P.append("</dl>")
+    credit = lineage(board, e, rel)
+    if credit:
+        P.append(credit)
     if e.get("note_md"):
-        P.append(f"<h2>Write-up</h2><div class=note>{md_to_html(e['note_md'])}</div>")
+        P.append(f"<h2 id=write-up>Write-up</h2><div class=note>{md_to_html(e['note_md'])}</div>")
     circuits = ([layout.member_file(label) for label in r.get("members") or {}] if e.get("family_id")
                 else [layout.CIRCUIT_FILE])
     P.append("<p>" + "".join(f"<a href='{REPO}/submissions/{esc(sid)}/{c}'>{c}</a> &middot; " for c in circuits)
@@ -1019,6 +1022,30 @@ def entry_page(board, sid):
              + "</p>")
     P.append(_close(rel))
     return "\n".join(P)
+
+
+def entry_links(board, ids, rel=""):
+    return ", ".join(f"<a href='{entry_href(s, rel)}'>{esc(s)}</a>" for s in ids if s in board["entries"])
+
+
+def lineage(board, e, rel=""):
+    """The entries this one builds on and those built on it, as their submitters declare, and its first-with-tag marks.
+
+    Empty for an entry with none of them. Shown, never ranked.
+    """
+    rows = []
+    if e.get("builds_on"):
+        rows.append(f"<dt>Builds on</dt><dd>{entry_links(board, e['builds_on'], rel)} "
+                    "<span class=selfrep>(declared by this entry)</span></dd>")
+    if e.get("built_on_by"):
+        rows.append(f"<dt>Built on by</dt><dd>{entry_links(board, e['built_on_by'], rel)} "
+                    "<span class=selfrep>(declared by those entries)</span></dd>")
+    if e.get("first_with_tags"):
+        where = "family" if e.get("family_id") and not e.get("task_id") else "task"
+        rows.append(f"<dt>First with a tag</dt><dd>{esc(', '.join(e['first_with_tags']))}: the first valid entry on "
+                    f"this {where} with {'this tag' if len(e['first_with_tags']) == 1 else 'these tags'}, "
+                    "confirmed by a maintainer</dd>")
+    return "<h2 id=credit>Credit</h2><dl class=facts>" + "".join(rows) + "</dl>" if rows else ""
 
 
 def _task_links(tasks, rel=""):
@@ -1167,6 +1194,46 @@ def fieldnotes_page(board):
                      + md_to_html(fn["body"])
                      + "</details>")
         P.append(OPEN_NOTE_SCRIPT)
+    P.append(_close())
+    return "\n".join(P)
+
+
+def contributors_page(board):
+    """Everyone the board credits, in alphabetical order of handle, with what credits them. Nothing here is ranked."""
+    P = _shell("Contributors", "contributors.html", "Everyone credited by an entry, a write-up or a fieldnote.",
+               board["suite"].get("status"), "")
+    P.append("<main class=wrap id=main tabindex=-1>")
+    people = board.get("contributors") or []
+    P.append(f"<p>{count(len(people), 'contributor', 'contributors')}, in alphabetical order of handle, never ranked. "
+             "An entry credits the authors in its <code>submission.json</code>. A write-up in <code>notes/</code> "
+             "credits the authors of its entry, the only people who may add one, and a fieldnote credits its "
+             "<code>author:</code> line. <b>Builds on</b> links and <b>first with a tag</b> marks are on the entry "
+             f"pages. See <a href='{REPO}/SUBMIT.md'>SUBMIT.md</a> for how to contribute.</p>")
+    titles = {fn["slug"]: fn["meta"].get("title") or fn["slug"] for fn in board.get("fieldnotes") or []}
+    entries = board["entries"]
+    for p in people:
+        handle = p["handle"]
+        kinds = (("entries", "entry", "entries"), ("notes", "write-up", "write-ups"),
+                 ("fieldnotes", "fieldnote", "fieldnotes"))
+        parts = [count(len(p[k]), one, many) for k, one, many in kinds if p[k]]
+        rows = []
+        if p["entries"]:
+            rows.append("<dt>Entries</dt><dd>" + ", ".join(
+                f"<a href='{entry_href(s)}'>{esc(s)}</a>" + (" (baseline)" if entries[s]["baseline"] else "")
+                for s in p["entries"]) + "</dd>")
+        if p["notes"]:
+            rows.append("<dt>Write-ups</dt><dd>" + ", ".join(
+                f"<a href='{entry_href(s)}#write-up'>{esc(s)}</a>" for s in p["notes"]) + "</dd>")
+        if p["fieldnotes"]:
+            rows.append("<dt>Fieldnotes</dt><dd>" + ", ".join(
+                f"<a href='fieldnotes.html#{esc(s)}'>{esc(titles.get(s, s))}</a>" for s in p["fieldnotes"]) + "</dd>")
+        firsts = [(s, entries[s]["first_with_tags"]) for s in p["entries"] if entries[s].get("first_with_tags")]
+        if firsts:
+            rows.append("<dt>First with a tag</dt><dd>" + "; ".join(
+                f"<a href='{entry_href(s)}#credit'>{esc(s)}</a>: {esc(', '.join(tags))}" for s, tags in firsts)
+                + "</dd>")
+        P.append(f"<section class=contributor id='c-{esc(handle[1:].lower())}'><h2>{authors_html([handle])}</h2>"
+                 f"<p class=fnmeta>{' &middot; '.join(parts)}</p><dl class=facts>{''.join(rows)}</dl></section>")
     P.append(_close())
     return "\n".join(P)
 
