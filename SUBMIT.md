@@ -238,6 +238,10 @@ A [family entry](#family-entries) has a figure on each axis at each size, the wo
 
 **T-depth** is counted on the raw circuit in submitted gate order (no commutation or simplification): each qubit carries a counter starting at 0, `T` and `Tdg` increment it by 1, single-qubit Cliffords leave it unchanged, and every `CNOT`/`CZ` sets both qubits' counters to their maximum. T-depth is the largest final counter.
 
+**Scheduling is part of the challenge.** The verifier takes your gate order as it is and does not look for a better one, so the ranked T-depth is not a physical depth, and it need not be the smallest one your gates could have. Two kinds of reordering leave the unitary unchanged:
+- **Swapping neighbouring gates on disjoint qubits** never changes the T-depth. The duplicate check counts the result as the same circuit and refuses it.
+- **Moving a gate past a commuting one that shares a qubit with it**, such as a T past the control of a CNOT, can change the T-depth. The result is a different circuit, so an order with a lower T-depth can be filed and is ranked like any other entry. Try such orders before you file: one entry with your best schedule is better than several that differ only in order.
+
 Entries are judged in merge order alone, against the baselines and the significant records merged before them. If two pull requests on the same task are open together, the one merged first counts: if it is a significant record, the other is measured against it too, however early its circuit was written.
 
 Maintainers merge through GitHub's merge queue, which runs the checks once more on your pull request merged with `main`. If the queue drops it (most often because an identical circuit merged first), the pull request page says so. The failing run is under the Actions tab, filtered by the `merge_group` event; no diagnosis comment is posted for it.
