@@ -14,12 +14,32 @@ Cross-checks, all required to pass before anything is written:
   - the qubit Hamiltonian's lowest eigenvalue in the active electron-number
     sector equals PySCF's CASCI energy (|delta| < 1e-8 Ha);
   - for LiH, the two pi orbitals in the active space are degenerate (< 1e-8 Ha),
-    so cylindrical symmetry is preserved.
+    so cylindrical symmetry is preserved;
+  - for N2, the active orbitals have the pinned irreps in the pinned order, no two
+    of them are degenerate, and the tapered spectrum is that of the untapered sector.
 
-    python make_hamiltonians.py
+    python make_hamiltonians.py [NAME ...]     default: every molecule
+
+A molecule may pin more than its geometry, so that its data does not depend on
+which solution or which phases a solver happens to return. N2 does:
+
+  - Occupation. `irrep_nelec` fixes the electrons of the RHF determinant in each
+    irrep of D2h. Stretched N2 has several RHF solutions, and PySCF's default run
+    stops at a saddle point.
+  - Orbital order. Active orbitals are in order of RHF energy, and their irreps
+    must come out as `active_irreps`.
+  - Orbital phases. An orbital's sign is free, and flipping it flips the sign of
+    some Pauli terms. `phase_ao` names one atomic orbital for each active
+    orbital, whose coefficient is made positive.
+  - Tapering. `taper` removes the last orbital's two qubits. The parity of the
+    spin-up electrons is conserved, so Z on the last spin-up qubit equals that
+    parity times Z on every other spin-up qubit; the same holds for spin down.
+  - Rounding. Coefficients are rounded to `decimals` places. Runs from different
+    starting guesses agree to better than 1e-12, and a coefficient within 1e-12 of
+    a rounding boundary is refused, so a rerun gives the same digits.
 """
 
-import json
+import argparse
 import pathlib
 from importlib.metadata import version
 
@@ -70,14 +90,163 @@ MOLECULES = {
         "active_electrons": 2,
         "pi_pair": [3, 4],
     },
+    "n2_stretched_sto3g_6e6o_jw_tapered": {
+        "description": ("N2 stretched to 2.0 A, STO-3G, 1s and 2s orbitals frozen, (6e, 6o) active space of all the 2p "
+                        "orbitals, Jordan-Wigner with the two spin parities tapered: 12 spin orbitals on 10 qubits."),
+        "atom": [("N", (0.0, 0.0, 0.0)), ("N", (0.0, 0.0, 2.0))],
+        "unit": "Angstrom",
+        "basis": "sto-3g",
+        "charge": 0,
+        "spin": 0,
+        "frozen_core": [0, 1, 2, 3],
+        "active": [4, 5, 6, 7, 8, 9],
+        "active_electrons": 6,
+        "pi_pair": None,
+        "symmetry": "D2h",
+        # Electrons of the RHF determinant in each irrep: the pi and pi* orbitals along x are filled, those along y empty.
+        "irrep_nelec": {"Ag": 6, "B1u": 4, "B3u": 2, "B2g": 2, "B2u": 0, "B3g": 0},
+        "active_irreps": ["B3u", "B2g", "Ag", "B2u", "B1u", "B3g"],
+        "phase_ao": ["0 N 2px", "0 N 2px", "0 N 2pz", "0 N 2py", "0 N 2pz", "0 N 2py"],
+        "taper": True,
+        "decimals": 9,
+        "reference_note": ("RHF with the occupation above, stable among solutions that keep D2h. PySCF's default run stops at a "
+                           "saddle point 179 mHa higher. A solution 17 mHa lower breaks D2h and is not used."),
+    },
 }
+
+
+def taper_spin_parities(terms, n_qubits, electrons):
+    """Remove the last orbital's two qubits from Pauli terms that conserve both spin parities.
+
+    With s = (-1)^(electrons of one spin), Z on that spin's last qubit equals s times Z on its other qubits. X or Y
+    on the last qubit is left out: which value that qubit has is implied by the others. Y = i X Z there, so its Z
+    is replaced in the same way.
+    """
+    last = {0: n_qubits - 2, 1: n_qubits - 1}
+    s = -1 if (electrons // 2) % 2 else 1
+    product = {("I", "Z"): ("Z", 1), ("Z", "Z"): ("I", 1), ("X", "Z"): ("Y", -1j), ("Y", "Z"): ("X", 1j)}  # letter times Z
+    out = {}
+    for pauli, c in terms:
+        factor, chars = 1, list(pauli)
+        for spin, q in last.items():
+            if sum(chars[k] in "XY" for k in range(spin, n_qubits, 2)) % 2:
+                raise RuntimeError(f"{pauli} changes a spin parity")
+            if chars[q] in "ZY":
+                factor *= s * (1j if chars[q] == "Y" else 1)
+                for k in range(spin, q, 2):
+                    chars[k], phase = product[chars[k], "Z"]
+                    factor *= phase
+        if abs(complex(factor).imag) > 0:
+            raise RuntimeError(f"{pauli}: complex coefficient after tapering")
+        key = "".join(chars[:n_qubits - 2])
+        out[key] = out.get(key, 0.0) + complex(factor).real * c
+    return out
+
+
+def rounded(terms, decimals):
+    """Coefficients rounded to `decimals` places, refusing one that noise of 1e-12 could round either way."""
+    for p, c in terms.items():
+        scaled = abs(c) * 10 ** decimals
+        if abs(scaled - np.floor(scaled) - 0.5) < 1e-12 * 10 ** decimals:
+            raise RuntimeError(f"{p}: {c!r} is too close to a rounding boundary")
+    return {p: round(c, decimals) for p, c in terms.items()}
+
+
+def pin_orbitals(name, spec, mol, mf, mo_irreps):
+    """Check the active orbitals' irreps and gaps, and fix the sign of each. Returns the coefficients."""
+    active = spec["active"]
+    if [mo_irreps[i] for i in active] != spec["active_irreps"]:
+        raise RuntimeError(f"{name}: active irreps {[mo_irreps[i] for i in active]} != {spec['active_irreps']}")
+    gaps = np.diff(mf.mo_energy[[*spec["frozen_core"], *active]])
+    if gaps[len(spec["frozen_core"]) - 1:].min() < 1e-3:
+        raise RuntimeError(f"{name}: active orbitals are degenerate or out of order (gaps {gaps})")
+    C, labels = mf.mo_coeff.copy(), [label.strip() for label in mol.ao_labels()]
+    for i, ao in zip(active, spec["phase_ao"]):
+        c = C[labels.index(ao), i]
+        if abs(c) < 0.1:
+            raise RuntimeError(f"{name}: {ao} is too small in orbital {i} to fix its phase")
+        C[:, i] *= np.sign(c)
+    return C
+
+
+def dense(terms, n_qubits):
+    return sum(c * of.get_sparse_operator(of.QubitOperator(
+        " ".join(f"{ch}{i}" for i, ch in enumerate(p) if ch != "I")), n_qubits=n_qubits) for p, c in terms).toarray()
+
+
+def tapered_record(name, spec, mf, mo_irreps, kept, dropped, untapered, n_qubits, e_casci):
+    """The data of a tapered molecule, after checking it against the untapered Hamiltonian and CASCI."""
+    n_full, electrons = n_qubits + 2, spec["active_electrons"]
+    H = dense(kept, n_qubits)
+    evals = np.linalg.eigvalsh(H)
+    bits = (np.arange(1 << n_full)[:, None] >> np.arange(n_full)[::-1]) & 1  # column q is qubit q
+    up, down = bits[:, 0::2].sum(axis=1), bits[:, 1::2].sum(axis=1)
+    half = electrons // 2
+    sector = np.where((up % 2 == half % 2) & (down % 2 == half % 2))[0]
+    full = dense(untapered.items(), n_full)[np.ix_(sector, sector)]
+    # Dropping the last two qubits keeps the order of the sector's states, so the matrices are equal, not only similar,
+    # up to the rounding of each coefficient.
+    tolerance = 1e-10 + 0.5 * len(kept) * 10.0 ** -spec["decimals"]
+    if np.abs(full - H).max() > tolerance:
+        raise RuntimeError(f"{name}: the tapered Hamiltonian is not the untapered one on its sector "
+                           f"({np.abs(full - H).max():.1e})")
+    fixed = np.where((up[sector] == half) & (down[sector] == half))[0]
+    block = H[np.ix_(fixed, fixed)]
+    e_sector = float(np.linalg.eigvalsh(block)[0])
+    if abs(e_sector - e_casci) > tolerance:
+        raise RuntimeError(f"{name}: sector ground energy {e_sector} != CASCI {e_casci}")
+    reference = int("1" * electrons + "0" * (n_qubits - electrons), 2)
+    if abs(H[reference, reference].real - mf.e_tot) > tolerance:
+        raise RuntimeError(f"{name}: the reference determinant's energy is not the RHF energy")
+    active, digits = spec["active"], 8  # figures for reference, with fewer places than the noise and the rounding
+    return {
+        "model": name,
+        "description": spec["description"],
+        "generator": {"script": "make_hamiltonians.py", "pyscf": version("pyscf"), "openfermion": version("openfermion"),
+                      "numpy": version("numpy")},
+        "geometry": {"unit": spec["unit"], "atoms": [[a, list(xyz)] for a, xyz in spec["atom"]]},
+        "basis": spec["basis"],
+        "charge": spec["charge"],
+        "spin": spec["spin"],
+        "reference": "RHF",
+        "reference_occupation": spec["irrep_nelec"],
+        "reference_note": spec["reference_note"],
+        "point_group": spec["symmetry"],
+        "frozen_core_orbitals": spec["frozen_core"],
+        "active_orbitals": active,
+        "active_orbital_irreps": [mo_irreps[i] for i in active],
+        "active_orbital_energies": [round(float(mf.mo_energy[i]), digits) for i in active],
+        "active_orbital_phases": [f"the coefficient of {ao} is positive" for ao in spec["phase_ao"]],
+        "active_electrons": electrons,
+        "qubit_ordering": QUBIT_ORDERING + ", for the first five active orbitals",
+        "tapering": {
+            "removed": f"qubits {n_full - 2} and {n_full - 1}, the last active orbital with spin up and spin down",
+            "sector": f"an odd number of electrons of each spin, as in the reference with {half} of each",
+            "rule": ("the last orbital holds a spin-up electron exactly when the number of spin-up electrons in the "
+                     "others is even, and likewise for spin down"),
+        },
+        "coefficient_decimals": spec["decimals"],
+        "truncation_threshold": TRUNCATION,
+        "terms_dropped_by_truncation": dropped,
+        "identity_term": "kept: nuclear repulsion and frozen-core energy are included in the all-I coefficient",
+        "num_qubits": n_qubits,
+        "hf_energy": round(float(mf.e_tot), digits),
+        "casci_energy": round(e_casci, digits),
+        "sector_ground_energy": round(e_sector, digits),
+        "full_spectrum_min": round(float(evals[0]), digits),
+        "full_spectrum_max": round(float(evals[-1]), digits),
+        "terms": [[p, c] for p, c in kept],
+    }
 
 
 def build(name, spec):
     mol = gto.M(atom=spec["atom"], unit=spec["unit"], basis=spec["basis"],
-                charge=spec["charge"], spin=spec["spin"], symmetry=True, verbose=0)
+                charge=spec["charge"], spin=spec["spin"], symmetry=spec.get("symmetry", True), verbose=0)
     mf = scf.RHF(mol)
     mf.conv_tol = 1e-12
+    if "irrep_nelec" in spec:
+        # The error of the energy is quadratic in that of the orbitals, and the coefficients need the orbitals.
+        mf.irrep_nelec, mf.conv_tol, mf.conv_tol_grad = spec["irrep_nelec"], 1e-14, 1e-11
     mf.kernel()
     if not mf.converged:
         raise RuntimeError(f"{name}: RHF did not converge")
@@ -96,7 +265,7 @@ def build(name, spec):
             raise RuntimeError(f"{name}: orbitals {a},{b} are not the degenerate pi pair "
                                f"({mo_irreps[a]}, {mo_irreps[b]}, gap {gap:.2e})")
 
-    C = mf.mo_coeff
+    C = pin_orbitals(name, spec, mol, mf, mo_irreps) if "phase_ao" in spec else mf.mo_coeff
     nmo = C.shape[1]
     hcore = C.T @ mf.get_hcore() @ C
     eri = ao2mo.restore(1, ao2mo.kernel(mol, C), nmo)  # chemist (pq|rs)
@@ -127,6 +296,12 @@ def build(name, spec):
         for q, p in term:
             chars[q] = p
         terms["".join(chars)] = terms.get("".join(chars), 0.0) + float(coeff.real)
+    untapered = dict(terms)
+    if spec.get("taper"):
+        terms = taper_spin_parities(terms.items(), n_qubits, spec["active_electrons"])
+        n_qubits -= 2
+    if "decimals" in spec:
+        terms = rounded(terms, spec["decimals"])
     kept = sorted((p, c) for p, c in terms.items() if abs(c) >= TRUNCATION)
     dropped = sum(1 for c in terms.values() if abs(c) < TRUNCATION)
 
@@ -134,10 +309,9 @@ def build(name, spec):
     cas = mcscf.CASCI(mf, len(active), spec["active_electrons"])
     mo = cas.sort_mo([i + 1 for i in active], base=1)
     e_casci = float(cas.kernel(mo)[0])
-    H = sum(c * of.get_sparse_operator(of.QubitOperator(
-        " ".join(f"{ch}{i}" for i, ch in enumerate(p) if ch != "I")), n_qubits=n_qubits)
-        for p, c in kept)
-    H = H.toarray()
+    if spec.get("taper"):
+        return tapered_record(name, spec, mf, mo_irreps, kept, dropped, untapered, n_qubits, e_casci)
+    H = dense(kept, n_qubits)
     number = of.get_sparse_operator(of.number_operator(n_qubits), n_qubits=n_qubits).toarray().real.diagonal()
     sector = np.where(np.isclose(number, spec["active_electrons"]))[0]
     e_sector = float(np.linalg.eigvalsh(H[np.ix_(sector, sector)])[0])
@@ -178,9 +352,15 @@ def build(name, spec):
     }
 
 
-def main():
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Generate the molecular Hamiltonians.")
+    ap.add_argument("names", nargs="*", metavar="NAME", help="molecules to generate; default all")
+    names = ap.parse_args(argv).names or list(MOLECULES)
+    if unknown := set(names) - set(MOLECULES):
+        ap.error(f"unknown molecule: {', '.join(sorted(unknown))}")
     OUT.mkdir(exist_ok=True)
-    for name, spec in MOLECULES.items():
+    for name in names:
+        spec = MOLECULES[name]
         data = build(name, spec)
         (OUT / f"{name}.json").write_text(dumps_canonical(data))
         print(f"{name}: {data['num_qubits']} qubits, {len(data['terms'])} terms "

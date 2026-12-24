@@ -242,4 +242,4 @@ Entries are judged in merge order alone, against the baselines and the significa
 
 Maintainers merge through GitHub's merge queue, which runs the checks once more on your pull request merged with `main`. If the queue drops it (most often because an identical circuit merged first), the pull request page says so. The failing run is under the Actions tab, filtered by the `merge_group` event; no diagnosis comment is posted for it.
 
-The suite is at `0.2.0`, so a new submission names `0.2.0` in `challenge_version` and in the `@` suffix of each entry in `task_ids`, for a v0.1 task as for a family. Entries merged earlier, which name `0.1.0` or `0.1.0-draft`, stay valid.
+The suite is at `0.3.0`, so a new submission names `0.3.0` in `challenge_version` and in the `@` suffix of each entry in `task_ids`, for a v0.1 task as for a family. Entries merged earlier, which name `0.2.0`, `0.1.0` or `0.1.0-draft`, stay valid.

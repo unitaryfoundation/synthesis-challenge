@@ -42,7 +42,7 @@ def board():
 
 def test_the_rules_page_says_which_tasks_follow_the_spectral_rule(board):
     ruled = {i for i, t in {**TASKS, **MEMBERS}.items() if site_problems.follows_spectral_rule(t)}
-    assert ruled == {t["id"] for t in SUITE["tasks"] if t["suite_version"] == "0.1.0"}
+    assert ruled == {t["id"] for t in SUITE["tasks"] if t["suite_version"] != "0.2.0"}  # 0.2.0 added the families' models
     assert all(site_problems.follows_spectral_rule(t) is None for t in BOUND)
     text = site_pages.rules_page(board).split("<h2>Evolution times</h2>")[1].split("<h2")[0]
     assert f"{len(ruled)} of the {len(TASKS)} single tasks" in text and "families do not follow" in text
@@ -118,7 +118,7 @@ def test_a_task_file_need_not_name_its_model(board):
 def test_a_sectors_lowest_energy_is_not_called_the_ground_state(board):
     page = site_pages.task_page(board, HUBBARD_2X2)
     assert "Ground state" not in page and "&minus;2.8284271247 among states with 4 electrons" in page
-    assert "over all states" in site_problems.lowest_energy(next(t for t in TASKS.values() if t["system_qubits"] == 10))
+    assert "over all states" in site_problems.lowest_energy(next(t for t in TASKS.values() if t.get("ground_state_sector") == "full space"))
     assert site_problems.lowest_energy(BOUND[0]) == ""
 
 
@@ -276,8 +276,11 @@ def test_the_hubbard_words_and_the_pauli_strings_are_the_same_operator():
 
 
 def _evolved(task, start):
-    """Probabilities after e^{-iHt}, from the verifier's own matrix and a Taylor series: nothing shared with the page."""
-    H = verify.hamiltonian_matrix(task["system_qubits"], task["terms"])
+    """Probabilities after e^{-iHt}, from the verifier's own matrix and a Taylor series: nothing shared with the page.
+
+    The identity term only adds a phase, and a large one would keep the series from converging.
+    """
+    H = verify.hamiltonian_matrix(task["system_qubits"], [(p, c) for p, c in task["terms"] if set(p) != {"I"}])
     state = np.zeros(len(H), dtype=complex)
     state[int(start, 2)] = 1
     out, term = state.copy(), state
@@ -384,7 +387,7 @@ def test_the_home_cards_lead_with_the_plain_sentence(board):
 
 def _command(page):
     line = html.unescape(re.search(r"<pre class=command[^>]*>(.*?)</pre>", page, re.S)[1])
-    words = shlex.split(line)
+    words = shlex.split(line.replace("\\\n", " "))  # shlex keeps the newline of a continued line, a shell does not
     assert words[:3] == ["uv", "run", "--frozen"] and "python" in words
     return words[words.index("python") + 1:]
 

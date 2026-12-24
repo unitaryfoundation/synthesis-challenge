@@ -1,8 +1,9 @@
 {
- "version": "0.2.0",
+ "version": "0.3.0",
  "compatible_versions": [
   "0.1.0-draft",
-  "0.1.0"
+  "0.1.0",
+  "0.2.0"
  ],
  "status": "frozen",
  "gate_set": [
@@ -78,6 +79,26 @@
    "scenario": "One controlled-U block of phase estimation in a (2e, 4o) LiH active space; the identity term sets the block's relative phase. With t = pi / (lambda_max - lambda_min), epsilon / t is about 1.6 mHa, chemical accuracy. The active space captures only 1.8 mHa of correlation, so this is a compilation target, not a chemically meaningful LiH energy.",
    "description": "LiH (1.595 A), STO-3G, Li 1s frozen, (2e, 4o) active space keeping the degenerate pi pair, Jordan-Wigner, controlled e^{-iHt} with qubit 0 as control (8 + 1 target qubits).",
    "suite_version": "0.1.0"
+  },
+  {
+   "id": "molecular-evolution.n2-stretched-10q-uncontrolled-t0.64-eps1e-3",
+   "track": "molecular-evolution",
+   "role": "scored",
+   "model": "n2_stretched_sto3g_6e6o_jw_tapered",
+   "system_qubits": 10,
+   "controlled": false,
+   "max_ancillas": 2,
+   "max_gates": 400000,
+   "max_dense_ops": [
+    4600,
+    1900,
+    730
+   ],
+   "caps_status": "measured by calibrate_caps.py on the pinned ubuntu-24.04 runner (image 20261129.29.1, calibrate-caps runs 51576655810, 51579293643 and 51579314136): with the 400000-gate cap, 60 s allow 4502, 5804 and 5840 dense ops without ancillas, 1666, 2424 and 2704 with 1, and 713, 924 and 1360 with 2. Each cap is 20% below the middle value, rounded down to two digits",
+   "t": 0.64,
+   "scenario": "One block of a Trotterized ground-state energy estimate for N2 pulled apart to 2.0 A, where the triple bond is breaking and no single determinant describes the ground state (FCI - HF about -388 mHa). With t = pi / (lambda_max - lambda_min), epsilon / t is about 1.6 mHa, chemical accuracy.",
+   "description": "N2 stretched to 2.0 A, STO-3G, 1s and 2s orbitals frozen, (6e, 6o) active space of all the 2p orbitals, Jordan-Wigner with the two spin parities tapered from 12 qubits to 10, uncontrolled e^{-iHt}. The orbitals are those of the lowest closed-shell RHF solution found that keeps D2h: the pi and pi* orbitals along x are filled and those along y empty. PySCF's default run stops at a saddle point 179 mHa higher, and a solution 17 mHa lower that breaks D2h is deliberately not used.",
+   "suite_version": "0.3.0"
   },
   {
    "id": "lattice-evolution.hubbard-2x2-8q-uncontrolled-t0.26-eps1e-3",
@@ -267,7 +288,7 @@
   }
  ],
  "dense_op_caps_status": "set at the v0.1 freeze from calibrate_caps.py on the pinned ubuntu-24.04 runner (image 20261129.29.1, calibrate-caps run 50767059930): with the 400000-gate cap, a worst-case circuit at full width verifies within 60 s; each cap is about 20% below the measured value and rounded down",
- "tasks_manifest_sha256": "bbcffb133ec855a3119bec513f6c7f626f4ef573dabb665e4577c665b18fbe7b",
+ "tasks_manifest_sha256": "5dadb86a15d22176e628d7396d9bc144f5e88a3b31878699dc8559639112c413",
  "baselines": [
   "baseline-h2-4q-commuting-groups",
   "baseline-h2-4q-parity-ancillas",
@@ -298,7 +319,11 @@
   "baseline-hubbard-chain-suzuki4-even-odd-hopping-2-ancillas",
   "baseline-hubbard-chain-suzuki4-even-odd-hopping-parallel",
   "baseline-lih-8q-ancilla-fanout",
-  "baseline-lih-8q-commuting-groups"
+  "baseline-lih-8q-commuting-groups",
+  "baseline-n2-stretched-10q-layered",
+  "baseline-n2-stretched-10q-layered-1-ancilla",
+  "baseline-n2-stretched-10q-layered-pairs",
+  "baseline-n2-stretched-10q-layered-pairs-1-ancilla"
  ],
  "baselines_status": "the only submission ids that are baselines; a submission's \"baseline\" flag must agree with this list",
  "evolution_time_rule": "t = pi / (lambda_max - lambda_min) of the task Hamiltonian on the full qubit space, rounded to two significant figures",

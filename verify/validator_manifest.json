@@ -6,8 +6,8 @@
     "uv.lock": "4303e5b54cdca01988d6a8dd1d27b852c8da8a691746ba7594f49b599383a8e9",
     ".python-version": "7b55f8e67b5623c4bef3fa691288da9437d79d3aba156de48d481db32ac7d16d",
     "conftest.py": "5dba07d57ab0705cb04944fa5ab8b967d1c86bdf71fd57525f038dd37d79dbbe",
-    "suite/suite.json": "ddbdddcb062b38aa065c9cbca3205e44d7cfa1873ec24ccd5451fedcf3dc0471",
-    "suite/tasks/MANIFEST.json": "bbcffb133ec855a3119bec513f6c7f626f4ef573dabb665e4577c665b18fbe7b",
+    "suite/suite.json": "fa2b8f2cdc6a36907f74f0b19a4dd2a5c83caaaf66d7205c4c5deeadd1742147",
+    "suite/tasks/MANIFEST.json": "5dadb86a15d22176e628d7396d9bc144f5e88a3b31878699dc8559639112c413",
     ".github/ISSUE_TEMPLATE/bug.yml": "d1c9a28bac5a7eade1ae04d606a00e2965c2eb450ca2126eb3841a3642fa731b",
     ".github/ISSUE_TEMPLATE/config.yml": "edb5b5c3df11e6e963d7ecff1148bfe6027e93c7707f088994e330cfdc2b465b",
     ".github/ISSUE_TEMPLATE/idea.yml": "1a36d48dfe47a476e43690397c9b1556da659946b094e7b0620094c29cd7773f",
@@ -60,8 +60,8 @@
     "site/site_exports.py": "39d52df3e2b94502ef624b7304120a464afc49ff87f257f8a2f2c6ae46e6812a",
     "site/site_fonts.py": "afe9b55519f461ec698e9ca15818a56fc3c8c748fc7cc77348b1d9edf5d50216",
     "site/site_og_image.py": "b7e0a607d4c6207779876acb4f380ed54eaf497d3fdd0492068b11ad61956d08",
-    "site/site_pages.py": "6f623f21fbdcdef2f81f91f4d26856ba6fe3fb7ba7e7eb16565e3a9f75b48519",
-    "site/site_problems.py": "93801d6721d12dec1460e890a973d49d41e13cefe4adc9f7bd5c834af3a913ea",
+    "site/site_pages.py": "5948a9ddcd2d8b55d4dbfcd7a2cf3511e1a8a250225e2056d73da3699c34a6aa",
+    "site/site_problems.py": "7671c3e3d75863295bdad789163aefb310a70ad8645821cffcabfc07e59a6c26",
     "site/site_refs.py": "faa19f9ff9144dbf0e042ed96c1a53b8afd5f0cbfc9a2e29725927ad7b0aca80",
     "site/site_render.py": "44e20492cb9194e9f827a58d19be03c9ec6d321c7a3926732a77c32f2fec239b"
   }

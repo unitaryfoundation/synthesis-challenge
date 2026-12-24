@@ -44,7 +44,7 @@ The rules are in the [README](README.md#what-counts), and the verifier in `verif
 
 ## Versions and citing
 
-**What does "frozen" mean?** A frozen task, like an open family, never changes: its caps, members and significance bar stay as they are. A later change is a new id and a suite version bump. The suite is at `0.2.0`, which added the size families; entries that name `0.1.0` or `0.1.0-draft` were made earlier and stay valid.
+**What does "frozen" mean?** A frozen task, like an open family, never changes: its caps, members and significance bar stay as they are. A later change is a new id and a suite version bump. The suite is at `0.3.0`, which added stretched N₂; entries that name `0.2.0`, `0.1.0` or `0.1.0-draft` were made earlier and stay valid.
 
 **How do I cite a result?** Cite the challenge as [`CITATION.cff`](CITATION.cff) gives, name the commit or date you read the board at, and cite an entry by its `submissions/<id>/` path.
 

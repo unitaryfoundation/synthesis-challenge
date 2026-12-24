@@ -4,7 +4,7 @@ Find cheaper fault-tolerant circuits for Hamiltonian evolution. A submission is 
 
 **[The board](https://unitaryfoundation.github.io/synthesis-challenge/)** · **[Submit a circuit](SUBMIT.md)** · **[Guide for AI agents](AGENTS.md)** · [Contributing](CONTRIBUTING.md) · [Tracks](TRACKS.md) · [FAQ](FAQ.md)
 
-This README states the rules; the verifier in `verify/` is their binding implementation. The suite is at `0.2.0`, which adds two size families and leaves every v0.1 task unchanged. Tasks and open families never change once they are frozen or open: a later change is a new id and a suite version bump.
+This README states the rules; the verifier in `verify/` is their binding implementation. The suite is at `0.3.0`, which adds stretched N₂ on 10 qubits and leaves every earlier task and family unchanged. Tasks and open families never change once they are frozen or open: a later change is a new id and a suite version bump.
 
 ## Start here
 
@@ -24,20 +24,21 @@ The commands need [uv](https://docs.astral.sh/uv/) and, once per clone, `uv sync
 
 Two tracks group the tasks. Tracks are never ranked or summed; each task, and each family, has its own frontier. [`TRACKS.md`](TRACKS.md) says what each one tests.
 
-The single tasks. The two at 100 qubits were added in 0.2.0, and are [checked by a bound](#tasks-at-application-size):
+The single tasks. The two at 100 qubits were added in 0.2.0, and are [checked by a bound](#tasks-at-application-size). Stretched N₂ was added in 0.3.0:
 
 | Track | Task | Target qubits | Ancilla cap | t | Role |
 | --- | --- | ---: | ---: | ---: | --- |
 | `molecular-evolution` | H₂ STO-3G, Jordan–Wigner | 4 | 2 | 1.5 | smoke test, not ranked |
 | `molecular-evolution` | linear H₄ chain, STO-3G | 8 | 4 | 0.62 | scored |
 | `molecular-evolution` | LiH (2e, 4o), controlled | 8 + 1 | 3 | 0.63 | scored |
+| `molecular-evolution` | N₂ stretched to 2.0 Å (6e, 6o), spin parities tapered | 10 | 2 | 0.64 | scored |
 | `lattice-evolution` | Fermi–Hubbard 2×2 (a 4-site ring) | 8 | 4 | 0.26 | scored |
 | `lattice-evolution` | Fermi–Hubbard 1×4 chain, controlled | 8 + 1 | 3 | 0.28 | scored |
 | `lattice-evolution` | Heisenberg chain with a disordered Z field | 10 | 0 | 0.11 | scored |
 | `lattice-evolution` | Heisenberg chain with a disordered Z field, 100 sites | 100 | 0 | 0.4 | scored, by a bound |
 | `lattice-evolution` | Fermi–Hubbard chain, 50 sites | 100 | 0 | 0.97 | scored, by a bound |
 
-The time of each v0.1 task is t = π / (λ_max − λ_min) of its Hamiltonian, rounded to two significant figures, so its eigenphases span half the unit circle. With ε = 10⁻³, ε/t is about 1.6 mHa on both molecular tasks, which is chemical accuracy. Every v0.1 task except LiH needs several Trotter steps; the LiH (2e, 4o) Hamiltonian is close to diagonal, so its grouped baselines pass in one step.
+The time of each v0.1 task, and of stretched N₂, is t = π / (λ_max − λ_min) of its Hamiltonian, rounded to two significant figures, so its eigenphases span half the unit circle. With ε = 10⁻³, ε/t is about 1.6 mHa on all three scored molecular tasks, which is chemical accuracy. Every v0.1 task except LiH needs several Trotter steps; the LiH (2e, 4o) Hamiltonian is close to diagonal, so its grouped baselines pass in one step.
 
 Two open size families, added in 0.2.0. An entry holds one circuit for every member and is ranked on its figures at each scored size:
 

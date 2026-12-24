@@ -82,11 +82,11 @@ def entry(sid, t, d, a, passed=True):
 def test_suite_matches_adr_0009():
     assert SUITE["epsilon"] == 1e-3
     assert set(SUITE["tracks"]) == {"molecular-evolution", "lattice-evolution"}
-    by_track = {}
-    for t in SIMULATED:
+    by_track, first = {}, [t for t in SIMULATED if t["suite_version"] == "0.1.0"]
+    for t in first:
         by_track.setdefault(t["track"], []).append(t)
     assert len(by_track["molecular-evolution"]) == 3 and len(by_track["lattice-evolution"]) == 3
-    scored = [t for t in SIMULATED if t["role"] == "scored"]
+    scored = [t for t in first if t["role"] == "scored"]
     assert len(scored) == 5
     assert sum(t["controlled"] for t in scored) == 2
     assert SUITE["max_total_qubits"] == 12
@@ -1000,7 +1000,9 @@ def test_baseline_submissions_verify_and_fit_their_caps(baseline_receipts):
             assert r["error"]["achieved_error"] <= baselines.MAX_ERROR_OVER_EPSILON * task["epsilon"], d.name
             continue
         assert r["dense_ops"] <= verify.dense_op_cap(task, r["resources"]["ancillas"]), d.name
-        assert d.name == baselines.baseline_id(task["id"], env["recipe"]["variant"])
+        rec = env["recipe"]
+        assert d.name == (baselines.baseline_id(task["id"], rec["variant"]) if "variant" in rec else
+                          baselines.layered_baseline_id(task, rec["grouping"], rec["ancillas"]))
         assert env["recipe"]["max_error_over_epsilon"] == baselines.MAX_ERROR_OVER_EPSILON
         assert r["error"]["achieved_error"] <= baselines.MAX_ERROR_OVER_EPSILON * task["epsilon"], d.name
 

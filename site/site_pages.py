@@ -39,6 +39,7 @@ MODEL_NAME = {
     "h2_sto3g_jw": "H\u2082",
     "h4_chain_sto3g_jw": "H\u2084 chain",
     "lih_sto3g_fc_2e4o_jw": "LiH",
+    "n2_stretched_sto3g_6e6o_jw_tapered": "Stretched N\u2082",
     "hubbard_2x2_jw": "Hubbard 2x2",
     "hubbard_1x4_jw": "Hubbard 1x4",
     "heisenberg_10q_obc_disordered": "Heisenberg chain",
