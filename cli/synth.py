@@ -3,6 +3,7 @@
     python cli/synth.py tasks [--json]
     python cli/synth.py frontier <task-id> [--json]
     python cli/synth.py targets [<task-id>] [--json]
+    python cli/synth.py start <task-id> [<entry-id>] <folder> [--no-check]
     python cli/synth.py recent [--limit N] [--json]
     python cli/synth.py negatives [--task <task-id>] [--json]
     python cli/synth.py import-qasm <file.qasm> [--out gates.json]
@@ -14,6 +15,7 @@
     python cli/synth.py verify <id> [--json]
     python cli/synth.py format
     python cli/synth.py preflight --author <github-login>
+    python cli/synth.py submit <id> [--author <github-login>] [--branch <name>] [--yes]
     python cli/synth.py hooks
 
 `new` writes submissions/<id>/circuit.txt from a JSON gate list or OpenQASM 2.0
@@ -32,6 +34,8 @@ import contextlib
 import json
 import pathlib
 import re
+import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -40,7 +44,6 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(ROOT / "verify"))
 sys.path.insert(0, str(HERE))
-import check_rz  # noqa: E402
 import entry_figures  # noqa: E402
 import frontier  # noqa: E402
 import frontmatter  # noqa: E402
@@ -501,6 +504,173 @@ def cmd_targets(args):
     return 0
 
 
+def _recipe(root, sid):
+    """recipes/<sid>.py if the entry has a recipe, counted as the board counts them, else None."""
+    path = pathlib.Path(root) / "recipes" / f"{sid}.py"
+    return path if sid != "rebuild" and path.is_file() else None  # recipes/rebuild.py runs the recipes
+
+
+def _rebuild():
+    sys.path.insert(0, str(HERE.parent / "recipes"))
+    import rebuild
+    return rebuild
+
+
+def recipe_input(built):
+    """(file name, data) of what a recipe built, as `new` takes it: a gate list (--gates) or a formula (--formula)."""
+    import certified
+    if isinstance(built, certified.Formula):
+        return "formula.json", {"steps": built.steps, "order": built.order,
+                                "factors": [[[certified.string_text(x, z), c, word] for x, z, c, word in factor]
+                                            for factor in built.factors]}
+    return "gates.json", built[1]
+
+
+def build_folder(folder):
+    """Run `folder`/recipe.py and write its gates.json or formula.json there. Returns (task, path written)."""
+    task, built = _rebuild().build(pathlib.Path(folder) / "recipe.py")
+    name, data = recipe_input(built)
+    path = pathlib.Path(folder) / name
+    path.write_text(json.dumps(data) + "\n", encoding="utf-8")
+    return task, path
+
+
+_START_BUILD = '''"""Run recipe.py and write {output}, which `synth.py new` takes with {flag}.
+
+    uv run --frozen python {build}
+
+`synth.py start` copied recipe.py from recipes/{sid}.py, the recipe of submissions/{sid}/.
+"""
+
+import pathlib
+import sys
+
+sys.path.insert(0, {cli!r})
+import synth  # noqa: E402
+
+task, path = synth.build_folder(pathlib.Path(__file__).resolve().parent)
+print(f"wrote {{path}} for {{task['id']}}")
+'''
+
+
+def _figure_words(e):
+    """An entry's ranked figures in words, such as "T-count 2,324, T-depth 550, ancillas 1"."""
+    return ", ".join(f"{frontier.AXIS_NAME[a]} {v:,}" for a, v in _figures(e).items())
+
+
+def _start_readme(task, e, env, note, dest, output):
+    sid, flag = e["submission_id"], "--formula" if output == "formula.json" else "--gates"
+    lines = [
+        f"# Starting from {sid}",
+        "",
+        f"`synth.py start` copied `recipes/{sid}.py`, which rebuilds the entry `submissions/{sid}/` of `{task['id']}`.",
+        "",
+        f"- **Figures:** {_figure_words(e)}",
+        f"- **Method:** {env['method']['name']}",
+        f"- **Training regime:** {env.get('training_regime') or 'not declared'}",
+        f"- **Write-up:** {f'`notes/{sid}.md` in the repository' if note else 'none'}",
+        "",
+        "## Next steps",
+        "",
+        f"1. Change `recipe.py`, then run `build.py` from the repository root. It writes `{output}`:",
+        "",
+        "   ```sh",
+        f"   uv run --frozen python {dest / 'build.py'}",
+        "   ```",
+        "",
+        "2. Check the result without writing anything, with your own id, login, method and regime:",
+        "",
+        "   ```sh",
+        f"   uv run --frozen python cli/synth.py new {task['id']} my-entry {flag} {dest / output} \\",
+        "     --author @you --method \"what you changed\" --training-regime instance_specific --dry-run",
+        "   ```",
+        "",
+        f"Until `recipe.py` changes, it rebuilds {sid} byte for byte, so `new` reports a duplicate. If you build on it, "
+        "say so in your entry's note.",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def _input_text(task, path):
+    """circuit.txt as `new` writes it from the gates.json or formula.json at `path`."""
+    if path.name == "formula.json":
+        return _formula_text(task, path)
+    return _circuit_text(task, *_load_gates(path, qasm=False))
+
+
+def _note(root, sid):
+    path = pathlib.Path(root) / "notes" / f"{sid}.md"
+    return path if path.is_file() else None
+
+
+def cmd_start(args):
+    if len(args.where) > 2:
+        sys.exit("usage: synth.py start <task id> [<entry id>] <folder>")
+    entry_id, folder = args.where if len(args.where) == 2 else (None, args.where[0])
+    suite = verify.load_suite()
+    if args.task_id in _family_ids():
+        sys.exit("start covers single tasks: the recipes under recipes/ rebuild single-task entries")
+    if args.task_id not in {t["id"] for t in suite["tasks"]}:
+        sys.exit(f"unknown task id: {args.task_id} (see `synth.py tasks`)")
+    task, _ = verify.load_task(args.task_id)
+    entries = _scan_task_entries(ROOT, task_id=task["id"])[task["id"]]
+    on_frontier = frontier.board_order(frontier.pareto_frontier(entries))
+    if entry_id:
+        e = next((x for x in entries if x["submission_id"] == entry_id), None)
+        if e is None:
+            sys.exit(f"{entry_id} is not a committed entry of {task['id']} (see `synth.py frontier {task['id']}`)")
+        if not _recipe(ROOT, entry_id):
+            note = _note(ROOT, entry_id)
+            sys.exit(f"{entry_id} has no recipe under recipes/; "
+                     + (f"notes/{entry_id}.md says how it was built" if note else "it has no note either"))
+        if e not in on_frontier:
+            print(f"note: {entry_id} is not on the frontier of {task['id']}")
+    else:
+        with_recipe = [x for x in on_frontier if _recipe(ROOT, x["submission_id"])]
+        if not with_recipe:
+            print(f"No frontier entry of {task['id']} has a recipe under recipes/. Their notes say how they were built:")
+            for x in on_frontier:
+                note = _note(ROOT, x["submission_id"])
+                print(f"  {x['submission_id']:<42} {f'notes/{note.name}' if note else 'no note'}")
+            return 1
+        e = with_recipe[0]  # board order: the lowest T-count first
+    sid = e["submission_id"]
+    dest = pathlib.Path(folder).resolve()
+    if dest.exists() and (not dest.is_dir() or any(dest.iterdir())):
+        sys.exit(f"{dest} already exists and is not an empty folder")
+    dest.mkdir(parents=True, exist_ok=True)
+    output = "formula.json" if task.get("check") == "bound" else "gates.json"
+    env = json.loads((ROOT / "submissions" / sid / verify.ENVELOPE_FILE).read_text(encoding="utf-8"))
+    shutil.copyfile(_recipe(ROOT, sid), dest / "recipe.py")
+    (dest / "build.py").write_text(_START_BUILD.format(
+        output=output, flag="--formula" if output == "formula.json" else "--gates", build=dest / "build.py", sid=sid,
+        cli=str(HERE)), encoding="utf-8")
+    (dest / "README.md").write_text(_start_readme(task, e, env, _note(ROOT, sid), dest, output), encoding="utf-8")
+    print(f"copied recipes/{sid}.py, the recipe of {sid} ({_figure_words(e)}), into {dest}, with build.py "
+          "and README.md")
+    if args.no_check:
+        print("not checked (--no-check): build.py has not been run")
+        return 0
+    print("checking that it reproduces the entry: running the recipe, then the verifier...", flush=True)
+    _, path = build_folder(dest)
+    text = _input_text(task, path)
+    if text.encode("ascii") != (ROOT / "submissions" / sid / verify.CIRCUIT_FILE).read_bytes():
+        print(f"FAILED: {path.name} does not rebuild submissions/{sid}/{verify.CIRCUIT_FILE} byte for byte")
+        return 1
+    with tempfile.TemporaryDirectory(prefix="synth-start-") as stage:
+        staged = pathlib.Path(stage) / sid
+        staged.mkdir()
+        (staged / verify.CIRCUIT_FILE).write_text(text, encoding="ascii")
+        shutil.copyfile(ROOT / "submissions" / sid / verify.ENVELOPE_FILE, staged / verify.ENVELOPE_FILE)
+        r = verify.verify_submission_dir(staged)
+    if not r["passed"]:
+        print(f"FAILED: the rebuilt circuit does not verify: {r['reason']}")
+        return 1
+    print(f"reproduced {sid} byte for byte, and it passes (dry run, nothing written): {verify.figures(r)}")
+    print(f"wrote {path}; {dest / 'README.md'} says what to run next")
+    return 0
+
+
 def _site_data():
     sys.path.insert(0, str(HERE.parent / "site"))
     import site_data
@@ -670,6 +840,8 @@ def _positive_int(text):
 
 
 def cmd_check_rz(args):
+    import check_rz  # here, not at the top: it needs scipy, which the other subcommands never load
+
     if args.task_id in _family_ids():
         members = verify.load_family(verify.load_suite(), args.task_id)["members"]
         sys.exit(f"{args.task_id} is a family: check one member at a time, by its task id:\n"
@@ -979,6 +1151,176 @@ def cmd_preflight(args):
     return code
 
 
+def _git_out(root, *args):
+    """The output of a git command that only reads, or None if it fails."""
+    proc = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, check=False)
+    return proc.stdout if proc.returncode == 0 else None
+
+
+def _run(cmd):
+    """Run one step of `submit` that changes something, from the repository root. The tests replace it."""
+    print("+ " + " ".join(shlex.quote(str(c)) for c in cmd), flush=True)
+    return subprocess.run([str(c) for c in cmd], cwd=str(ROOT), stdin=subprocess.DEVNULL, check=False).returncode
+
+
+def _gh_login():
+    """The login `gh` is signed in as, or None."""
+    try:
+        proc = subprocess.run(["gh", "api", "user", "--jq", ".login"], capture_output=True, text=True, check=False,
+                              stdin=subprocess.DEVNULL, timeout=_GH_TIMEOUT_SECONDS)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return (proc.stdout.strip() or None) if proc.returncode == 0 else None
+
+
+_GITHUB_REMOTE = re.compile(r"(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)"
+                            r"([A-Za-z0-9-]+)/([\w.-]+?)(?:\.git)?/?")
+
+
+def _github_repo(url):
+    """`owner/name` of a GitHub remote URL, or None for another host."""
+    m = _GITHUB_REMOTE.fullmatch(url.strip())
+    return f"{m.group(1)}/{m.group(2)}" if m else None
+
+
+def pr_body(template, values):
+    """The pull-request template with each `**Label:**` paragraph filled from `values`.
+
+    The template's own instructions are left out. A label that `values` lacks keeps its placeholder, so that
+    preflight's prose check refuses the body instead of letting a new field of the template go unfilled.
+    """
+    out = []
+    for para in template.strip().split("\n\n"):
+        m = re.match(r"\*\*([^*\n]+):\*\*", para)
+        if m:
+            out.append(f"**{m.group(1)}:** {values[m.group(1)]}" if m.group(1) in values else para)
+    return "\n\n".join(out) + "\n"
+
+
+def _reported(e):
+    """What the verifier counts for an entry, as the template words it: "T-count 2324, T-depth 550, ancillas 1"."""
+    def line(r):
+        return ", ".join(f"{frontier.AXIS_NAME[a]} {r[a]}" for a in frontier.objectives(r))
+    if "sizes" not in e:
+        return line(e["resources"])
+    return "; ".join(f"at {s['size']} qubits{'' if s['scored'] else ' (not scored)'}, {line(s['resources'])}"
+                     for s in e["sizes"])
+
+
+def _entry_paths(root, sid):
+    """The paths a submission pull request adds: submissions/<id>/ and, if it exists, notes/<id>.md."""
+    return [f"submissions/{sid}/"] + ([f"notes/{sid}.md"] if (pathlib.Path(root) / "notes" / f"{sid}.md").is_file()
+                                      else [])
+
+
+def submit_plan(root, sid, *, login, branch=None):
+    """What `submit` would run for submissions/<sid>/, or sys.exit with the reason it cannot.
+
+    Returns {"branch", "new_branch", "commit", "base", "remote", "head", "title", "body", "steps"}, where each step
+    is a command; nothing here changes anything.
+    """
+    root = pathlib.Path(root)
+    suite = verify.load_suite()
+    d = root / "submissions" / sid
+    if not verify.SUBMISSION_ID_RE.fullmatch(sid) or not d.is_dir() or d.is_symlink():
+        sys.exit(f"no entry submissions/{sid}/: write it with `synth.py new` first")
+    e = entry_figures.figures([d], suite).get(sid)
+    if e is None:
+        sys.exit(f"submissions/{sid}/ does not pass the verifier's structural checks: run `synth.py verify {sid}`")
+    env = json.loads((d / verify.ENVELOPE_FILE).read_text(encoding="utf-8"))
+    if login.lower() not in {a.lstrip("@").lower() for a in env.get("authors", [])}:
+        sys.exit(f"@{login}, who would open the pull request, is not among the authors of {sid}: "
+                 "the authorship check refuses that")
+    status = _git_out(root, "status", "--porcelain", "--untracked-files=all")
+    if status is None:
+        sys.exit("not a git checkout")
+    paths = _entry_paths(root, sid)
+    mine, other = [], []
+    for line in status.splitlines():
+        path = line[3:].split(" -> ")[-1].strip('"')
+        (mine if any(path == p or path.startswith(p) for p in paths) else other).append(line)
+    dirty = [line for line in other if not line.startswith("??")]
+    if dirty:
+        sys.exit("uncommitted changes outside the entry; commit or set them aside first:\n"
+                 + "\n".join(f"  {line}" for line in dirty))
+    remote = default_upstream_remote(root)
+    base = default_base_ref(root)
+    current = (_git_out(root, "rev-parse", "--abbrev-ref", "HEAD") or "HEAD").strip()
+    new_branch = current in ("HEAD", "main", base.partition("/")[2])
+    if branch and not new_branch and branch != current:
+        sys.exit(f"HEAD is on branch {current}: --branch names the branch to create from main")
+    name = branch or (f"submit-{sid}" if new_branch else current)
+    if new_branch and _git_out(root, "rev-parse", "--verify", "--quiet", f"refs/heads/{name}") is not None:
+        sys.exit(f"branch {name} already exists: pass --branch <name>, or switch to it and rerun")
+    origin = (_git_out(root, "remote", "get-url", "origin") or "").strip()
+    own = _github_repo(origin)
+    if own is None:
+        sys.exit(f"origin ({origin or 'not set'}) is not a GitHub repository: push your branch to one, or add it "
+                 "as origin")
+    fork = own.lower() != REPO.lower()
+    if fork and remote == "origin":
+        sys.exit(f"origin is {own}, not {REPO}: add this repository as upstream first, so that preflight checks "
+                 f"against its main:\n  git remote add upstream https://github.com/{REPO}.git")
+    head = f"{own.partition('/')[0]}:{name}" if fork else name
+    task = env.get("family_id") or env["task_ids"][0].partition("@")[0]
+    prov = env.get("provenance", {})
+    ai = " via ".join(x for x in (prov.get("agent_model"), prov.get("agent_harness")) if x) or "none"
+    template = (root / ".github" / "pull_request_template.md").read_text(encoding="utf-8")
+    body = pr_body(template, {
+        "Task": f"`{task}`",
+        "Method": f"{env['method']['name']} (tags: {', '.join(env['method']['tags']) or 'none'}; training regime: "
+                  f"{env.get('training_regime') or 'not declared'})",
+        "Local check": f"`make preflight AUTHOR={login}` passed, and the verifier reports {_reported(e)}.",
+        "AI assistance": ai,
+    })
+    steps = [["git", "fetch", "-q", remote, "main"]]
+    if new_branch:
+        steps.append(["git", "switch", "-c", name])
+    if mine:
+        steps += [["git", "add", "--", *paths], ["git", "commit", "-q", "-m", f"Submit {sid}", "--", *paths]]
+    steps += [[sys.executable, str(HERE / "synth.py"), "preflight", "--author", login, "--base", base, "--body", body],
+              ["git", "push", "-u", "origin", name],
+              ["gh", "pr", "create", "--repo", REPO, "--base", "main", "--head", head, "--title", f"Submit {sid}",
+               "--body-file", "<body>"]]
+    return {"branch": name, "new_branch": new_branch, "commit": bool(mine), "base": base, "remote": remote,
+            "head": head, "title": f"Submit {sid}", "body": body, "steps": steps}
+
+
+def _shown(cmd):
+    """A step as printed in the plan; preflight's --body is the drafted description shown below it."""
+    if "--body" in cmd:
+        cmd = ["python", "cli/synth.py", *cmd[2:cmd.index("--body")], "--body", "<the description below>"]
+    return " ".join(shlex.quote(str(c)) if c != "<body>" and c != "<the description below>" else c for c in cmd)
+
+
+def cmd_submit(args):
+    login = (args.author or _gh_login() or "").lstrip("@")
+    if not login:
+        sys.exit("cannot tell who will open the pull request: sign in with `gh auth login` or pass --author")
+    plan = submit_plan(ROOT, args.id, login=login, branch=args.branch)
+    print(f"submit {args.id} as @{login}:")
+    for i, cmd in enumerate(plan["steps"], 1):
+        print(f"  {i}. {_shown(cmd)}")
+    print("It stops at the first step that fails, so nothing is pushed unless preflight passes. It never force-pushes.")
+    print(f"\nPull request: {plan['title']}, from {plan['head']} into {REPO} main\n")
+    print(plan["body"])
+    if not args.yes:
+        print("Dry run: nothing was changed. Rerun with --yes to do it.")
+        return 0
+    with tempfile.NamedTemporaryFile("w", suffix=".md", prefix="synth-pr-", delete=False, encoding="utf-8") as f:
+        f.write(plan["body"])
+    try:
+        for cmd in plan["steps"]:
+            cmd = [f.name if c == "<body>" else c for c in cmd]
+            rc = _run(cmd)
+            if rc:
+                print(f"FAILED (exit {rc}): {_shown(cmd)}\nNothing after it ran.")
+                return rc
+    finally:
+        pathlib.Path(f.name).unlink(missing_ok=True)
+    return 0
+
+
 def cmd_hooks(args):
     subprocess.run(["git", "-C", str(ROOT), "config", "core.hooksPath", ".githooks"], check=True)
     print("git now uses .githooks/:")
@@ -1004,6 +1346,14 @@ def main(argv=None):
     p.add_argument("task_id", nargs="?")
     p.add_argument("--json", action="store_true", help="output machine-readable JSON")
     p.set_defaults(fn=cmd_targets)
+
+    p = sub.add_parser("start", help="copy a frontier entry's recipe into a folder, and check that it reproduces")
+    p.add_argument("task_id")
+    p.add_argument("where", nargs="+", metavar="[ENTRY] FOLDER",
+                   help="an entry id (default: the frontier entry with a recipe and the lowest T-count), then a "
+                        "new or empty folder")
+    p.add_argument("--no-check", action="store_true", help="copy only: do not run the recipe and the verifier")
+    p.set_defaults(fn=cmd_start)
 
     p = sub.add_parser("recent", help="list recently merged submissions and recent fieldnotes")
     p.add_argument("--limit", type=_positive_int, default=10, metavar="N",
@@ -1073,6 +1423,13 @@ def main(argv=None):
     p.add_argument("--body", help="the pull-request description, for the prose check")
     p.add_argument("--offline", action="store_true", help="skip the checks that need GitHub or the PR")
     p.set_defaults(fn=cmd_preflight)
+
+    p = sub.add_parser("submit", help="from a verified entry to an open pull request (a dry run without --yes)")
+    p.add_argument("id")
+    p.add_argument("--author", help="GitHub login that opens the pull request (default: the one `gh` is signed in as)")
+    p.add_argument("--branch", help="branch to create (default: submit-<id>), if HEAD is on main")
+    p.add_argument("--yes", action="store_true", help="do it: branch, commit, preflight, push and open the PR")
+    p.set_defaults(fn=cmd_submit)
 
     p = sub.add_parser("hooks", help="install the git hooks (.githooks/pre-commit and pre-push)")
     p.set_defaults(fn=cmd_hooks)

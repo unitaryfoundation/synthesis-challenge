@@ -15,10 +15,11 @@ This README states the rules; the verifier in `verify/` is their binding impleme
 | Have an AI agent work on a task | [the prompt in `SUBMIT.md`](SUBMIT.md#contribute-with-an-ai-agent), then [`AGENTS.md`](AGENTS.md) | `uv run --frozen python cli/synth.py frontier <task id> --json` |
 | Search for a better circuit from tested building blocks | [`research/AUTORESEARCH.md`](research/AUTORESEARCH.md) | `uv run --frozen --group dev python research/example.py <task id>` |
 | Learn what has been tried | the board's entry pages, [`notes/`](notes/) and [`fieldnotes/`](fieldnotes/) | `uv run --frozen python cli/synth.py negatives` |
+| Find a method nobody has tried on a task | [`research/OPEN_PROBLEMS.md`](research/OPEN_PROBLEMS.md) | `uv run --frozen python research/method_tags.py --task <task id>` |
 | Change the verifier, the board or the suite | [`CONTRIBUTING.md`](CONTRIBUTING.md) | `make test` |
 | Cite the challenge | [`CITATION.cff`](CITATION.cff) and [Citing](#citing) | |
 
-The commands need [uv](https://docs.astral.sh/uv/) and, once per clone, `uv sync --frozen --group dev`.
+The commands need [uv](https://docs.astral.sh/uv/) and, once per clone, `uv sync --frozen --group dev`. To install uv on Linux or macOS, run `curl -LsSf https://astral.sh/uv/install.sh | sh`; [its installation page](https://docs.astral.sh/uv/getting-started/installation/) lists the other ways. `make` lists shortcuts for the common commands, such as `make tasks`, `make frontier TASK=<task id>` and `make targets TASK=<task id>`.
 
 ## Tasks
 
@@ -79,7 +80,7 @@ On every task but the two at 100 qubits, the error is the exact one, computed fr
 
 v0.1 ranks circuits for six specific small instances. It does not show how a method scales: a circuit can win by using a property of one small instance that larger members of its family lack. [`fieldnotes/`](fieldnotes/) has a dated note on where this happens.
 
-The board measures unitary, ancilla-light compilation of product-formula-sized circuits. Measurement, feed-forward, catalysis and mixed-unitary (probabilistic) synthesis are outside the gate set, and qubitization or LCU methods do not fit under the 12-qubit cap. Error is measured on the full qubit space, a deliberate worst case: a method that is exact only in the physical particle-number sector gets no credit for that. Receipts also report Toffoli-equivalents, T-count / 4 (the measurement-assisted Toffoli cost; a unitary Toffoli costs 7 T), and a logical space-time volume, total qubits × T-count / 4 (not qubits × depth). They also report the two-qubit gate count and depth, and Pauli layers: the layers of commuting π/8 rotations left when every Clifford is pulled to the end ([arXiv:1808.02892](https://arxiv.org/abs/1808.02892)), which assumes measurement and feed-forward. None of these is ranked.
+The board measures unitary, ancilla-light compilation of product-formula-sized circuits. Measurement, feed-forward, catalysis and mixed-unitary (probabilistic) synthesis are outside the gate set, and qubitization or LCU methods do not fit under the 12-qubit cap. Error is measured on the full qubit space, a deliberate worst case: a method that is exact only in the physical particle-number sector gets no credit for that. Receipts also report Toffoli-equivalents, T-count / 4 (the measurement-assisted Toffoli cost; a unitary Toffoli costs 7 T), and a logical space-time volume, total qubits × T-count / 4 (not qubits × depth). They also report the two-qubit gate count and depth, and Pauli layers: the layers of commuting π/8 rotations left when every Clifford is pulled to the end ([arXiv:1808.02892](https://arxiv.org/abs/1808.02892)), which assumes measurement and feed-forward. None of these is ranked. [The FAQ](FAQ.md#counting) says what the ranked axes stand for on a fault-tolerant machine, and why no physical figure is ranked.
 
 ## A submission
 
@@ -100,7 +101,12 @@ One directory per entry, `submissions/<id>/`, with `<id>` in lowercase `[a-z0-9-
   A family entry has one such file per member instead, `circuit.<member>.txt`.
 - `submission.json`: the common envelope, with your GitHub handle in `authors` (written with its `@`), the task, the method and the SHA-256 of `circuit.txt`. Only the ids listed under `baselines` in `suite/suite.json` are baselines, and only they may set `"baseline": true`.
 
-The baselines under `submissions/baseline-*` are examples of both files, tuned against the verifier. The 11 for single tasks are second-order Trotter with gridsynth rotations. Those for the families, `submissions/baseline-*-chain-suzuki4-*`, are fourth-order Suzuki formulas with one circuit per member; the ones named `-parallel`, `-1-ancilla` and `-2-ancillas` run rotations in parallel, and share them through ancillas. The one named `-bond-blocks` puts the exchange and the field of each Heisenberg bond into one parity-controlled gate, whose words are searched for rather than built from rotations. Those named `-bm4-` or `-o4-` instead of `-suzuki4-` use an optimised fourth-order formula, of Blanes and Moan or of Ostmeyer, which has a smaller error for the same number of rotations.
+The baselines under `submissions/baseline-*` are examples of both files, tuned against the verifier. `baselines` in `suite/suite.json` lists them all.
+
+- **The v0.1 single tasks:** second-order Trotter with gridsynth rotations.
+- **Stretched N₂,** `submissions/baseline-n2-stretched-10q-layered*`: a two-rate second-order Trotter formula with diagonalised groups in parallel layers. The ones named `-pairs` pair equal rotations by parity, and the ones named `-1-ancilla` copy parities to an ancilla.
+- **The two 100-qubit tasks,** `submissions/baseline-*-100q-*-certified`: fourth-order product formulas, Suzuki's and Blanes and Moan's, with gridsynth words, certified by the commutator bound.
+- **The families:** `submissions/baseline-*-chain-suzuki4-*` are fourth-order Suzuki formulas with one circuit per member. The ones named `-parallel`, `-1-ancilla` and `-2-ancillas` run rotations in parallel, and share them through ancillas. The ones named `-bond-blocks` put the exchange and the field of each Heisenberg bond into one parity-controlled gate, whose words are searched for rather than built from rotations. Those named `-bm4-` or `-o4-` instead of `-suzuki4-` use an optimised fourth-order formula, of Blanes and Moan or of Ostmeyer, which has a smaller error for the same number of rotations.
 
 ### Clifford+Rz circuits
 
@@ -136,7 +142,7 @@ A submission pull request adds exactly one new `submissions/<id>/` directory (pl
 - prose: the PR body and notes cite only paths a reader can open, and no line the PR adds, and no commit message, names an organisation repository that isn't listed as public (by `unitaryfoundation/<name>`, a `<name>#<number>` reference, or a few known private names checked by hash). A bare name outside those forms is the contributor's responsibility;
 - validator integrity: every trusted file matches `verify/validator_manifest.json`.
 
-It then verifies each added submission with the base branch's verifier and suite. Every path except `submissions/` needs a code owner's review. A change to a trusted path (`verify/`, `site/`, `suite/`, `schemas/`, `calibration/`, `.github/`, `.githooks/`, `.python-version`, `pyproject.toml`, `uv.lock`, `conftest.py`) also re-pins the manifest (`python3 verify/check_validator_integrity.py --update`) in the same pull request: the manifest check is a review signal that shows exactly which trusted files changed, and code-owner review of that diff is what accepts it. A planned check that goes missing from `main` fails every pull request rather than being skipped.
+It then verifies each added submission with the base branch's verifier and suite. Every path except `submissions/` needs a code owner's review. A change to a trusted path (`verify/`, `site/`, `suite/`, `schemas/`, `calibration/`, `.github/`, `.githooks/`, `.python-version`, `pyproject.toml`, `uv.lock`, `conftest.py`) also re-pins the manifest (`uv run --frozen python verify/check_validator_integrity.py --update`) in the same pull request: the manifest check is a review signal that shows exactly which trusted files changed, and code-owner review of that diff is what accepts it. A planned check that goes missing from `main` fails every pull request rather than being skipped.
 
 ## Layout
 

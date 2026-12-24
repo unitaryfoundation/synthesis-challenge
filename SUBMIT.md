@@ -20,6 +20,8 @@ Two commands show what others have done, offline, from your local checkout:
 - `cli/synth.py recent` lists the last merged entries, with their figures and methods, and the newest fieldnotes. `--limit N` changes how many.
 - `cli/synth.py negatives --task <task id>` prints what the fieldnotes on that task found, and what would make a retry worthwhile. It also prints the notes that name no task, since those are about the whole suite.
 
+[`research/OPEN_PROBLEMS.md`](research/OPEN_PROBLEMS.md) lists, per task, method families the rules admit that no entry has tried, each with a paper to start from and a reason it may fail.
+
 If an idea did not beat the frontier, a [fieldnote](#write-ups-and-fieldnotes-optional) is the better contribution: it saves others from repeating it.
 
 ## Contribute with an AI agent
@@ -40,8 +42,10 @@ Find a cheaper Clifford+T circuit for this Synthesis Challenge task.
 3. Propose two or three approaches, with the gain you expect from each, and wait for my choice.
 4. Build the circuit as a gate list. Check it with `uv run --frozen python cli/synth.py new ... --dry-run`.
    Only the verifier's receipt counts: do not report a figure it did not print.
-5. If the circuit advances the frontier, write the entry and notes/<id>.md, commit on a new branch, and
-   run `make preflight AUTHOR=<login>`. Show me the result before you open a pull request.
+5. If the circuit advances the frontier, write the entry and notes/<id>.md, then run
+   `uv run --frozen python cli/synth.py submit <id> --author <login>`. It prints the branch, commit, preflight,
+   push and pull request it would make, and changes nothing. Show me its output, and rerun it with `--yes` only
+   after I agree.
 6. If it does not, draft a fieldnote on what was tried and why it fell short.
 ```
 
@@ -72,7 +76,9 @@ uv run --frozen python cli/synth.py frontier <task id>
 uv run --frozen python cli/synth.py new <task id> <id> --gates gates.json --author @you --method "what you did" --tag trotter-product --training-regime general
 ```
 
-To convert an OpenQASM 2.0 file to a JSON gate list directly, run `python cli/synth.py import-qasm circuit.qasm --out gates.json`.
+To start from the recipe of an entry on the frontier, run `uv run --frozen python cli/synth.py start <task id> [<entry id>] <folder>`: it copies the recipe into the folder, checks that it rebuilds the entry, and writes the gate list `new` takes (see [`research/AUTORESEARCH.md`](research/AUTORESEARCH.md)).
+
+To convert an OpenQASM 2.0 file to a JSON gate list directly, run `uv run --frozen python cli/synth.py import-qasm circuit.qasm --out gates.json`.
 
 Or build a gate list and let the verifier write the file:
 
@@ -134,7 +140,7 @@ uv run --frozen python cli/synth.py check-rz <task id> --gates rotations.json
 - `method.tags` must come from `method_tags` in `suite/suite.json`, the pinned list of method filters; `other` covers anything it lacks.
 - `authors` must include the GitHub account that opens the pull request. A maintainer filing on someone's behalf adds themselves as a co-author.
 - Only the baselines listed in `suite/suite.json` may set `"baseline": true`.
-- The file must be written exactly as `json.dumps(doc, indent=1, ensure_ascii=False)` writes it, plus a final newline; `python verify/check_submissions_format.py --fix` rewrites it that way.
+- The file must be written exactly as `json.dumps(doc, indent=1, ensure_ascii=False)` writes it, plus a final newline; `uv run --frozen python verify/check_submissions_format.py --fix` rewrites it that way.
 - If an AI model or tool helped, name it in `provenance.agent_model` and `provenance.agent_harness`, not in `authors`.
 - `training_regime` is required for a new entry. It says what you chose by looking at this task's own unitary or error, including by running the verifier:
   - `"general"`: nothing, or only the number of steps and one rotation precision shared by the whole circuit. Everything else follows from a rule that applies unchanged to other Hamiltonians. Example: a standard fourth-order Suzuki formula, with the precision loosened until the circuit only just passes.
@@ -143,6 +149,7 @@ uv run --frozen python cli/synth.py check-rz <task id> --gates rotations.json
   - Merged entries keep what they declared before this rule, so some that would now be `"general"` say `"instance_specific"`.
   - The board shows the value as self-reported, filters on it and exports it in `leaderboard.json`. Below a task's frontier it names the lowest T-count and T-depth among the baselines and the entries that declare `"general"`, as an unranked comparison, unless the frontier holds only those. The value never affects the ranking.
 - `provenance` decides how the board marks your entry's source, which never affects its rank. A public web address with a full commit hash is marked `declared-source`, as your claim and not as checked. Without both, the entry is marked `unpublished`. If nothing is public, write `"unpublished"` in both fields. A merged [recipe](recipes/README.md) changes the mark to `recipe`, the only one the tests check. `leaderboard.json` exports the mark as `source_status`.
+- `builds_on` is optional: a list of the ids of entries already on the board that yours builds on, such as `"builds_on": ["hubbard-1x4-8q-dst-splitting-mitm"]` for a circuit that starts from that entry's. Your entry page links to each one, and each one's page links back to yours. Name only baselines and entries merged before yours; the board drops any other id. It is a board-only field: the verifier and the pull-request checks do not read it, and the board ignores the whole field, with a warning in its build log, unless it is a non-empty list of entry ids. Nothing checks the claim, and it never affects the ranking. Credit an outside source, such as a paper or another repository, in `method.name` or your write-up instead.
 - The method, any self-reported numbers and the provenance are shown on the board as declared by you. Everything ranked is recomputed by the verifier.
 
 ### Family entries
@@ -212,6 +219,8 @@ Pass `BASE=<ref>` (or `--base <ref>` on `cli/synth.py preflight` / `format`) to 
 
 ## 5. Open the pull request
 
+`cli/synth.py submit <id>` does sections 4 and 5 in one command. It prints its plan and the drafted description, filled from `.github/pull_request_template.md` with the task, method, figures and `provenance`, and changes nothing. With `--yes` it runs the plan, stopping at the first step that fails: a branch `submit-<id>` if you are on `main`, a commit of `submissions/<id>/` and `notes/<id>.md`, `preflight` as the login that opens the pull request, then a push to `origin` and `gh pr create` against this repository, also from a fork. It refuses to run with uncommitted changes outside the entry, and never force-pushes.
+
 The pull request checks refuse a PR that:
 - adds more than one submission, or changes any file outside its own `submissions/<id>/` (plus optional `notes/<id>.md`);
 - changes an existing submission (entries are immutable once merged, so a correction is a new id);
@@ -245,6 +254,6 @@ A [family entry](#family-entries) has a figure on each axis at each size, the wo
 
 Entries are judged in merge order alone, against the baselines and the significant records merged before them. If two pull requests on the same task are open together, the one merged first counts: if it is a significant record, the other is measured against it too, however early its circuit was written.
 
-Maintainers merge through GitHub's merge queue, which runs the checks once more on your pull request merged with `main`. If the queue drops it (most often because an identical circuit merged first), the pull request page says so. The failing run is under the Actions tab, filtered by the `merge_group` event; no diagnosis comment is posted for it.
+Maintainers merge a pull request directly once its checks pass; there is no merge queue. If something has merged on your task since your checks ran, a maintainer may run them again first, and the duplicate check then refuses a circuit that is already on `main`. Before you ask for a merge, pull `main` and run `cli/synth.py frontier <task id>` again: if a merged entry now matches or beats yours, it adds nothing.
 
 The suite is at `0.3.0`, so a new submission names `0.3.0` in `challenge_version` and in the `@` suffix of each entry in `task_ids`, for a v0.1 task as for a family. Entries merged earlier, which name `0.2.0`, `0.1.0` or `0.1.0-draft`, stay valid.

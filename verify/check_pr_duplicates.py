@@ -61,6 +61,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -398,6 +399,22 @@ def verdict(found, pr_number, prs, on_base=()):
     return code, lines
 
 
+def read_capped(path, cap):
+    """The bytes of a regular file of at most `cap` bytes, read without following a final symlink.
+
+    Raises OSError for anything else, before reading more than `cap` + 1 bytes: the verifier refuses a larger
+    circuit anyway, and this check should not spend memory on one first.
+    """
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    with os.fdopen(fd, "rb") as f:
+        if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+            raise OSError("not a regular file")
+        data = f.read(cap + 1)
+    if len(data) > cap:
+        raise OSError(f"over the verifier's {cap}-byte cap for a circuit")
+    return data
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--root", default=os.path.dirname(_HERE), help="the submitted checkout (default: this repository)")
@@ -422,8 +439,7 @@ def main(argv=None):
     mine = {}
     for path in changed:
         try:
-            with open(os.path.join(args.root, path), "rb") as f:
-                mine[path] = f.read()
+            mine[path] = read_capped(os.path.join(args.root, path), layout.MAX_CIRCUIT_BYTES)
         except OSError as e:
             print(f"could not read {path} ({e}); failing closed")
             return 1

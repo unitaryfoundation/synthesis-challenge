@@ -600,3 +600,31 @@ def test_the_callers_repository_is_left_untouched(repo, tmp_path, monkeypatch, c
     monkeypatch.delenv("GIT_DIR")
     assert state() == before
     assert stores and not any(os.path.exists(s) for s in stores), "the throwaway repository is deleted"
+
+
+def test_main_refuses_an_oversized_circuit_without_reading_it(repo, monkeypatch, capsys):
+    """The working tree's circuit is a sparse file of a gibibyte: refused at the verifier's cap, at once."""
+    _fake_github(monkeypatch, {}, {})
+    with open(os.path.join(repo, "submissions/alice-1/circuit.txt"), "r+b") as f:
+        f.truncate(2 ** 30)
+    started = time.monotonic()
+    rc = D.main(["--root", repo, *_ARGS])
+    out = capsys.readouterr().out
+    assert rc == 1 and f"over the verifier's {layout.MAX_CIRCUIT_BYTES}-byte cap" in out, out
+    assert time.monotonic() - started < 5
+
+
+def test_main_refuses_a_circuit_that_is_a_symlink(repo, monkeypatch, capsys):
+    _fake_github(monkeypatch, {}, {})
+    path = os.path.join(repo, "submissions/alice-1/circuit.txt")
+    os.replace(path, path + ".real")
+    os.symlink("circuit.txt.real", path)
+    assert D.main(["--root", repo, *_ARGS]) == 1
+    assert "could not read submissions/alice-1/circuit.txt" in capsys.readouterr().out
+
+
+def test_read_capped_reads_at_most_the_cap(tmp_path):
+    (tmp_path / "c").write_bytes(b"x" * 100)
+    assert D.read_capped(str(tmp_path / "c"), 100) == b"x" * 100
+    with pytest.raises(OSError, match="cap"):
+        D.read_capped(str(tmp_path / "c"), 99)

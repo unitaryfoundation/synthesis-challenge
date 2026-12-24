@@ -67,8 +67,8 @@ from collections import namedtuple
 from importlib.metadata import version
 
 import numpy as np
-from scipy.linalg import expm
-from scipy.optimize import minimize_scalar
+# scipy is imported where it is used (target_unitary and the phase search): it takes about two seconds, and the
+# CLI's subcommands that never simulate a circuit should not wait for it.
 
 import certified
 import envelope_schema
@@ -850,6 +850,8 @@ def target_unitary(task: dict) -> np.ndarray:
     if cached is not None:
         return cached
     H = hamiltonian_matrix(task["system_qubits"], task["terms"])
+    from scipy.linalg import expm
+
     U = expm(-1j * H * task["t"])
     if task["controlled"]:
         dim_sys = 1 << task["system_qubits"]
@@ -894,6 +896,8 @@ def phase_invariant_isometry_error(V_mat: np.ndarray, idx: np.ndarray, U_tgt: np
 
     M = U_tgt.conj().T @ U_sub
     base_term = gram + I_tgt  # = 2I up to floating-point unitarity drift
+
+    from scipy.optimize import minimize_scalar
 
     def err_at(phi: float) -> float:
         phase = complex(math.cos(phi), -math.sin(phi))

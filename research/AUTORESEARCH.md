@@ -25,7 +25,7 @@ uv run --frozen python cli/synth.py recent
 uv run --frozen python cli/synth.py negatives --task lattice-evolution.hubbard-1x4-8q-controlled-t0.28-eps1e-3
 ```
 
-Read `notes/<id>.md` for each frontier entry, and the fieldnotes `negatives` names. Then write down one idea and the gain you expect. If a fieldnote already closed it, meet its condition for a retry or pick another.
+Read `notes/<id>.md` for each frontier entry, and the fieldnotes `negatives` names. [`OPEN_PROBLEMS.md`](OPEN_PROBLEMS.md) lists method families nobody has tried on each task. Then write down one idea and the gain you expect. If a fieldnote already closed it, meet its condition for a retry or pick another.
 
 ## 3. Build with the kit
 
@@ -59,6 +59,8 @@ print(errors.check(task, circuit))
 - **Order of work:** settle the formula with `formula_error`, which needs no synthesis. Then loosen the precision until the circuit only just passes. Passing is not monotone in the precision, so look a little past the first failure.
 - **Precision:** axis words (`paired`, and every controlled task) take seconds per angle at 1e-5 and much longer below that.
 - **What the kit leaves out:** it does not merge the Cliffords of neighbouring groups, search term orders or words, or build entries for the 100-qubit tasks, whose formulas [`baselines/baselines.py`](../baselines/baselines.py) writes.
+
+To start from the code that leads a task instead, `uv run --frozen python cli/synth.py start <task id> [<entry id>] <folder>` copies a frontier entry's [recipe](../recipes/README.md) into a new folder, by default the one with the lowest T-count, with a `build.py` that writes `gates.json` (or `formula.json`) for `new`. It then runs the recipe and the verifier, to show that the copy reproduces the entry byte for byte before you change it. When no frontier entry has a recipe, it says so and lists the entries' notes.
 
 ## 4. Check it
 

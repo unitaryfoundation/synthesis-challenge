@@ -4,6 +4,8 @@
 #   adapted: synthesis paths; tests for code entries, circuit tiers, repro/, .dem and citations dropped; immutability, one-directory and layout tests added
 """The submission scope check: one new submissions/<id>/ per PR, and never trusted code with it."""
 
+import os
+import pathlib
 import subprocess
 
 import pytest
@@ -364,3 +366,56 @@ def test_a_baseline_must_be_a_regular_file(tmp_path, capsys):
     subprocess.run(["git", "commit", "-qam", "link"], cwd=root, check=True)
     assert S.main(["--root", root, "--base", base, "--author", "boss", "--maintainers", "boss"]) == 1
     assert "regular, non-executable" in capsys.readouterr().out
+
+
+# -- the workflow's trusted_changed flag (issue 253) ---------------------------
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+
+def _scope_step():
+    """The shell script of pr-checks.yml's 'classify changed paths' step."""
+    lines = (ROOT / ".github" / "workflows" / "pr-checks.yml").read_text().splitlines()
+    start = next(i for i, line in enumerate(lines) if line.strip() == "id: scope")
+    run = next(i for i in range(start, len(lines)) if lines[i].strip() == "run: |")
+    indent = len(lines[run + 1]) - len(lines[run + 1].lstrip())
+    body = []
+    for line in lines[run + 1:]:
+        if line.strip() and len(line) - len(line.lstrip()) < indent:
+            break
+        body.append(line[indent:])
+    return "\n".join(body) + "\n"
+
+
+def _workflow_flags(tmp_path, change):
+    """Run the step on a PR that makes `change`, as GitHub would, and return the outputs it writes."""
+    files = {**BASE, "verify/check_submission_scope.py": (ROOT / "verify/check_submission_scope.py").read_text(),
+             "verify/layout.py": (ROOT / "verify/layout.py").read_text()}
+    root, base = _repo(tmp_path, files, change)
+    subprocess.run(["git", "update-ref", "refs/remotes/origin/main", base], cwd=root, check=True)
+    out, summary = tmp_path / "output", tmp_path / "summary"
+    env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), "EVENT": "pull_request", "BASE": "main",
+           "GITHUB_OUTPUT": str(out), "GITHUB_STEP_SUMMARY": str(summary)}
+    subprocess.run(["bash", "-e", "-c", _scope_step()], cwd=root, env=env, check=True, capture_output=True)
+    return dict(line.split("=", 1) for line in out.read_text().split())
+
+
+@pytest.mark.parametrize("path", [*(p + "x.txt" for p in S.CRITICAL_PREFIXES), *sorted(S.CRITICAL_FILES),
+                                  "README.md", "tests/test_x.py", "research/x.md", "cli/synth.py"])
+def test_the_workflow_runs_the_sweep_exactly_for_the_paths_the_scope_check_calls_trusted(tmp_path, path):
+    flags = _workflow_flags(tmp_path, {path: "changed\n"})
+    assert flags == {"data_only": "false", "trusted_changed": "true" if S.is_critical(path) else "false"}
+
+
+def test_a_submission_alone_is_data_only_in_the_workflow(tmp_path):
+    assert _workflow_flags(tmp_path, _entry("alice-1")) == {"data_only": "true", "trusted_changed": "false"}
+
+
+def test_trusted_changed_prints_the_tier(tmp_path, capsys):
+    root, base = _repo(tmp_path, BASE, {"site/build.py": "x\n"})
+    assert S.main(["--root", root, "--base", base, "--trusted-changed"]) == 0
+    assert capsys.readouterr().out == "true\n"
+    (tmp_path / "again").mkdir()
+    root, base = _repo(tmp_path / "again", BASE, {"README.md": "# s\n"})
+    assert S.main(["--root", root, "--base", base, "--trusted-changed"]) == 0
+    assert capsys.readouterr().out == "false\n"

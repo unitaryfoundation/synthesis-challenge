@@ -83,6 +83,9 @@ def leaderboard_rows(board):
             "numerical_upper_bound": err.get("numerical_upper_bound"),
             "authors": [str(a) for a in env.get("authors", [])] if isinstance(env.get("authors"), list) else [],
             "merge_index": e.get("merge_index"),
+            "builds_on": list(e.get("builds_on") or []),
+            "built_on_by": list(e.get("built_on_by") or []),
+            "first_with_tags": list(e.get("first_with_tags") or []),
             "merged_at": e.get("merged_at"),
             **dict.fromkeys(FAMILY_FIELDS),
             "scored": board["tasks"][tid]["task"]["role"] == "scored" if tid in board["tasks"] else None,
@@ -96,7 +99,8 @@ def leaderboard_rows(board):
 def leaderboard_json(board):
     return json.dumps({"challenge": SITE_NAME, "suite_version": board["suite"]["version"],
                        "status": board["suite"].get("status"), "draft": board["suite"].get("status") != "frozen",
-                       "significance_bar": board["suite"]["significance_bar"], "entries": leaderboard_rows(board)},
+                       "significance_bar": board["suite"]["significance_bar"], "entries": leaderboard_rows(board),
+                       "contributors": board.get("contributors") or []},
                       indent=1, sort_keys=True) + "\n"
 
 
@@ -111,6 +115,8 @@ def leaderboard_csv(board):
         r["authors"] = " ".join(r.get("authors", []))
         r["badges"] = " ".join(r.get("badges", []))
         r["method_tags"] = " ".join(r.get("method_tags", []))
+        for k in ("builds_on", "built_on_by", "first_with_tags"):
+            r[k] = " ".join(r[k])
         r["worst_at_size"] = " ".join(r["worst_at_size"])
         # A leading =, +, - or @ would be read as a formula by a spreadsheet.
         for k, v in r.items():
@@ -167,6 +173,12 @@ def llms_txt(board):
              "  (`source_status` is `recipe` when this repository's tests rebuild the circuit, `declared-source` when "
              "the submitter names a public repository and commit, which the board does not check, and `unpublished` otherwise. "
              "The `declared_source_*` fields are the submitter's own words.)",
+             "  (`builds_on` lists the entries the submitter says this one builds on, kept only when each was on the "
+             "board first; `built_on_by` is the same links read the other way. `first_with_tags` lists the method "
+             "tags for which this is the first valid entry on its task or family that a maintainer confirmed uses "
+             "them. None of them is ranked.)",
+             f"- Contributors, with what credits each: {SITE_URL}/contributors.html, and `contributors` in "
+             "leaderboard.json",
              f"- Rules: {SITE_URL}/rules.html",
              f"- Source and submissions: {REPO_ROOT}", "", "## Tasks", ""]
     lines += [f"- {tid}: {SITE_URL}/tasks/{tid}.html" for tid in board["tasks"]]

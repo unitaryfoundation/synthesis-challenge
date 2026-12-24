@@ -26,6 +26,7 @@ import hashlib
 import json
 import os
 import pathlib
+import stat
 import sys
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -57,6 +58,12 @@ TRUSTED = (
 # the frontier, every repository check and any data they read) and site/ (the
 # board builder, which ranks entries on main), recursively.
 TRUSTED_GLOBS = (".github/**", ".githooks/**", "calibration/**", "schemas/**", "verify/**", "site/**")
+# The most bytes a trusted file may have. The largest today is uv.lock, under 400 KB. A pull request
+# could add a file of gigabytes under a trusted directory, and this check reads every trusted file,
+# so it stops at the cap instead of reading the rest.
+MAX_TRUSTED_FILE_BYTES = 16 * 1024 * 1024
+_CHUNK = 1024 * 1024
+
 # Never pinned: the manifest itself, and caches.
 UNTRACKED = ("verify/validator_manifest.json",)
 UNTRACKED_PARTS = ("__pycache__",)
@@ -117,23 +124,57 @@ def _manifest_path(root):
     return os.path.join(root, "verify", "validator_manifest.json")
 
 
-def _sha256(root, filename):
-    with open(os.path.join(root, filename), "rb") as f:
-        return hashlib.sha256(f.read()).hexdigest()
+class TooLarge(OSError):
+    """A trusted file over MAX_TRUSTED_FILE_BYTES."""
+
+
+def _sha256(root, filename, cap=None):
+    """The SHA-256 of a regular file, read without following a final symlink and at most `cap` + 1 bytes of it.
+
+    Raises TooLarge for a file over the cap, and OSError for one that is not a regular file.
+    """
+    cap = MAX_TRUSTED_FILE_BYTES if cap is None else cap
+    fd = os.open(os.path.join(root, filename), os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    with os.fdopen(fd, "rb") as f:
+        info = os.fstat(f.fileno())
+        if not stat.S_ISREG(info.st_mode):
+            raise OSError(f"{filename} is not a regular file")
+        if info.st_size > cap:
+            raise TooLarge(f"{filename} is {info.st_size} bytes, over the {cap}-byte cap for a trusted file")
+        digest, read = hashlib.sha256(), 0
+        while chunk := f.read(min(_CHUNK, cap + 1 - read)):
+            read += len(chunk)
+            if read > cap:  # it grew after the size was read
+                raise TooLarge(f"{filename} is over the {cap}-byte cap for a trusted file")
+            digest.update(chunk)
+        return digest.hexdigest()
+
+
+def _hashes(root):
+    """({file: SHA-256} of the trusted files that can be read, {file: why not} of those over the cap)."""
+    hashes, refused = {}, {}
+    for fn in trusted_files(root):
+        if not _safe_regular_file(root, fn):
+            continue
+        try:
+            hashes[fn] = _sha256(root, fn)
+        except TooLarge as e:
+            refused[fn] = str(e)
+    return hashes, refused
 
 
 def current_hashes(root=_ROOT):
-    return {fn: _sha256(root, fn) for fn in trusted_files(root) if _safe_regular_file(root, fn)}
+    return _hashes(root)[0]
 
 
 def update(root=_ROOT):
     expected = trusted_files(root)
-    hashes = current_hashes(root)
+    hashes, refused = _hashes(root)
     missing = [fn for fn in expected if fn not in hashes]
     if missing:
         print("FAIL: cannot re-pin an incomplete trusted validation closure:")
         for fn in missing:
-            print(f"  - {fn}: missing from tree")
+            print(f"  - {refused.get(fn) or f'{fn}: missing from tree'}")
         return 1
     manifest = {
         "_comment": (
@@ -178,7 +219,7 @@ def check(root=_ROOT):
         for fn in malformed:
             print(f"  - {fn!r}: {pinned[fn]!r}")
         return 1
-    cur = current_hashes(root)
+    cur, refused = _hashes(root)
     expected = trusted_files(root)
     # Checking another tree (--root) means this checker's trusted list is the
     # base branch's and the manifest is the other tree's. A change that grows
@@ -199,7 +240,9 @@ def check(root=_ROOT):
         expected = tuple(dict.fromkeys(expected + base_files))
     for fn in expected:
         if fn not in cur:
-            if _is_safe_relpath(fn) and _has_symlink_component(root, fn):
+            if fn in refused:
+                drift.append(refused[fn])
+            elif _is_safe_relpath(fn) and _has_symlink_component(root, fn):
                 drift.append(f"{fn}: symlink is not allowed for a trusted file")
             else:
                 # Removing a trusted file is never silent: it fails here, and a
@@ -217,7 +260,7 @@ def check(root=_ROOT):
         if _has_symlink_component(root, fn):
             drift.append(f"{fn}: symlink is not allowed in the manifest")
             continue
-        if foreign and _safe_regular_file(root, fn) and _sha256(root, fn) == pinned[fn]:
+        if foreign and _safe_regular_file(root, fn) and _pinned_hash(root, fn) == pinned[fn]:
             notes.append(f"{fn}: added to the trusted list by this change")
         else:
             drift.append(f"{fn}: pinned but no longer in the trusted list")
@@ -235,6 +278,13 @@ def check(root=_ROOT):
         return 1
     print(f"ok: trusted validation stack matches the pin ({len(expected)} files)")
     return 0
+
+
+def _pinned_hash(root, fn):
+    try:
+        return _sha256(root, fn)
+    except OSError:
+        return None
 
 
 def main(argv):
