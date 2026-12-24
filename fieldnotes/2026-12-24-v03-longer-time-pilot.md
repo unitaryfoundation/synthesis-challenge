@@ -76,13 +76,19 @@ So these tasks already separate second order from fourth, and Suzuki's formula f
 
 A 10-qubit member at a longer time would therefore lose its second ancilla, or need a cheaper verifier.
 
-**C5, tuning: not reached.** It was to confirm a candidate that passed the rest. TUNED
+**C5, tuning: not reached.** It was to confirm a candidate that passed the rest. As a check of the estimates, the three best formulas were synthesized at the point that came closest, 8-qubit Hubbard at U = 2 and t = 2.77. The same tuner was used for each, over two step counts, and the verifier passed all three:
+
+- BM4, 7 steps: T-count 26,480, T-depth 10,554, against an estimate of 25,802.
+- O4, 9 steps: 28,492 and 11,254, against 27,930.
+- BM6, 5 steps: 29,984 and 11,906, against 30,464.
+
+So the order and the gaps are close to those of the sweep: O4 is 8% behind BM4 and BM6 13%, while one more step of BM4 costs about 13%.
 
 ## What this does not show
 
 - That the ranking of real entries behaves the same way. The leading entries on the older tasks fit their angles, and `fieldnotes/2026-12-23-high-precision-clifford-rz.md` found fits that drop part of a step. That blurs whole steps in a way no textbook formula does. It was not tested at longer times.
 - Rankings by T-depth, or among circuits with ancillas.
-- The T-count of any formula to better than several percent. Two formulas closer than that cannot be told apart here, but the size of one step does not depend on the model.
+- The T-count of any formula to better than several percent, outside those three circuits. Two formulas closer than that cannot be told apart here, but the size of one step does not depend on the model.
 - Molecules, controlled evolution, or methods other than product formulas.
 
 ## What would make a retry worthwhile
