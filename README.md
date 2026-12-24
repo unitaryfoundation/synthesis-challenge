@@ -18,7 +18,7 @@ This README states the rules; the verifier in `verify/` is their binding impleme
 | Change the verifier, the board or the suite | [`CONTRIBUTING.md`](CONTRIBUTING.md) | `make test` |
 | Cite the challenge | [`CITATION.cff`](CITATION.cff) and [Citing](#citing) | |
 
-The commands need [uv](https://docs.astral.sh/uv/) and, once per clone, `uv sync --frozen --group dev`.
+The commands need [uv](https://docs.astral.sh/uv/) and, once per clone, `uv sync --frozen --group dev`. To install uv on Linux or macOS, run `curl -LsSf https://astral.sh/uv/install.sh | sh`; [its installation page](https://docs.astral.sh/uv/getting-started/installation/) lists the other ways. `make` lists shortcuts for the common commands, such as `make tasks`, `make frontier TASK=<task id>` and `make targets TASK=<task id>`.
 
 ## Tasks
 
@@ -141,7 +141,7 @@ A submission pull request adds exactly one new `submissions/<id>/` directory (pl
 - prose: the PR body and notes cite only paths a reader can open, and no line the PR adds, and no commit message, names an organisation repository that isn't listed as public (by `unitaryfoundation/<name>`, a `<name>#<number>` reference, or a few known private names checked by hash). A bare name outside those forms is the contributor's responsibility;
 - validator integrity: every trusted file matches `verify/validator_manifest.json`.
 
-It then verifies each added submission with the base branch's verifier and suite. Every path except `submissions/` needs a code owner's review. A change to a trusted path (`verify/`, `site/`, `suite/`, `schemas/`, `calibration/`, `.github/`, `.githooks/`, `.python-version`, `pyproject.toml`, `uv.lock`, `conftest.py`) also re-pins the manifest (`python3 verify/check_validator_integrity.py --update`) in the same pull request: the manifest check is a review signal that shows exactly which trusted files changed, and code-owner review of that diff is what accepts it. A planned check that goes missing from `main` fails every pull request rather than being skipped.
+It then verifies each added submission with the base branch's verifier and suite. Every path except `submissions/` needs a code owner's review. A change to a trusted path (`verify/`, `site/`, `suite/`, `schemas/`, `calibration/`, `.github/`, `.githooks/`, `.python-version`, `pyproject.toml`, `uv.lock`, `conftest.py`) also re-pins the manifest (`uv run --frozen python verify/check_validator_integrity.py --update`) in the same pull request: the manifest check is a review signal that shows exactly which trusted files changed, and code-owner review of that diff is what accepts it. A planned check that goes missing from `main` fails every pull request rather than being skipped.
 
 ## Layout
 
