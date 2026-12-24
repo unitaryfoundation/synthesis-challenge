@@ -42,7 +42,6 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(ROOT / "verify"))
 sys.path.insert(0, str(HERE))
-import check_rz  # noqa: E402
 import entry_figures  # noqa: E402
 import frontier  # noqa: E402
 import frontmatter  # noqa: E402
@@ -672,6 +671,8 @@ def _positive_int(text):
 
 
 def cmd_check_rz(args):
+    import check_rz  # here, not at the top: it needs scipy, which the other subcommands never load
+
     if args.task_id in _family_ids():
         members = verify.load_family(verify.load_suite(), args.task_id)["members"]
         sys.exit(f"{args.task_id} is a family: check one member at a time, by its task id:\n"

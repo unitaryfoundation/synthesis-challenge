@@ -378,6 +378,7 @@ NAV = (
     ("index.html", "Board"),
     ("significant-records.html", "Significant records"),
     ("fieldnotes.html", "Fieldnotes"),
+    ("contributors.html", "Contributors"),
     ("rules.html", "Rules"),
     ("faq.html", "FAQ"),
     ("references.html", "References"),

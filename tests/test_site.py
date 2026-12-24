@@ -309,7 +309,7 @@ def test_tag_filter_badges_regime_notes_and_fieldnotes(tmp_path, smoke_circuit, 
     entry_html = (out / "entries" / "alpha-entry.html").read_text()
     assert "<h2>Verified badges</h2>" in entry_html
     assert "general (self-reported)" in entry_html
-    assert "<h2>Write-up</h2>" in entry_html and "<b>Trotter</b>" in entry_html
+    assert "<h2 id=write-up>Write-up</h2>" in entry_html and "<b>Trotter</b>" in entry_html
     assert "<script>alert(2)</script>" not in entry_html
 
     # Fieldnotes page: rendered & escaped; orphan note does not create a page or crash

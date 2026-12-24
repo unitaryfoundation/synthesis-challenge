@@ -443,3 +443,14 @@ def test_the_first_command_passes(commands, page_id, tmp_path):
     words = [str(tmp_path / w) if before == "--out" else w for before, w in zip(["", *commands[page_id]], commands[page_id])]
     done = subprocess.run([sys.executable, *words], cwd=verify.ROOT, capture_output=True, text=True)
     assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_a_scheduled_workflow_runs_every_first_command():
+    """first-commands.yml sets SYNTH_FIRST_COMMANDS and splits the commands over its matrix, each once (issue 256)."""
+    text = (verify.ROOT / ".github" / "workflows" / "first-commands.yml").read_text()
+    assert "  schedule:\n    - cron: " in text and "  workflow_dispatch:\n" in text
+    assert 'SYNTH_FIRST_COMMANDS: "1"' in text and "tests/test_site_problems.py::test_the_first_command_passes" in text
+    listed = re.search(r"^        shard: \[(.+)\]$", text, re.M).group(1).split(", ")
+    assert listed == [f"{k}/{len(listed)}" for k in range(1, len(listed) + 1)]
+    select = re.search(r"\$\(\(i % n\)\) -eq \$\(\(k - 1\)\)", text)
+    assert select and "k=${SHARD%/*} n=${SHARD#*/}" in text
