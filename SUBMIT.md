@@ -245,6 +245,6 @@ A [family entry](#family-entries) has a figure on each axis at each size, the wo
 
 Entries are judged in merge order alone, against the baselines and the significant records merged before them. If two pull requests on the same task are open together, the one merged first counts: if it is a significant record, the other is measured against it too, however early its circuit was written.
 
-Maintainers merge through GitHub's merge queue, which runs the checks once more on your pull request merged with `main`. If the queue drops it (most often because an identical circuit merged first), the pull request page says so. The failing run is under the Actions tab, filtered by the `merge_group` event; no diagnosis comment is posted for it.
+Maintainers merge a pull request directly once its checks pass; there is no merge queue. If something has merged on your task since your checks ran, a maintainer may run them again first, and the duplicate check then refuses a circuit that is already on `main`. Before you ask for a merge, pull `main` and run `cli/synth.py frontier <task id>` again: if a merged entry now matches or beats yours, it adds nothing.
 
 The suite is at `0.3.0`, so a new submission names `0.3.0` in `challenge_version` and in the `@` suffix of each entry in `task_ids`, for a v0.1 task as for a family. Entries merged earlier, which name `0.2.0`, `0.1.0` or `0.1.0-draft`, stay valid.
