@@ -1,0 +1,32 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.2.0",
+ "track_id": "lattice-evolution",
+ "task_ids": [
+  "lattice-evolution.heisenberg-chain-100q-t0.4-eps1e-3@0.2.0"
+ ],
+ "submission_id": "heisenberg-chain-100q-fitted-splitting",
+ "authors": [
+  "@MathysRennela"
+ ],
+ "method": {
+  "name": "fourth-order palindromic splitting with weights fitted to this Hamiltonian's commutator bound (6 steps, order 6)",
+  "tags": [
+   "higher-order-product",
+   "commuting-groups"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "sha256": "953dae41b5bb9776af3c71463fd4d8f02a290e8a82d679f881821c2f1fc41962"
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "DeepSeek V4.1 Flash",
+  "agent_harness": "OpenCode"
+ },
+ "training_regime": "instance_specific"
+}
