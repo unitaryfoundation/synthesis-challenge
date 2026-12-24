@@ -424,6 +424,16 @@ dl.facts .hint{{color:#666;margin-left:8px}}
 .sizekey svg{{width:26px;height:10px;vertical-align:middle;margin-right:6px}}
 .lead{{font-weight:700}}
 .eq{{font-family:'Cambria Math','STIX Two Math',Georgia,serif;font-size:1.08em}}
+.problem{{border:1px solid #e5e5e5;border-radius:10px;padding:4px 18px 12px;margin:18px 0}}
+.problem h2{{margin-top:10px}}
+.problem dl.facts{{gap:8px 16px;line-height:1.55}}
+.problem pre{{background:var(--soft);border:1px solid #e5e5e5;border-radius:8px;padding:10px 12px;font-size:13px;margin:6px 0}}
+.problem pre.command{{white-space:pre;overflow-x:auto}}
+.problem pre.terms{{max-height:320px;overflow:auto}}
+.problem p.hint{{font-size:13px;color:#666;margin:0 0 6px}}
+@media(max-width:560px){{.problem{{padding:4px 12px 10px}}
+.problem dl.facts{{grid-template-columns:minmax(0,1fr);gap:0}}
+.problem dl.facts dd{{margin-bottom:10px}}}}
 .about{{display:block;color:var(--mut);font-size:12px;font-weight:400}}
 .nobr{{white-space:nowrap}}
 a.term{{color:inherit;text-decoration:underline dotted;text-underline-offset:3px}}

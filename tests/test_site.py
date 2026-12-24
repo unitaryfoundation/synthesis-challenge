@@ -935,7 +935,9 @@ def test_every_task_and_family_has_a_readable_name_and_no_raw_formula(built):
     home = (out / "index.html").read_text()
     for tid in [*board["tasks"], *board["families"]]:
         assert f"<p class=taskid><code>{tid}</code></p>" in home
-    assert "e<sup>&minus;iHt</sup>" in home and " 1 baselines" not in home
+    assert " 1 baselines" not in home
+    for page in [*(out / "tasks").glob("*.html"), *(out / "families").glob("*.html")]:
+        assert "e<sup>&minus;iHt</sup>" in page.read_text(), page
     for path in out.rglob("*.html"):
         assert "e^{" not in path.read_text(), path
 
