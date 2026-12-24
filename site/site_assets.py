@@ -450,8 +450,9 @@ dl.glossary dt:target,h2:target{{background:#fff59d}}
  background:#eef7f2;color:{EXACT};border:1px solid #b8e3cd;white-space:nowrap;margin:1px 2px 1px 0}}
 .tagpill{{display:inline-block;padding:1px 6px;border-radius:4px;font-size:11px;
  background:#f4f4f6;color:#444;border:1px solid #e0e0e6;white-space:nowrap;margin:1px 2px}}
-table.board .recipe{{font-size:11px;font-weight:400;white-space:nowrap;padding:1px 6px;border-radius:4px;
- border:1px solid #b8e3cd}}
+table.board .recipe,table.board .source{{font-size:11px;font-weight:400;white-space:nowrap;padding:1px 6px;
+ border-radius:4px;border:1px solid #b8e3cd}}
+table.board .source{{border:1px dashed #bbb;color:#666}}
 .reference{{font-size:14px;color:#444;overflow-wrap:anywhere}}
 .tagfilter{{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 12px;align-items:center}}
 .tagfilter button{{font-size:12px;padding:3px 9px;border-radius:999px;border:1px solid #ccc;

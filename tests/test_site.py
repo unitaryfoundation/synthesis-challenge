@@ -1066,6 +1066,7 @@ def test_the_declared_regime_and_a_recipe_change_no_ranked_figure(tmp_path, smok
         rows = json.loads((tmp_path / f"{name}-site" / "leaderboard.json").read_text())["entries"]
         for r in rows:
             assert r.pop("training_regime") == (regime if r["submission_id"] == "alpha-entry" else None)
+            assert r.pop("source_status") == ("recipe" if recipe and r["submission_id"] == "alpha-entry" else "declared-source")
         page = (tmp_path / f"{name}-site" / "tasks" / f"{SMOKE}.html").read_text()
         assert ("class=recipe" in page) is recipe
         tb = board["tasks"][SMOKE]
@@ -1073,6 +1074,48 @@ def test_the_declared_regime_and_a_recipe_change_no_ranked_figure(tmp_path, smok
                 [tb[k] for k in ("frontier", "cells", "significance_frontier")],
                 {s: (e["level"], e["board_advancing"], e["badges"]) for s, e in board["entries"].items()})
     assert ranked("a", "general", True) == ranked("b", "instance_specific", False)
+
+
+@pytest.mark.parametrize("repository, revision, status", [
+    ("https://example.org/bob/repo", "0" * 40, "declared-source"),
+    ("https://example.org/bob/repo", "a" * 64, "declared-source"),
+    ("https://example.org/bob/repo", "main", "unpublished"),
+    ("https://example.org/bob/repo", "0" * 7, "unpublished"),
+    ("https://example.org/bob/repo", "unpublished", "unpublished"),
+    ("https://localhost/repo", "0" * 40, "unpublished"),
+    ("javascript:alert(1)//example.org/x", "0" * 40, "unpublished"),
+    ("bob's laptop", "0" * 40, "unpublished"),
+    ("unpublished", "unpublished", "unpublished"),
+    (None, None, "unpublished"),
+    (["https://example.org/bob/repo"], 7, "unpublished"),
+])
+def test_an_entry_is_marked_as_rebuilt_declared_or_unpublished(built, repository, revision, status):
+    _, board = built
+    e = board["entries"]["alpha-entry"]
+    env = {**e["envelope"], "provenance": {"source_repository": repository, "source_revision": revision}}
+
+    def shown(**more):
+        entry = {**e, "envelope": env, **more}
+        one = {**board, "entries": {"alpha-entry": entry}}
+        (row,) = site_exports.leaderboard_rows(one)
+        return row, site_pages.entry_row(entry), site_pages.entry_page(one, "alpha-entry")
+    row, line, page = shown()
+    assert row["source_status"] == status
+    assert row["declared_source_repository"] == (repository if isinstance(repository, str) else None)
+    assert row["declared_source_revision"] == (revision if isinstance(revision, str) else None)
+    assert f"class='source {status}'" in line and "class=recipe" not in line
+    assert "<h2 id=no-recipe>" in page and ("The board does not check" in page) == (status == "declared-source")
+    # A script that the tests run counts, whatever the submitter declares.
+    for more, script in (({"has_recipe": True}, "recipes/alpha-entry.py"), ({"baseline": True}, "baselines/baselines.py")):
+        row, line, page = shown(**more)
+        assert row["source_status"] == "recipe" and "id=no-recipe" not in page
+        assert f"/{script}'" in line and "class='source" not in line
+
+
+def test_the_rules_page_defines_every_source_status(built):
+    rules = (built[0] / "rules.html").read_text()
+    for status, text in site_data.SOURCE_STATUS.items():
+        assert f"<code>{status}</code>" in rules and site_pages.esc(text) in rules
 
 
 def test_a_recipe_is_linked_and_told_apart_from_what_the_submitter_declares(built):
