@@ -14,7 +14,7 @@ https://github.com/unitaryfoundation/synthesis-challenge/issues/285 asks whether
 
 Known by then: the issue, the family frontiers, and the ramps of O4 and BM4 in `spikes/high_precision.py`. No error of a fitted formula had been computed.
 
-**Shape.** A symmetric formula given by a palindromic list of R ramps, R even, run as one step over the member's whole time, on the groups the leaders use: bond blocks on Heisenberg, and on Hubbard the even hopping, odd hopping and on-site groups with the smallest in the middle (`spikes/paired_rotations.py`). Every weight is free apart from the ramps adding up to 1; no order condition is imposed. Fits start from whole steps of O4 or BM4 with the same R. R runs over 16 to 30.
+**Shape.** A symmetric formula given by a palindromic list of R ramps, R even, run as one step over the member's whole time, on the groups the leaders use: bond blocks on Heisenberg, and on Hubbard the even hopping, odd hopping and on-site groups with the smallest in the middle (`spikes/paired_rotations.py`). Every weight is free apart from the ramps adding up to 1; no order condition is imposed. Fits start from whole steps of O4, BM4, Y6 and BM6 with at most R ramps, padded in the middle with passes of length zero. R runs over 16 to 30.
 
 **Training sets, never a scored member.**
 
