@@ -1568,7 +1568,7 @@ HEADLINE = [
     ('h10', 1024, dict(design='multilevel', slack=1, direct=True, lk1=_st(3), lk_level=_st(4))),
     ('n2', 1024, dict(design='batched', m=8, order=0)),
     ('n2', 1024, _hash('complement', 0, 9, _st(3, mono=True), _st(3, mono=True), seed=0)),
-    ('n2', 1024, _hash('balanced', 2, 9, _st(4, mono=True), _st(3, mono=True), seed=0)),
+    ('n2', 1024, _hash('balanced', 3, 9, _st(4, mono=True), _st(3, mono=True), seed=4, tries=40)),
     ('n2', 1024, dict(design='multilevel', slack=1, direct=True, lk1=_st(3), lk_level=_st(4))),
     ('h10', 4096, _hash('complement', 0, 11, _st(4, mono=True), _st(4, mono=True), seed=0)),
     ('h10', 4096, _hash('balanced', 3, 11, _st(4, mono=True), _st(4, mono=True), seed=0)),

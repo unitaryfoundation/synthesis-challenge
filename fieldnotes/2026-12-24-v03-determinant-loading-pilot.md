@@ -94,8 +94,8 @@ balanced bits, a = 3                     297,  125, 318   253,   59, 261
 fewest ANDs                     H10, s = 1,024    N2, s = 1,024     H10, s = 4,096    N2, s = 4,096
 batched                         1664, 1664, 9     1664, 1664, 9     7684, 7684, 11    7681, 7681, 11
 complementary coordinates        310,   77, 280    310,   77, 280    712,  128, 618    712,  128, 618
-balanced bits                    275,   59, 294    275,   59, 294    622,  127, 519    622,  127, 519
-  (largest a with a table)        a = 2             a = 2             a = 3             a = 3
+balanced bits                    275,   59, 294    253,   59, 261    622,  127, 519    622,  127, 519
+  (largest a with a table)        a = 2             a = 3             a = 3             a = 3
 multilevel hashing              1379,   84, 509   1349,   81, 507   not run           not run
 ```
 
@@ -113,14 +113,14 @@ The molecule enters only through d, through how many balanced bits exist, and th
 
 **Random lists from the same sector.** `python spikes/det_pilot.py controls` draws 1,024 strings at random from each molecule's symmetry sector, with and without spin-flip pairs.
 
-The columns: d; balanced bits found; hash pairs for which the greedy finds a table with 512 buckets in 20 s, without and with three balanced bits; the fewest ANDs at b = 9, with the largest a for which the tuning found a table.
+The columns: d; balanced bits found; hash pairs for which the greedy finds a table with 512 buckets in 20 s, without and with three balanced bits; the fewest ANDs at b = 9, with the largest a for which the tuning found a table. The tuning tries three hash seeds; for the N2 molecule, marked *, a fifth seed finds the table with three balanced bits that those three miss.
 
 ```
 s = 1,024                  d   bits   a = 0       a = 3      fewest ANDs
 H8 molecule               13   3      324/947     11/2168    253, 59, 261   a = 3
 H8 random                 13   3      345/992      3/2261    253, 59, 261   a = 3
 H8 random, spin-closed    13   3      316/990      9/2298    253, 59, 261   a = 3
-N2 molecule               15   3      286/1076     1/2346    275, 59, 294   a = 2
+N2 molecule               15   3      286/1076     1/2346    253, 59, 261   a = 3 *
 N2 random                 15   3      185/1105     0/2347    253, 59, 261   a = 3
 N2 random, spin-closed    15   3      215/1105     1/2374    275, 59, 294   a = 2
 H10 molecule              17   3      186/936      1/2273    275, 59, 294   a = 2
@@ -129,8 +129,8 @@ H10 random, spin-closed   17   3      209/1472     0/3381    275, 59, 294   a = 
 ```
 
 - **Same structure:** every list has its sector's d and three balanced bits.
-- **Same circuits:** a random list reaches the molecule's figures every time. For N2 it does better, by finding a table with three balanced bits that the molecule's search missed.
-- **Luck, not structure:** with three balanced bits, tables are rare for every list, and whether the tuning finds one is a matter of search luck.
+- **Same circuits:** a random list reaches the molecule's figures every time, and the molecule never does better than its random lists.
+- **Luck, not structure:** with three balanced bits, tables are rare for every list, and whether a few seeds find one is a matter of search luck. Three seeds missed N2's table, and a fifth found it in 0.1 s. For H10, another session found none in 182 seeds of 40 tries.
 - **Smaller tables:** with 256 buckets the greedy finds no table for any list.
 - **Conclusion:** the molecular lists give no advantage that a random list of the sector does not have.
 
@@ -155,7 +155,7 @@ A better table may exist. By a count of descriptions it is not ruled out for ran
 
 - **1. Two published methods on the frontier: fail.** In the frontier of all designs, batched holds one point, the corner with the fewest ancillas. Every other point is complementary coordinates with balanced bits, a variant of one published design. Among the published designs alone, complementary coordinates dominates hash and displace and multilevel hashing at every point.
 - **2. A modest effort beats the best published circuit by 5%: pass, but not through the chemistry.**
-  - **The gains:** balanced bits beat the tuned published frontier by the stricter test at s = 1,024 and 4,096. H8 gets 253 against 310 ANDs, 18% fewer, with 7% fewer ancillas and less depth. H10 and N2 get 275 against 310, 11%. At s = 4,096 it is 622 against 712, 13%.
+  - **The gains:** balanced bits beat the tuned published frontier by the stricter test at s = 1,024 and 4,096. H8 gets 253 against 310 ANDs, 18% fewer, with 7% fewer ancillas and less depth. N2 gets the same 253 against 310. H10, for which no table with three balanced bits was found, gets 275, 11%. At s = 4,096 it is 622 against 712, 13%.
   - **At s = 256** the gain in ANDs is 10% for H8, 7% for N2 and 4.5% for H10. H10's is under the bar, though other points of its frontier clear it.
   - **Why it does not count for this task:** the idea is a hashing trick that works as well on random lists, and so are the twisted buckets. Li et al.'s algorithm 4.2 already uses hash values as label bits, though with labels that leave gaps.
 - **3. A plain lookup does not win: pass.** The plain design loads c from k, then erases k with a unary iteration keyed on c, which skips the empty subtrees. It takes (3705, 3705, 26) for H8 and (4479, 4479, 30) for N2, and batched beats it on every figure.
