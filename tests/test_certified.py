@@ -5,6 +5,7 @@ import math
 import pathlib
 import sys
 
+import mpmath
 import numpy as np
 import pytest
 import scipy.linalg
@@ -69,16 +70,9 @@ def test_the_word_error_is_the_distance_from_the_rotation_up_to_a_phase():
     assert certified.word_error(word, 0.15) <= 1e-8
 
 
-def test_the_certificate_bounds_the_true_error_of_the_circuit():
-    """On six qubits the circuit the formula stands for can be built: every word between a Clifford.
-
-    A word is a I + b Z + c X + d Y. A Clifford that maps Z on its qubit to the term's string P maps X to some
-    string Q that anticommutes with P, and Y = i X Z to i Q P, which gives the gadget without building the Clifford.
-    """
-    task = small_task()
+def _circuit_error(f, task):
+    """The phase-invariant spectral distance of the circuit a formula stands for from e^{-iHt}, built as matrices."""
     n = task["target_qubits"]
-    f = small_formula(task, steps=3, precision=1e-4)
-    cert = certified.certify(f, task)
     mats = {k: np.array(v, dtype=complex) for k, v in certified._GATE.items()}
     eye = np.eye(2 ** n, dtype=complex)
     step = eye
@@ -98,7 +92,19 @@ def test_the_certificate_bounds_the_true_error_of_the_circuit():
     U = scipy.linalg.expm(-1j * task["t"] * hamiltonian_matrix(n, task["terms"]))
     ph = np.sort(np.angle(np.linalg.eigvals(U.conj().T @ np.linalg.matrix_power(step, f.steps))))
     arc = 2 * math.pi - float(np.max(np.diff(np.concatenate([ph, [ph[0] + 2 * math.pi]]))))
-    exact = 2 * math.sin(arc / 4)
+    return 2 * math.sin(arc / 4)
+
+
+def test_the_certificate_bounds_the_true_error_of_the_circuit():
+    """On six qubits the circuit the formula stands for can be built: every word between a Clifford.
+
+    A word is a I + b Z + c X + d Y. A Clifford that maps Z on its qubit to the term's string P maps X to some
+    string Q that anticommutes with P, and Y = i X Z to i Q P, which gives the gadget without building the Clifford.
+    """
+    task = small_task()
+    f = small_formula(task, steps=3, precision=1e-4)
+    cert = certified.certify(f, task)
+    exact = _circuit_error(f, task)
     assert 0 < exact <= cert["certified_error"]
     assert cert["certified_error"] == pytest.approx(cert["formula_bound"] + cert["word_error"])
 
@@ -241,3 +247,131 @@ def test_an_order_is_refused_where_it_would_be_ignored(order, monkeypatch, capsy
     with pytest.raises(SystemExit):
         baselines.main()
     assert "--order needs --family or --certified" in capsys.readouterr().err
+
+
+def _exact_bound(factors, H, order):
+    """formula_bound in exact rational arithmetic, without any allowance: what the doubles approximate."""
+    from fractions import Fraction
+    X = [{}] + [None] * (order - 1)
+    rest = Fraction(0)
+
+    def commutator(B, A):
+        out = {}
+        for (x1, z1), cb in B.items():
+            for (x2, z2), ca in A.items():
+                if certified._anticommute(x1, z1, x2, z2):
+                    x3, z3 = x1 ^ x2, z1 ^ z2
+                    e = ((x1 & z1).bit_count() + (x2 & z2).bit_count() - (x3 & z3).bit_count()
+                         + 2 * (z1 & x2).bit_count()) % 4
+                    out[(x3, z3)] = out.get((x3, z3), 0) + (2 if e == 1 else -2) * cb * ca
+        return out
+
+    for B in ({k: Fraction(c) for k, c in f.items()} for f in factors):
+        new = [None if x is None else dict(x) for x in X]
+        for m, x in enumerate(X):
+            ad = x
+            for q in range(1, order - m + 1):
+                if not ad:
+                    break
+                ad = commutator(B, ad)
+                if m + q == order:
+                    rest += sum(abs(c) for c in ad.values()) / math.factorial(q)
+                elif ad:
+                    new[m + q] = new[m + q] or {}
+                    for k, c in ad.items():
+                        new[m + q][k] = new[m + q].get(k, 0) + c / math.factorial(q)
+        for k, c in B.items():
+            new[0][k] = new[0].get(k, 0) + c
+        X = new
+    for k, c in H.items():
+        X[0][k] = X[0].get(k, 0) - c
+    rows = [sum(abs(c) for c in (x or {}).values()) for x in X] + [rest]
+    return sum(c / (m + 1) for m, c in enumerate(rows))
+
+
+def test_the_bound_allows_for_the_rounding_of_coefficients_that_cancel():
+    """Large coefficients that cancel lose digits that the bound needs; the allowance grows with them (issue 251).
+
+    Q = Z0..Z5 commutes with every term, so three rotations about it, by 2^54, pi/2 and -2^54, multiply to one by
+    pi/2. In doubles 2^54 + pi/2 rounds to 2^54, so the sum of the three is 0, the formula looks exactly like the
+    good one, and a relative allowance on the bound misses the extra rotation: the circuit is -iQ times the good
+    one at every step, an error of sqrt 2 after an odd number of steps.
+    """
+    task = small_task()
+    good = small_formula(task, steps=7)
+    assert certified.certify(good, task)["certified_error"] <= task["epsilon"]
+    big = 2.0 ** 54
+    assert big + math.pi / 2 - big == 0.0
+    # The word must be good, or the word check refuses the formula and the bound is never tested. 2 big reduced
+    # mod 2 pi in doubles is off by about 0.8 rad, so reduce it exactly.
+    with mpmath.workdps(60):
+        theta = float(mpmath.fmod(2 * mpmath.mpf(big), 2 * mpmath.pi))
+    word = "".join(verify.GATE_LETTER[g] for g in baselines.GridSynth().synthesize_rz(theta, 1e-9))
+    inverse = "".join({"T": "t", "t": "T", "S": "s", "s": "S"}.get(ch, ch) for ch in reversed(word))
+    assert certified.word_error(word, big) < 1e-8 and certified.word_error(inverse, -big) < 1e-8
+    q = (0, 0b111111)
+    f = good.factors
+    bad = certified.Formula(good.steps, good.order, [f[0] + [(*q, big, word)], f[1] + [(*q, math.pi / 2, "Z")],
+                                                      f[2] + [(*q, -big, inverse)], *f[3:]])
+    certified.structure(bad, task)
+    assert _circuit_error(good, task) < 1e-3 < 1.0 < _circuit_error(bad, task)
+    cert = certified.certify(bad, task)
+    # The words are within 1e-8, so only the bound can refuse this formula. A relative allowance passed it at 5e-4.
+    assert cert["certified_error"] > task["epsilon"], cert
+    assert cert["formula_bound"] > 1.0 and cert["word_error"] < 1e-3
+    # What the old allowance passed: the same bound as the good formula, times 1 + 1e-9.
+    factors = [{(x, z): c for x, z, c, _ in fac} for fac in bad.factors]
+    H = {k: c / bad.steps for k, c in certified.hamiltonian(task).items()}
+    old = math.fsum(c / (m + 1) for m, c in enumerate(
+        certified.formula_rows(factors, H, bad.order, certified._Work(10 ** 8)))) * (1 + 1e-9)
+    assert bad.steps * old < 1e-3
+    # Exactly, the three rotations leave Q with a coefficient of pi/2 in F(0) - H t / r.
+    assert _exact_bound(factors, H, 3) > math.pi / 2
+
+
+def _cancelling_case(seed):
+    """Random commuting factors on three qubits, and a string Q that commutes with all of them, whose coefficients
+    b, s and -b in three factors cancel to s exactly but to what doubles make of (b + s) - b in H."""
+    rng = np.random.default_rng(seed)
+    q = (0, 0b111)
+    strings = [(x, z) for x in range(8) for z in range(8)
+               if x | z and (x, z) != q and not certified._anticommute(x, z, *q)]
+    factors = []
+    for _ in range(int(rng.integers(3, 6))):
+        factor = {}
+        for k in rng.permutation(len(strings))[:4]:
+            x, z = strings[k]
+            if all(not certified._anticommute(x, z, *other) for other in factor):
+                factor[(x, z)] = float(rng.normal() * 0.1)
+        factors.append(factor)
+    H = {}
+    for factor in factors:
+        for k, c in factor.items():
+            H[k] = H.get(k, 0.0) + c + float(rng.normal() * 1e-4)
+    b, small = float(rng.uniform(1, 10) * 10.0 ** rng.integers(4, 17)), float(rng.normal() * 1e-2)
+    for factor, c in zip(factors, (b, small, -b)):
+        factor[q] = c
+    H[q] = (b + small) - b
+    return factors, H
+
+
+@pytest.mark.parametrize("seed", range(30))
+def test_the_bound_is_above_its_exact_value_when_large_coefficients_cancel(seed):
+    factors, H = _cancelling_case(seed)
+    for order in (1, 2, 3):
+        assert certified.formula_bound(factors, H, order, certified._Work(10 ** 8)) >= _exact_bound(factors, H, order)
+
+
+def test_a_coefficient_that_overflows_fails_the_certificate():
+    task = small_task()
+    good = small_formula(task, steps=7)
+    q = (0, 0b111111)
+    huge = certified.Formula(good.steps, good.order, [good.factors[0] + [(*q, 1.5e308, "")],
+                                                       good.factors[1] + [(*q, 1.5e308, "")], *good.factors[2:]])
+    cert = certified.certify(huge, task)
+    assert cert["certified_error"] == math.inf and not cert["certified_error"] <= task["epsilon"]
+
+
+def test_the_word_allowance_grows_with_the_word():
+    assert certified.word_slack("") == certified.WORD_SLACK
+    assert certified.word_slack("HT" * 100) == pytest.approx(certified.WORD_SLACK + 1600 * certified.U)
