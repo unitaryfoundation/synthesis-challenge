@@ -31,7 +31,7 @@ Decide which one you are making before you act.
    - A circuit that an existing entry matches or beats on all three is valid, but it adds nothing; don't file it. The one exception is a public compiler run as it is and declared `"general"`, at most one entry per compiler and task.
    - Never file a circuit that is already there, whether byte for byte or with two-qubit gates on disjoint qubits listed in another order: the duplicate check refuses it.
 6. **Install hooks and run the pull-request checks locally:** `uv run --frozen python cli/synth.py hooks` enables `.githooks/pre-commit` (fast offline check on staged submission layout, canonical JSON, and circuit grammar) and `.githooks/pre-push` (offline preflight). Commit and run `make preflight AUTHOR=<login of whoever will open the PR>`. The duplicate check calls the GitHub API, so it needs `gh` signed in.
-7. **Open the pull request** with the template in `.github/pull_request_template.md`. The prose check reads the description: cite only paths that exist in this repository.
+7. **Open the pull request** with the template in `.github/pull_request_template.md`, or let `python cli/synth.py submit <id>` draft it: it changes nothing without `--yes`. The prose check reads the description: cite only paths that exist in this repository.
 
 ## What you must not do
 

@@ -466,6 +466,8 @@ details.fieldnote{{margin:10px 0}}
 .fieldnote summary .fnmeta{{display:block;margin:4px 0 0 18px}}
 .fieldnote[open] summary{{margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid #e5e5e5}}
 .fnmeta{{font-size:12.5px;color:#666;margin:0 0 10px}}
+.contributor{{margin:22px 0}}
+.contributor h2{{font-size:18px;margin:0 0 4px}}
 /* The shared narrow-screen card layout (each cell labelled by data-label), without the desktop cells' padding and
    borders. Everything in a card wraps, so that no page is wider than a phone. */
 @media(max-width:820px){{
@@ -479,4 +481,14 @@ table.board td:first-child{{min-width:0;font-weight:700}}
 h1,h2,h3,main p,dl.facts dd,code,.note,.fieldnote{{overflow-wrap:anywhere}}
 dl.facts dd{{min-width:0;margin-left:0}}
 .note pre,.fieldnote pre{{overflow-x:auto}}
+/* A Markdown table scrolls sideways in its own box on a narrow screen, so it never widens the page. Its cells wrap
+   only at spaces: breaking a figure anywhere would squeeze each column to one character. */
+.mdtable{{overflow-x:auto;max-width:100%;margin:10px 0}}
+.mdtable table{{border-collapse:collapse;font-size:14px}}
+.mdtable th,.mdtable td{{padding:5px 14px 5px 0;text-align:left;vertical-align:top;border-bottom:1px solid #e5e5e5;
+ overflow-wrap:normal}}
+.mdtable th{{border-bottom-color:#bbb}}
+.mdtable code{{overflow-wrap:normal}}
+.mdtable .r{{text-align:right;font-variant-numeric:tabular-nums}}
+.mdtable .c{{text-align:center}}
 """

@@ -85,6 +85,8 @@ def figures(dirs, suite, *, only=None):
     found = {d: stored[k] for d, k in keys.items() if k in stored}
     missing = [d for d in dirs if d not in found]
     if missing:
+        # Always, and on stderr: piped, in CI or for an agent, a silent wait of minutes would look like a hang.
+        print(f"checking {len(missing)} entries; the next run reuses the results", file=sys.stderr, flush=True)
         fresh = dict(zip(missing, _check(missing, suite, tasks_by_id), strict=True))
         found.update(fresh)
         # Keyed on the files as they were before the check: if one changed meanwhile, keep nothing.
@@ -96,8 +98,6 @@ def _check(dirs, suite, tasks_by_id):
     processes = min(MAX_PROCESSES, os.cpu_count() or 1, len(dirs))
     if len(dirs) < PARALLEL_FROM or processes < 2:
         return [structural_entry(d, suite, tasks_by_id) for d in dirs]
-    if sys.stderr.isatty():
-        print(f"checking {len(dirs)} entries; the next run reuses the results", file=sys.stderr, flush=True)
     n = len(dirs)
     with concurrent.futures.ProcessPoolExecutor(processes) as pool:
         return list(pool.map(structural_entry, dirs, [suite] * n, [tasks_by_id] * n))

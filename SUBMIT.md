@@ -42,8 +42,10 @@ Find a cheaper Clifford+T circuit for this Synthesis Challenge task.
 3. Propose two or three approaches, with the gain you expect from each, and wait for my choice.
 4. Build the circuit as a gate list. Check it with `uv run --frozen python cli/synth.py new ... --dry-run`.
    Only the verifier's receipt counts: do not report a figure it did not print.
-5. If the circuit advances the frontier, write the entry and notes/<id>.md, commit on a new branch, and
-   run `make preflight AUTHOR=<login>`. Show me the result before you open a pull request.
+5. If the circuit advances the frontier, write the entry and notes/<id>.md, then run
+   `uv run --frozen python cli/synth.py submit <id> --author <login>`. It prints the branch, commit, preflight,
+   push and pull request it would make, and changes nothing. Show me its output, and rerun it with `--yes` only
+   after I agree.
 6. If it does not, draft a fieldnote on what was tried and why it fell short.
 ```
 
@@ -147,6 +149,7 @@ uv run --frozen python cli/synth.py check-rz <task id> --gates rotations.json
   - Merged entries keep what they declared before this rule, so some that would now be `"general"` say `"instance_specific"`.
   - The board shows the value as self-reported, filters on it and exports it in `leaderboard.json`. Below a task's frontier it names the lowest T-count and T-depth among the baselines and the entries that declare `"general"`, as an unranked comparison, unless the frontier holds only those. The value never affects the ranking.
 - `provenance` decides how the board marks your entry's source, which never affects its rank. A public web address with a full commit hash is marked `declared-source`, as your claim and not as checked. Without both, the entry is marked `unpublished`. If nothing is public, write `"unpublished"` in both fields. A merged [recipe](recipes/README.md) changes the mark to `recipe`, the only one the tests check. `leaderboard.json` exports the mark as `source_status`.
+- `builds_on` is optional: a list of the ids of entries already on the board that yours builds on, such as `"builds_on": ["hubbard-1x4-8q-dst-splitting-mitm"]` for a circuit that starts from that entry's. Your entry page links to each one, and each one's page links back to yours. Name only baselines and entries merged before yours; the board drops any other id. It is a board-only field: the verifier and the pull-request checks do not read it, and the board ignores the whole field, with a warning in its build log, unless it is a non-empty list of entry ids. Nothing checks the claim, and it never affects the ranking. Credit an outside source, such as a paper or another repository, in `method.name` or your write-up instead.
 - The method, any self-reported numbers and the provenance are shown on the board as declared by you. Everything ranked is recomputed by the verifier.
 
 ### Family entries
@@ -215,6 +218,8 @@ make preflight AUTHOR=<your-github-login>
 Pass `BASE=<ref>` (or `--base <ref>` on `cli/synth.py preflight` / `format`) to override the detected base ref. When running `preflight` on a branch that already has an open pull request, `cli/synth.py preflight` auto-detects the open PR number via `gh` and excludes it from the duplicate check; pass `PR=<N>` (or `--pr-number <N>`) to specify it explicitly.
 
 ## 5. Open the pull request
+
+`cli/synth.py submit <id>` does sections 4 and 5 in one command. It prints its plan and the drafted description, filled from `.github/pull_request_template.md` with the task, method, figures and `provenance`, and changes nothing. With `--yes` it runs the plan, stopping at the first step that fails: a branch `submit-<id>` if you are on `main`, a commit of `submissions/<id>/` and `notes/<id>.md`, `preflight` as the login that opens the pull request, then a push to `origin` and `gh pr create` against this repository, also from a fork. It refuses to run with uncommitted changes outside the entry, and never force-pushes.
 
 The pull request checks refuse a PR that:
 - adds more than one submission, or changes any file outside its own `submissions/<id>/` (plus optional `notes/<id>.md`);
