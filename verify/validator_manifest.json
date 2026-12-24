@@ -49,7 +49,7 @@
     "verify/pr_diagnosis_comment.py": "b6c0bd5fca8755c6529efbb19c118c4f598cd795b31e8e559a58f2fac7ac88c4",
     "verify/run_pr_checks.py": "ca00c72c11699cf1fe512bcc5df74f5fd4e343e4399bb89623e875defd934a94",
     "verify/shards.py": "db92ede72b153e6cffe0ca5469e4d3fb197a8088778fb0f52baee4381059308d",
-    "verify/verify.py": "e6c20eb3f7054e677b5ee3eae8c2d634eca51e54f126cad485b8b4b66ae298f8",
+    "verify/verify.py": "96f238625936c6bdb76b4ae3e410542096451d648b0432ecdfcff5db63115bae",
     "verify/verify_changed.py": "9a3653ba679cdb3574b9b7548857fe232380303304499c02cbf53586f046e367",
     "verify/worker_pool.py": "c83c875333c9273fca96e0fec43e75019dbe240fc949a97f8f09adaed51b0f11",
     "site/build.py": "73afce8bd6d2f14a68049d7779b2312bc16bdff8796e7685ac90d3362b611a67",
