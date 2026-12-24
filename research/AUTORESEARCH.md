@@ -14,9 +14,10 @@ Run the commands from the repository root, after `git pull` on main and `uv sync
 uv run --frozen python cli/synth.py tasks
 uv run --frozen python cli/synth.py frontier lattice-evolution.hubbard-1x4-8q-controlled-t0.28-eps1e-3
 uv run --frozen python cli/synth.py targets lattice-evolution.hubbard-1x4-8q-controlled-t0.28-eps1e-3
+uv run --frozen python cli/synth.py history lattice-evolution.hubbard-1x4-8q-controlled-t0.28-eps1e-3
 ```
 
-`frontier` lists the entries no other entry beats, and `targets` the T-count and T-depth a new one has to reach.
+`frontier` lists the entries no other entry beats, and `targets` the T-count and T-depth a new one has to reach. `history` replays the entries in merge order, as the board does, and gives each one's level, training regime and the witness of each significant record.
 
 ## 2. See what was tried
 
