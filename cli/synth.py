@@ -41,6 +41,7 @@ ROOT = HERE.parent
 sys.path.insert(0, str(ROOT / "verify"))
 sys.path.insert(0, str(HERE))
 import check_rz  # noqa: E402
+import entry_figures  # noqa: E402
 import frontier  # noqa: E402
 import frontmatter  # noqa: E402
 import layout  # noqa: E402
@@ -122,6 +123,17 @@ def _tracked_submission_ids(root):
     return {p.split("/")[1] for p in proc.stdout.split("\0") if p.count("/") == 2}
 
 
+def _committed_dirs(root):
+    """The directories of the committed submissions under `root`, by id."""
+    subs_dir = pathlib.Path(root) / "submissions"
+    if not subs_dir.is_dir():
+        return []
+    tracked = _tracked_submission_ids(root)
+    return [d for d in sorted(subs_dir.iterdir())
+            if verify.SUBMISSION_ID_RE.fullmatch(d.name) and d.is_dir() and not d.is_symlink()
+            and (tracked is None or d.name in tracked)]
+
+
 def _scan_task_entries(root=ROOT, task_id=None):
     """Exact (t_count, t_depth, ancillas) of the committed entries under `root`, by task.
 
@@ -133,55 +145,18 @@ def _scan_task_entries(root=ROOT, task_id=None):
     main passed the full verifier in CI.
     """
     suite = verify.load_suite()
-    tasks_by_id = {}
-    for meta in suite["tasks"]:
-        tid = meta["id"]
-        if task_id is not None and tid != task_id:
-            continue
-        t, _ = verify.load_task(tid)
-        tasks_by_id[tid] = t
-    by_task = {tid: [] for tid in tasks_by_id}
-    subs_dir = pathlib.Path(root) / "submissions"
-    if not subs_dir.is_dir():
-        return by_task
-    tracked = _tracked_submission_ids(root)
-    for d in sorted(subs_dir.iterdir()):
-        sid = d.name
-        if not verify.SUBMISSION_ID_RE.fullmatch(sid) or d.is_symlink() or not d.is_dir():
-            continue
-        if tracked is not None and sid not in tracked:
-            continue
-        entry = _structural_task_entry(d, suite, tasks_by_id)
-        if entry:
-            by_task[entry["task_id"]].append(entry)
-    return by_task
+    wanted = [t["id"] for t in suite["tasks"] if task_id in (None, t["id"])]
+    return _by_target(root, suite, wanted)
 
 
-def _structural_task_entry(d, suite, tasks_by_id):
-    """One entry on a task of `tasks_by_id`, on the terms of _scan_task_entries, or None."""
-    sid = d.name
-    raw_env = verify._read_regular(d / verify.ENVELOPE_FILE, verify.MAX_ENVELOPE_BYTES, verify.ENVELOPE_FILE)
-    raw = verify._read_regular(d / verify.CIRCUIT_FILE, verify.MAX_CIRCUIT_BYTES, verify.CIRCUIT_FILE)
-    if isinstance(raw_env, str) or isinstance(raw, str):
-        return None
-    artifact = verify.sha256_bytes(raw)
-    try:
-        env = verify.parse_strict_json(raw_env)
-        circuit = verify.parse_circuit_text(raw)
-        task = tasks_by_id.get(circuit["task_id"])
-        if task is None or verify.check_envelope(env, sid, circuit, artifact, suite):
-            return None
-        n_qubits, n_anc, parsed = verify.validate_circuit_structure(circuit, task, suite)
-    except (ValueError, RecursionError):
-        return None
-    return {
-        "submission_id": sid,
-        "task_id": circuit["task_id"],
-        "baseline": sid in suite["baselines"],
-        "passed": True,
-        "artifact_sha256": artifact,
-        "resources": verify.count_resources(n_qubits, n_anc, parsed, verify.task_gate_set(task)),
-    }
+def _by_target(root, suite, wanted):
+    """The committed entries on each task or family of `wanted`, read in one pass."""
+    by_target = {t: [] for t in wanted}
+    for e in entry_figures.figures(_committed_dirs(root), suite, only=set(wanted)).values():
+        target = e["family_id"] if "sizes" in e else e["task_id"]
+        if target in by_target:
+            by_target[target].append(e)
+    return by_target
 
 
 def _family_ids():
@@ -190,14 +165,7 @@ def _family_ids():
 
 def _scan_family_entries(root, family_id):
     """The committed entries of one family, on the terms of _scan_task_entries."""
-    subs_dir = pathlib.Path(root) / "submissions"
-    if not subs_dir.is_dir():
-        return []
-    suite, tracked = verify.load_suite(), _tracked_submission_ids(root)
-    entries = [verify.structural_family_entry(d, suite) for d in sorted(subs_dir.iterdir())
-               if verify.SUBMISSION_ID_RE.fullmatch(d.name) and d.is_dir() and not d.is_symlink()
-               and (tracked is None or d.name in tracked)]
-    return [e for e in entries if e and e["family_id"] == family_id]
+    return _by_target(root, verify.load_suite(), [family_id])[family_id]
 
 
 def compare_to_frontier(task_id: str, receipt: dict, *, root=ROOT, exclude_id=None):
@@ -326,12 +294,13 @@ def _columns(e):
 
 def cmd_tasks(args):
     suite = verify.load_suite()
-    entries_by_task = _scan_task_entries(ROOT)
+    family_ids = [f["id"] for f in suite.get("families", [])]
+    by_target = _by_target(ROOT, suite, [t["id"] for t in suite["tasks"]] + family_ids)
     rows = []
     for meta in suite["tasks"]:
         tid = meta["id"]
         task, _ = verify.load_task(tid)
-        ents = entries_by_task.get(tid, [])
+        ents = by_target[tid]
         fr = frontier.board_order(frontier.pareto_frontier(ents))
         rows.append({
             "task_id": tid,
@@ -347,7 +316,7 @@ def cmd_tasks(args):
         })
     families = [{"family_id": f["id"], "track": f["track"], "role": f["role"],
                  "members": [{k: m[k] for k in ("label", "size", "scored", "task_id")} for m in f["members"]],
-                 "entries": len(_scan_family_entries(ROOT, f["id"]))} for f in suite.get("families", [])]
+                 "entries": len(by_target[f["id"]])} for f in suite.get("families", [])]
     if args.json:
         print(json.dumps({"suite_version": suite["version"], "note": LOCAL_NOTE, "tasks": rows,
                           "families": families}, indent=1))
@@ -572,21 +541,19 @@ def _recent_submissions(root, limit, rev):
     """The last `limit` merged entries, newest first, with their figures and what they declare."""
     order, times = _site_data()._git_submission_history(root, rev)
     suite = verify.load_suite()
-    tasks_by_id = {t["id"]: verify.load_task(t["id"])[0] for t in suite["tasks"]}
+    dirs = [d for d in (root / "submissions" / sid for sid in reversed(order))
+            if verify.SUBMISSION_ID_RE.fullmatch(d.name) and not d.is_symlink() and d.is_dir()]  # the rest were retired
+    found = []
+    while dirs and len(found) < limit:
+        batch, dirs = dirs[:limit - len(found)], dirs[limit - len(found):]
+        figures = entry_figures.figures(batch, suite)
+        found += [(d, figures[d.name]) for d in batch if d.name in figures]
     rows = []
-    for sid in reversed(order):
-        if len(rows) == limit:
-            break
-        d = root / "submissions" / sid
-        if not verify.SUBMISSION_ID_RE.fullmatch(sid) or d.is_symlink() or not d.is_dir():
-            continue  # retired since, or never an entry
-        e = _structural_task_entry(d, suite, tasks_by_id) or verify.structural_family_entry(d, suite)
-        if not e:
-            continue
+    for d, e in found:
         env = json.loads((d / verify.ENVELOPE_FILE).read_text(encoding="utf-8"))
         rows.append({
-            "submission_id": sid,
-            "merged_at": times.get(sid, {}).get("merged_at"),
+            "submission_id": d.name,
+            "merged_at": times.get(d.name, {}).get("merged_at"),
             **({"family_id": e["family_id"], "sizes": e["sizes"]} if "sizes" in e
                else {"task_id": e["task_id"], **_figures(e)}),
             "baseline": e["baseline"],
