@@ -26,6 +26,24 @@ The rules are in the [README](README.md#what-counts), and the verifier in `verif
 
 **Is T-depth the depth on a real machine?** No. It counts Clifford gates as free and lets T gates on separate qubits run at the same time, however many there are. It need not be the smallest depth the same gates could have either, since another order of commuting gates may do better.
 
+**What does each ranked axis stand for on a fault-tolerant machine?** Under a surface code with magic-state factories, roughly this:
+
+- **T-count** is the number of magic states the circuit consumes. It sets how much the factories must produce, and under a layout that runs one T gate at a time, the runtime.
+- **T-depth,** and the Pauli layers the receipt reports, set the runtime when there are enough factories to run the T gates of a layer at once. Litinski ([arXiv:1808.02892](https://arxiv.org/abs/1808.02892)) shows this trade of space for time: in his abstract's example, one computation of T-count 10⁸ and T-depth 10⁶ takes 4 hours on 55,000 physical qubits, 22 minutes on 120,000, or 1 second on 330 million.
+- **Ancillas** are extra logical data qubits. At 8 to 12 logical qubits they are small next to the factories: for the Hubbard 2×2 entry with 2 ancillas, the factories take 77% to 91% of the physical qubits, depending on the qubit model ([`fieldnotes/2026-12-24-code-and-noise-models.md`](fieldnotes/2026-12-24-code-and-noise-models.md)).
+
+The board ranks the three logical axes together because which one matters most depends on the machine's layout, which no task fixes.
+
+**Why is no physical figure, such as physical qubits or runtime, ranked?** Because it would depend more on the model than on the circuit. That fieldnote ran the Microsoft resource estimator (`qdk` 1.35.0, whose model is that of Beverland et al., [arXiv:2211.07629](https://arxiv.org/abs/2211.07629)) on three frontiers, and found:
+
+- **It freezes assumptions into every task.** The layout, the qubit and code parameters, the factory designs and the split of the error budget would all become part of the rules, and a frozen task cannot be edited. Its default layout runs one T gate per logical cycle, so T-depth stops counting, and entries that spend ancillas to cut T-depth drop off their frontier.
+- **It jumps.** At 10 logical qubits under the `qubit_gate_ns_e4` model, a T-count of 2,347 needs 12,940 physical qubits and 2,348 needs 30,380, because the factory count steps up. A figure where one T gate can more than double the cost rewards tuning to the model, not better circuits.
+- **It assumes measurement and feed-forward,** which the gate set leaves out (see [Scope](README.md#scope)).
+
+The fieldnote gives the estimator's numbers for each frontier entry it ran, and the conditions under which the question is worth reopening.
+
+**What is the "logical space-time volume" in the receipt?** Total qubits × Toffoli-equivalents, that is total qubits × T-count / 4. It counts logical qubits and T gates, so it is neither a physical volume nor qubits × depth. It is not ranked, and it can disagree with a physical estimate: on the two Hubbard 1×4 frontier entries the estimator and this figure order them the other way round.
+
 **Are Clifford gates free?** They are not ranked, but the total gate cap and the dense-op cap apply. The receipt and the board report the two-qubit gate count and depth.
 
 **What are the ancilla rules?** Any qubit above the target qubits is an ancilla. It starts in |0⟩ and must return to |0⟩, and leakage counts towards the error. There is no measurement, so ancillas are uncomputed unitarily. Each task sets its own ancilla cap.
