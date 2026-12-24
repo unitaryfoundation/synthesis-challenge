@@ -2,7 +2,8 @@
 #   path: site/site_render.py
 #   commit: 738f95693dc8998f7218c45760931ae613e00c85
 #   adapted: synthesis site constants and navigation; analytics off until a site id is set; code-specific
-#     helpers (distance badges, construction math, trial counts, model credits) dropped; a draft banner added
+#     helpers (distance badges, construction math, trial counts, model credits) dropped; a draft banner added;
+#     pipe tables added to the Markdown subset
 """Shared HTML helpers: site URLs, safe URL and JSON embedding, the page head and Markdown.
 
 Also the author formatting, and the hero and footer every page carries.
@@ -183,6 +184,44 @@ _SUPERSCRIPT = re.compile(r"\be\^\{([^{}<>]{1,20})\}")
 _MD_BOLD = re.compile(r"\*\*(.+?)\*\*")
 
 
+# Pipe tables: a cell boundary is a '|' not escaped as '\|'. A table ends at a line that starts another block.
+_TABLE_PIPE = re.compile(r"(?<!\\)\|")
+_TABLE_DELIMITER = re.compile(r"\s*(:?)-+(:?)\s*")
+_TABLE_END = re.compile(r"\s*(```|#{1,4}\s|[-*]\s)")
+
+
+def _table_cells(line, *, always=False):
+    """The cells of a pipe-table row, or None for a line that cannot be a table's header.
+
+    A header has an unescaped '|' and starts no other block. A leading and a trailing '|' are dropped, and an
+    escaped '\\|' stands for a literal '|' in the cell. With `always`, any line is split, as a body row is.
+    """
+    s = line.strip()
+    if not always and (not _TABLE_PIPE.search(s) or _TABLE_END.match(line)):
+        return None
+    if s.startswith("|"):
+        s = s[1:]
+    if s.endswith("|") and not s.endswith("\\|"):
+        s = s[:-1]
+    return [c.strip().replace("\\|", "|") for c in _TABLE_PIPE.split(s)]
+
+
+def _table_alignment(line, width):
+    """Each column's alignment attribute if `line` is a delimiter row for `width` columns, else None."""
+    if not _TABLE_PIPE.search(line) or _TABLE_END.match(line):
+        return None
+    cells = _table_cells(line, always=True)
+    if len(cells) != width:
+        return None
+    align = []
+    for c in cells:
+        m = _TABLE_DELIMITER.fullmatch(c)
+        if not m:
+            return None
+        align.append({(":", ":"): " class=c", ("", ":"): " class=r"}.get(m.groups(), ""))
+    return align
+
+
 def formulas(escaped):
     """HTML-escaped text with each exponential, such as e^{-iHt}, set with a superscript."""
     return _SUPERSCRIPT.sub(lambda m: f"e<sup>{m.group(1).replace('-', '&minus;')}</sup>", escaped)
@@ -193,8 +232,9 @@ def md_to_html(md, *, ugc=True):
 
     Render the deliberately small markdown subset allowed in research notes
     and fieldnotes (headings, bold, inline code, fenced code, lists, links,
-    paragraphs). Every piece of text is HTML-escaped, so a note can never inject
-    markup; anything outside the subset renders as literal text.
+    pipe tables, paragraphs). Every piece of text is HTML-escaped, so a note can
+    never inject markup; anything outside the subset renders as literal text.
+    A table scrolls sideways in its own box, so it never widens the page.
     """
     out, in_code, in_list, para = [], False, False, []
 
@@ -231,7 +271,35 @@ def md_to_html(md, *, ugc=True):
         out.append(bold(s[pos:]))
         return "".join(out)
 
-    for line in md.splitlines():
+    def table(rows, align):
+        def cells(row, tag):
+            return "".join(f"<{tag}{align_attr}>{inline(c)}</{tag}>" for c, align_attr in zip(row, align))
+        out.append("<div class=mdtable tabindex=0 role=region aria-label='Table, scrolls sideways on a narrow "
+                   "screen'><table>")
+        out.append(f"<thead><tr>{cells(rows[0], 'th')}</tr></thead>")
+        if rows[1:]:
+            out.append("<tbody>" + "".join(f"<tr>{cells(r, 'td')}</tr>" for r in rows[1:]) + "</tbody>")
+        out.append("</table></div>")
+
+    lines = md.splitlines()
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        i += 1
+        if not in_code and (header := _table_cells(line)) is not None and i < len(lines):
+            align = _table_alignment(lines[i], len(header))
+            if align is not None:
+                # A GitHub pipe table: a header row, a delimiter row with as many cells, then body rows up to a
+                # blank line or the start of another block. A body row is cut or padded to the header's width.
+                flush_para()
+                close_list()
+                rows, i = [header], i + 1
+                while i < len(lines) and lines[i].strip() and not _TABLE_END.match(lines[i]):
+                    row = _table_cells(lines[i], always=True)[:len(header)]
+                    rows.append(row + [""] * (len(header) - len(row)))
+                    i += 1
+                table(rows, align)
+                continue
         if line.strip().startswith("```"):
             flush_para()
             close_list()

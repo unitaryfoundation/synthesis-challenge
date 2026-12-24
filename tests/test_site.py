@@ -506,6 +506,66 @@ def test_inline_markdown_is_well_nested(md, html_out):
     assert not stack
 
 
+TABLE_OPEN = ("<div class=mdtable tabindex=0 role=region aria-label='Table, scrolls sideways on a narrow screen'>"
+              "<table>")
+
+
+def test_pipe_table_renders_with_escaped_cells():
+    md = ("Figures by size:\n"
+          "| | <b>8q</b> | 10q & up |\n"
+          "|:--|--:|:-:|\n"
+          "| **T-count** | `a\\|b<i>` | [x](https://e.com/?a=1&b=2) |\n"
+          "| short |\n"
+          "| a | b | c | dropped |\n"
+          "\n"
+          "after")
+    assert site_render.md_to_html(md) == "\n".join([
+        "<p>Figures by size:</p>",
+        TABLE_OPEN,
+        "<thead><tr><th></th><th class=r>&lt;b&gt;8q&lt;/b&gt;</th><th class=c>10q &amp; up</th></tr></thead>",
+        "<tbody><tr><td><b>T-count</b></td><td class=r><code>a|b&lt;i&gt;</code></td>"
+        '<td class=c><a href="https://e.com/?a=1&amp;b=2" rel="nofollow ugc">x</a></td></tr>'
+        "<tr><td>short</td><td class=r></td><td class=c></td></tr>"
+        "<tr><td>a</td><td class=r>b</td><td class=c>c</td></tr></tbody>",
+        "</table></div>",
+        "<p>after</p>",
+    ])
+    # Without leading and trailing pipes, as GitHub allows; a header with no body rows has no tbody.
+    assert site_render.md_to_html("a | b\n--- | ---") == "\n".join([
+        TABLE_OPEN, "<thead><tr><th>a</th><th>b</th></tr></thead>", "</table></div>"])
+
+
+@pytest.mark.parametrize("md", [
+    "| a | b |\n| c | d |",                    # no delimiter row
+    "| a | b |\n|---|\n| c | d |",             # the delimiter row has fewer cells than the header
+    "| a | b |\n|---|---|---|",                # or more
+    "| a | b |\n| -- | x- |",                  # a delimiter cell that is not dashes
+    "| a | b |\n| : | --- |",                  # or has no dash at all
+    "a\n---",                                  # no pipe: never a table
+    "| a | b |\n\n|---|---|",                  # the delimiter row must follow the header
+    "# a | b\n|---|---|",                      # a heading stays a heading
+    "```\n| a | b |\n|---|---|\n```",          # inside fenced code
+    "| <script> | b |\n|---|-x-|",             # malformed, and still escaped
+])
+def test_malformed_pipe_table_stays_literal(md):
+    got = site_render.md_to_html(md)
+    assert "<table>" not in got and "<script>" not in got
+    assert all(t in ("p", "pre", "h3", "b") for t in re.findall(r"</?([a-z0-9]+)", got)), got
+
+
+def test_pipe_table_is_well_nested_and_escaped():
+    md = "| **a | b** | `c |\n|---|---|---|\n| [**](https://e.com/a**) | d` | <img src=x onerror=1> |"
+    got = site_render.md_to_html(md)
+    assert "<img" not in got and "&lt;img src=x onerror=1&gt;" in got
+    stack = []
+    for close, tag in re.findall(r"<(/?)([a-z]+)[^>]*>", got):
+        if close:
+            assert stack and stack.pop() == tag, got
+        else:
+            stack.append(tag)
+    assert not stack
+
+
 def test_board_receipt_cache_reuses_and_invalidates(tmp_path, smoke_circuit, monkeypatch):
     monkeypatch.setattr(verify, "load_suite", lambda s=no_baselines()[1]: s)
     root = tmp_path / "repo"

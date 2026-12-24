@@ -92,7 +92,10 @@ def test_no_page_is_wider_than_the_screen(tmp_path, smoke_circuit, monkeypatch):
         "---\ntitle: A fieldnote with a long unbreakable identifier and code block\n"
         "date: 2026-12-22\nauthor: \"@someone-with-a-long-handle\"\n"
         f"task: {next(iter(t['id'] for t in suite['tasks']))}\n---\n\n"
-        "```text\n" + "x" * 120 + "\n```\n")
+        "```text\n" + "x" * 120 + "\n```\n\n"
+        # A table wider than any screen, with a long unbreakable cell: it scrolls in its own box.
+        "| " + " | ".join(f"column {i}" for i in range(12)) + " |\n|" + "---|" * 12 + "\n"
+        "| `submissions/" + "y" * 80 + "/` | " + " | ".join(f"{i * 1111:,} / {i * 777:,}" for i in range(11)) + " |\n")
     out = tmp_path / "site"
     board = build.build(out, root=tmp_path / "repo")
     # The widest row an entry can have: every badge, the longest level and a source mark, on the home page and its own pages.
