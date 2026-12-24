@@ -17,6 +17,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import warnings
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "verify"))
@@ -492,6 +493,25 @@ def _came_before(a, b):
         and a["merge_index"] < b["merge_index"]
 
 
+def declared_builds_on(env, sid):
+    """The ids an envelope's optional `builds_on` field names: [] if it has none, or if the field is malformed.
+
+    `builds_on` is a board-only field: the shared envelope schema allows it as an extra field and the verifier
+    never reads it, so this is the one place it is checked. It must be a non-empty list of strings, each written
+    like a submission id. A malformed field is ignored as a whole, with a warning, the way the board ignores any
+    other malformed optional field: one entry's typo must not stop the board from building.
+    """
+    if "builds_on" not in env:
+        return []
+    value = env["builds_on"]
+    if (isinstance(value, list) and value
+            and all(isinstance(x, str) and verify.SUBMISSION_ID_RE.fullmatch(x) for x in value)):
+        return value
+    warnings.warn(f"{sid}: builds_on is ignored: it must be a non-empty list of entry ids, such as "
+                  f"[\"some-entry-id\"], not {json.dumps(value)[:80]}", stacklevel=2)
+    return []
+
+
 def link_builds_on(entries):
     """Set each entry's `builds_on` and `built_on_by`: lists of entry ids, from the optional `builds_on` field.
 
@@ -503,9 +523,8 @@ def link_builds_on(entries):
     for e in entries.values():
         e["builds_on"], e["built_on_by"] = [], []
     for e in entries.values():
-        declared = e["envelope"].get("builds_on")
-        for target in declared if isinstance(declared, list) else []:
-            if (isinstance(target, str) and target in entries and target != e["id"] and target not in e["builds_on"]
+        for target in declared_builds_on(e["envelope"], e["id"]):
+            if (target in entries and target != e["id"] and target not in e["builds_on"]
                     and _came_before(entries[target], e)):
                 e["builds_on"].append(target)
     order = sorted(entries.values(), key=lambda x: (x.get("merge_index", -1), x["id"]))

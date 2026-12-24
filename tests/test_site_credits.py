@@ -12,10 +12,13 @@ import verify
 from test_site import add, no_baselines, smoke_circuit  # noqa: F401  smoke_circuit is a fixture
 
 
-def entry(sid, *, baseline=False, merge_index=None, task="t1", family=None, passed=True, tags=(), builds_on=None,
+ABSENT = object()
+
+
+def entry(sid, *, baseline=False, merge_index=None, task="t1", family=None, passed=True, tags=(), builds_on=ABSENT,
           authors=("@someone",), note=None):
     env = {"authors": list(authors), "method": {"name": "m", "tags": list(tags)}}
-    if builds_on is not None:
+    if builds_on is not ABSENT:
         env["builds_on"] = builds_on
     e = {"id": sid, "baseline": baseline, "task_id": task, "family_id": family, "receipt": {"passed": passed},
          "envelope": env, "note_md": note}
@@ -31,12 +34,12 @@ def board_of(*entries):
 def test_builds_on_keeps_only_entries_that_came_first():
     entries = board_of(
         entry("base", baseline=True),
-        entry("first", merge_index=0, builds_on=["base", "first", "later", "nowhere", 7, "base"]),
+        entry("first", merge_index=0, builds_on=["base", "first", "later", "nowhere", "base"]),
         entry("second", merge_index=1, builds_on=["first", "base"]),
-        entry("later", merge_index=2, builds_on="first"),  # not a list: ignored
+        entry("later", merge_index=2),
     )
     site_data.link_builds_on(entries)
-    # Itself, an entry merged later, an unknown id, a non-string and a repeat are all dropped.
+    # Itself, an entry merged later, an unknown id and a repeat are all dropped.
     assert entries["first"]["builds_on"] == ["base"]
     assert entries["second"]["builds_on"] == ["first", "base"]
     assert entries["later"]["builds_on"] == []
@@ -44,6 +47,30 @@ def test_builds_on_keeps_only_entries_that_came_first():
     assert entries["base"]["built_on_by"] == ["first", "second"]
     assert entries["first"]["built_on_by"] == ["second"]
     assert entries["second"]["built_on_by"] == [] and entries["later"]["built_on_by"] == []
+
+
+@pytest.mark.parametrize("value", [
+    "first",                    # not a list
+    [],                         # empty
+    ["first", 7],               # a non-string
+    ["first", "Not An Id"],     # not written like an entry id
+    ["first", "first\nsecond"],  # nor this
+    {"first": True},
+    None,                       # null
+])
+def test_a_malformed_builds_on_is_ignored_with_a_warning(value):
+    entries = board_of(entry("first", merge_index=0), entry("second", merge_index=1, builds_on=value))
+    with pytest.warns(UserWarning, match=r"second: builds_on is ignored: it must be a non-empty list of entry ids"):
+        site_data.link_builds_on(entries)
+    # Ignored as a whole, not filtered: a field the submitter got wrong earns no link at all.
+    assert entries["second"]["builds_on"] == [] and entries["first"]["built_on_by"] == []
+
+
+def test_a_well_formed_builds_on_raises_no_warning(recwarn):
+    entries = board_of(entry("first", merge_index=0), entry("second", merge_index=1, builds_on=["first", "nowhere"]))
+    site_data.link_builds_on(entries)
+    assert not [w for w in recwarn if "builds_on" in str(w.message)]
+    assert entries["second"]["builds_on"] == ["first"]
 
 
 def test_a_baseline_builds_on_baselines_only():
@@ -137,11 +164,13 @@ def test_credit_on_the_built_board(tmp_path, smoke_circuit, monkeypatch):  # noq
     (root / "fieldnotes" / "2026-04-01-try.md").write_text(
         '---\ntitle: "A <b>try</b>"\nauthor: "@dave"\ndate: 2026-04-01\n---\n\nx\n')
     out = tmp_path / "site"
-    board = build.build(out, root=root)
+    with pytest.warns(UserWarning, match="gamma-entry: builds_on is ignored"):
+        board = build.build(out, root=root)
 
     e = board["entries"]
-    # A builds_on that is not a list of ids fails the envelope schema; an id merged later is dropped.
-    assert not e["gamma-entry"]["receipt"]["passed"] and "builds_on" in e["gamma-entry"]["receipt"]["reason"]
+    # builds_on is a board-only field: the verifier never reads it, so a malformed one leaves the entry valid,
+    # and the board ignores it with a warning. An id merged later is dropped.
+    assert e["gamma-entry"]["receipt"]["passed"] and e["gamma-entry"]["builds_on"] == []
     assert e["beta-entry"]["receipt"]["passed"]
     assert e["beta-entry"]["builds_on"] == ["alpha-entry"] and e["alpha-entry"]["built_on_by"] == ["beta-entry"]
 
