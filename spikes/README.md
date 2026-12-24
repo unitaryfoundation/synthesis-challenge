@@ -22,6 +22,7 @@ Prototypes behind the dated v0.2 fieldnotes. They are not trusted code: the veri
 - `paired_rotations.py`: the chain families with equal rotations paired into one parity-controlled gate built from axis words, and the choice of its splitting on held-out Hamiltonians (`select`). Its circuits are the family entries `heisenberg-chain-o4-paired-rotations` and `hubbard-chain-o4-paired-rotations`. Minutes to an hour per member.
 - `state_prep.py`: a check for state preparation that simulates one column, densely or over the nonzero amplitudes only, and its cost per gate. Under a minute.
 - `state_prep_methods.py`: rotation trees, matrix product, fitted, Dicke, amplitude-amplified and lookup circuits compared under that check, for `fieldnotes/2026-12-23-v03-state-preparation.md`. Each part takes from one minute (`size`) to half an hour (`weights`). Both are tested in `tests/test_state_prep.py`.
+- `det_pilot.py`: whether loading a pinned list of Slater determinants (H8, H10 and stretched N2, pinned in `det_lists.json`) would make a task, for `fieldnotes/2026-12-24-v03-determinant-loading-pilot.md`: two bit checks, the published isometries and their tuning, random controls and the red team. The default run rebuilds the quoted circuits in a few minutes; `sweep` takes about five minutes a list. Tested in `tests/test_det_pilot.py`.
 - `public_compilers.py`: Qiskit, TKET and PyZX on the scored tasks. It needs its own environment, described at the top of the file and pinned in `public_compilers.txt`.
 
 ```sh
