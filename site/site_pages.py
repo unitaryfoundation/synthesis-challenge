@@ -760,6 +760,28 @@ def _family_axes(family):
     return _task_axes(family["members"][0]["task"])
 
 
+# {family id: (member, fieldnote)} where every public compiler that was run went over the gate cap at `member`. The
+# fieldnote has the figures. They come from circuits that were never filed, so the page does not repeat them.
+COMPILERS_OVER_CAP = {
+    "lattice-evolution.hubbard-chain-t0.97-eps1e-3": ("10q", "2026-12-24-first-wave-size-families"),
+}
+
+
+def compiler_reference(family, rel=""):
+    """Why a family has no public-compiler entry to compare with, or an empty string."""
+    if family["id"] not in COMPILERS_OVER_CAP:
+        return ""
+    label, slug = COMPILERS_OVER_CAP[family["id"]]
+    member = next(m for m in family["members"] if m["label"] == label)
+    return (f"<h3 id=public-compilers>Public compilers</h3><p>Qiskit 2.6.3, TKET (pytket 2.18.6) and PyZX 0.10.9 were run on "
+            f"this family with their default settings, on second-order Suzuki steps. None of the three could be filed: each "
+            f"goes over the cap of {member['task']['max_gates']:,} gates at the {member['size']}-qubit member, and an entry "
+            "needs a circuit within the caps for every member. An open family's caps never change.</p>"
+            "<p>The runs are not entries, so the verifier has not checked them. Their figures are in "
+            f"<a href='{rel}fieldnotes.html#{slug}'>fieldnotes/{slug}.md</a>. Fourth-order steps were not tried with these "
+            "compilers. They need fewer steps, so they may fit.</p>")
+
+
 def family_page(board, fid):
     """A family: its members, cost against size on each ranked axis, and every entry's figures at every size."""
     fb = board["families"][fid]
@@ -837,7 +859,7 @@ def family_page(board, fid):
                 s["points"] = [(n, figures[s["id"]][n][axis]) for n in sizes]
             P.append(f"<h3>{_axis_label(axis)}</h3>" + chart_box(size_chart_svg(series, axis, _axis_label(axis), scored)))
 
-    P.append("<h2>Entries</h2>")
+    P.append("<h2>Entries</h2>" + compiler_reference(family, rel))
     everyone = fb["baselines"] + list(reversed(fb["submissions"]))
     if not everyone:
         P.append("<p>No entries yet.</p>")

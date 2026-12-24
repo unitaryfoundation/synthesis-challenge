@@ -2,6 +2,7 @@
 
 import html
 import os
+import pathlib
 import re
 import shlex
 import subprocess
@@ -102,6 +103,19 @@ def test_the_qubit_order_is_the_verifiers():
     U = verify.target_unitary(controlled)
     assert np.allclose(np.diag(U), [1] * 4 + list(np.exp(-0.3j * np.array([1, 1, -1, -1]))))
     assert "acts on qubit k + 1." in site_problems.qubit_order(controlled)
+
+
+def test_the_hubbard_family_says_why_it_has_no_public_compiler_entry(board):
+    for fid in FAMILIES:
+        page = site_pages.family_page(board, fid)
+        assert ("id=public-compilers" in page) == ("hubbard" in fid)
+    for fid, (_, slug) in site_pages.COMPILERS_OVER_CAP.items():
+        text = _text(site_pages.compiler_reference(FAMILIES[fid], "../"))
+        assert "Qiskit" in text and "TKET" in text and "PyZX" in text
+        assert "400,000 gates at the 10-qubit member" in text and "the verifier has not checked them" in text
+        assert f"href='../fieldnotes.html#{slug}'" in site_pages.compiler_reference(FAMILIES[fid], "../")
+        note = (pathlib.Path(verify.ROOT) / "fieldnotes" / f"{slug}.md").read_text(encoding="utf-8")
+        assert fid in note and note.count("no: `10q` over the gate cap") == 3
 
 
 def test_a_task_file_need_not_name_its_model(board):
