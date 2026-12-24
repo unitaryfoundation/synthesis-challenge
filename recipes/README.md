@@ -11,7 +11,7 @@ uv run --frozen --group dev python recipes/rebuild.py <id>
 ## Writing one
 
 - **File:** `recipes/<id>.py`, for an entry already on `main`, in its own pull request.
-- **Contents:** `TASK`, the task id, and `build(task, b, synth)`, which returns `(n_qubits, gates)`. `task` is the task file, `b` is the `baselines` module and `synth` a fresh `GridSynth`. [`heisenberg-10q-multirate-error-budget.py`](heisenberg-10q-multirate-error-budget.py) is a complete example.
+- **Contents:** `TASK`, the task id, and `build(task, b, synth)`, which returns `(n_qubits, gates)`. `task` is the task file, `b` is the `baselines` module and `synth` a fresh `GridSynth`. [`heisenberg-10q-multirate-error-budget.py`](heisenberg-10q-multirate-error-budget.py) is a complete example. For a task checked by a bound, `build` returns the product formula instead, as a `b.certified.Formula`; see [`heisenberg-chain-100q-fitted-splitting.py`](heisenberg-chain-100q-fitted-splitting.py).
 - **What it rebuilds:** the final circuit, not the search that found it. Write the search's result down as data: the step count, the precision, the term order, or the word chosen for each rotation.
 - **Precision:** give floating-point settings in full. gridsynth's output changes in discrete jumps.
 - **Dependencies:** the repository's own `dev` group and nothing else, no network access, and about a minute at most.

@@ -26,7 +26,10 @@ def rebuild(sid):
     recipe = runpy.run_path(str(HERE / f"{sid}.py"))
     task, _ = verify.load_task(recipe["TASK"])
     # A fresh synthesizer each time: its cache can make a word depend on the angles asked for before.
-    n_qubits, gates = recipe["build"](task, baselines, baselines.GridSynth())
+    built = recipe["build"](task, baselines, baselines.GridSynth())
+    if isinstance(built, baselines.certified.Formula):  # a task checked by a bound
+        return baselines.certified.dumps(task["id"], built)
+    n_qubits, gates = built
     return verify.dumps_circuit(task["id"], n_qubits, gates)
 
 
