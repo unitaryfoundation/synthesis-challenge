@@ -1052,3 +1052,128 @@ def test_rz_is_read_from_qasm_for_check_rz_only(sandbox, tmp_path, capsys):
 def test_check_rz_refuses_a_task_checked_by_a_bound(tmp_path, capsys):
     rc, r = _check_rz(tmp_path, capsys, [["RZ", 0, 0.3]], "lattice-evolution.heisenberg-chain-100q-t0.4-eps1e-3")
     assert rc == 1 and r["within_epsilon"] is None and "takes a formula" in r["reason"]
+
+
+@pytest.fixture
+def submit_repo(tmp_path, gates, monkeypatch):
+    """A checkout whose origin is this repository, with an entry written but not committed on main.
+
+    Every step of `submit` that changes something goes through synth._run, which the tests replace. As a second
+    guard, a push to GitHub from here would go to a path that does not exist.
+    """
+    import shutil
+    root = tmp_path / "repo"
+    (root / ".github").mkdir(parents=True)
+    shutil.copy(ROOT / ".github" / "pull_request_template.md", root / ".github")
+    monkeypatch.setattr(synth, "ROOT", root)
+    monkeypatch.setenv("GIT_CONFIG_PARAMETERS", "'url.file:///nonexistent/.pushinsteadof'='https://github.com/'")
+    monkeypatch.setattr(synth, "_gh_login", lambda: "someone")
+    git = _git_in(root)
+    git("init", "-q", "-b", "main")
+    git("remote", "add", "origin", f"https://github.com/{synth.REPO}.git")
+    (root / "README.md").write_text("x\n")
+    git("add", "-A")
+    git("commit", "-q", "-m", "base")
+    git("update-ref", "refs/remotes/origin/main", "main")
+    assert synth.main(["new", SMOKE, "my-entry", "--gates", str(gates), "--author", "someone", "--method", "a trial",
+                       "--tag", "trotter-product", "--training-regime", "general", "--agent-model", "Claude Opus 5.5",
+                       "--agent-harness", "Claude Code"]) == 0
+    (root / "notes").mkdir()
+    (root / "notes" / "my-entry.md").write_text("How.\n")
+    calls = []
+
+    def fake_run(cmd):
+        cmd = [str(c) for c in cmd]
+        calls.append(cmd)
+        if cmd[:3] == ["gh", "pr", "create"]:  # the file is gone once submit returns
+            cmd.append(pathlib.Path(cmd[cmd.index("--body-file") + 1]).read_text())
+        return fake_run.fail.get("preflight" if "preflight" in cmd else cmd[1], 0)
+    fake_run.fail = {}
+    monkeypatch.setattr(synth, "_run", fake_run)
+    return root, git, calls, fake_run
+
+
+def _steps(calls):
+    return [" ".join(c[1:3]) if c[0] == "git" else ("preflight" if "preflight" in c else " ".join(c[:3]))
+            for c in calls]
+
+
+def test_submit_is_a_dry_run_unless_told_yes(submit_repo, capsys):
+    import check_prose
+    root, git, calls, _ = submit_repo
+    capsys.readouterr()
+    assert synth.main(["submit", "my-entry"]) == 0
+    out = capsys.readouterr().out
+    assert calls == [] and "Dry run: nothing was changed" in out
+    assert "git switch -c submit-my-entry" in out and "gh pr create" in out and "git push -u origin" in out
+    body = out[out.index("**Task:**"):out.index("Dry run")].strip() + "\n"
+    assert f"**Task:** `{SMOKE}`" in body and "a trial (tags: trotter-product; training regime: general)" in body
+    assert "`make preflight AUTHOR=someone` passed, and the verifier reports T-count " in body
+    assert "**AI assistance:** Claude Opus 5.5 via Claude Code" in body
+    assert not any(rx.search(body) for _, rx in check_prose.SCAFFOLDING)
+    assert git("status", "--porcelain").stdout.count("??") == 2  # nothing was committed
+
+
+def test_submit_yes_branches_commits_checks_pushes_and_opens_in_that_order(submit_repo, capsys):
+    root, git, calls, fake = submit_repo
+    assert synth.main(["submit", "my-entry", "--yes"]) == 0
+    assert _steps(calls) == ["fetch -q", "switch -c", "add --", "commit -q", "preflight", "push -u", "gh pr create"]
+    paths = ["submissions/my-entry/", "notes/my-entry.md"]
+    assert calls[1][-1] == "submit-my-entry" and calls[2][-2:] == paths and calls[3][-2:] == paths
+    assert calls[4][calls[4].index("--author") + 1] == "someone" and "--body" in calls[4]
+    assert calls[5] == ["git", "push", "-u", "origin", "submit-my-entry"]
+    pr = calls[6]
+    assert pr[pr.index("--repo") + 1] == synth.REPO and pr[pr.index("--head") + 1] == "submit-my-entry"
+    assert pr[pr.index("--base") + 1] == "main" and pr[-1].startswith("**Task:**")
+    assert pr[-1] == calls[4][calls[4].index("--body") + 1]  # preflight checked the very description it opens
+    assert not any("--force" in c or "-f" in c for c in calls)
+
+    calls.clear()
+    fake.fail["preflight"] = 1
+    assert synth.main(["submit", "my-entry", "--yes"]) == 1
+    assert _steps(calls)[-1] == "preflight" and "FAILED" in capsys.readouterr().out
+
+
+def test_submit_refuses_what_the_checks_would_refuse(submit_repo, capsys):
+    root, git, calls, _ = submit_repo
+    with pytest.raises(SystemExit, match="not among the authors"):
+        synth.main(["submit", "my-entry", "--author", "somebody-else"])
+    with pytest.raises(SystemExit, match="no entry submissions/nothing/"):
+        synth.main(["submit", "nothing"])
+    (root / "README.md").write_text("changed\n")
+    with pytest.raises(SystemExit, match="uncommitted changes outside the entry"):
+        synth.main(["submit", "my-entry"])
+    git("checkout", "--", "README.md")
+    git("branch", "submit-my-entry")
+    with pytest.raises(SystemExit, match="already exists"):
+        synth.main(["submit", "my-entry"])
+    assert synth.main(["submit", "my-entry", "--branch", "other-name"]) == 0
+    assert "git switch -c other-name" in capsys.readouterr().out
+    assert calls == []
+
+
+def test_submit_from_a_fork_and_from_a_branch_with_the_entry_committed(submit_repo, capsys):
+    root, git, calls, _ = submit_repo
+    git("remote", "set-url", "origin", "git@github.com:someone/synthesis-challenge.git")
+    with pytest.raises(SystemExit, match="add this repository as upstream"):
+        synth.main(["submit", "my-entry"])
+    git("remote", "add", "upstream", f"https://github.com/{synth.REPO}.git")
+    git("update-ref", "refs/remotes/upstream/main", "main")
+    git("switch", "-q", "-c", "my-work")
+    git("add", "-A")
+    git("commit", "-q", "-m", "Submit my-entry")
+    with pytest.raises(SystemExit, match="--branch names the branch to create"):
+        synth.main(["submit", "my-entry", "--branch", "x"])
+    assert synth.main(["submit", "my-entry", "--yes"]) == 0
+    assert _steps(calls) == ["fetch -q", "preflight", "push -u", "gh pr create"]
+    assert calls[0][-2:] == ["upstream", "main"] and calls[1][calls[1].index("--base") + 1] == "upstream/main"
+    assert calls[2] == ["git", "push", "-u", "origin", "my-work"]
+    assert calls[3][calls[3].index("--head") + 1] == "someone:my-work"
+    assert calls[3][calls[3].index("--repo") + 1] == synth.REPO
+
+
+def test_pr_body_fills_each_label_and_keeps_an_unknown_one():
+    template = "Intro <...>.\n\n**Task:** `<task id>`\n\n**New field:** <something>\n"
+    assert synth.pr_body(template, {"Task": "`t`"}) == "**Task:** `t`\n\n**New field:** <something>\n"
+    assert synth._github_repo("https://github.com/a-b/c.d.git") == "a-b/c.d"
+    assert synth._github_repo("git@github.com:a/b") == "a/b" and synth._github_repo("https://gitlab.com/a/b") is None

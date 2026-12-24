@@ -42,8 +42,10 @@ Find a cheaper Clifford+T circuit for this Synthesis Challenge task.
 3. Propose two or three approaches, with the gain you expect from each, and wait for my choice.
 4. Build the circuit as a gate list. Check it with `uv run --frozen python cli/synth.py new ... --dry-run`.
    Only the verifier's receipt counts: do not report a figure it did not print.
-5. If the circuit advances the frontier, write the entry and notes/<id>.md, commit on a new branch, and
-   run `make preflight AUTHOR=<login>`. Show me the result before you open a pull request.
+5. If the circuit advances the frontier, write the entry and notes/<id>.md, then run
+   `uv run --frozen python cli/synth.py submit <id> --author <login>`. It prints the branch, commit, preflight,
+   push and pull request it would make, and changes nothing. Show me its output, and rerun it with `--yes` only
+   after I agree.
 6. If it does not, draft a fieldnote on what was tried and why it fell short.
 ```
 
@@ -213,6 +215,8 @@ make preflight AUTHOR=<your-github-login>
 Pass `BASE=<ref>` (or `--base <ref>` on `cli/synth.py preflight` / `format`) to override the detected base ref. When running `preflight` on a branch that already has an open pull request, `cli/synth.py preflight` auto-detects the open PR number via `gh` and excludes it from the duplicate check; pass `PR=<N>` (or `--pr-number <N>`) to specify it explicitly.
 
 ## 5. Open the pull request
+
+`cli/synth.py submit <id>` does sections 4 and 5 in one command. It prints its plan and the drafted description, filled from `.github/pull_request_template.md` with the task, method, figures and `provenance`, and changes nothing. With `--yes` it runs the plan, stopping at the first step that fails: a branch `submit-<id>` if you are on `main`, a commit of `submissions/<id>/` and `notes/<id>.md`, `preflight` as the login that opens the pull request, then a push to `origin` and `gh pr create` against this repository, also from a fork. It refuses to run with uncommitted changes outside the entry, and never force-pushes.
 
 The pull request checks refuse a PR that:
 - adds more than one submission, or changes any file outside its own `submissions/<id>/` (plus optional `notes/<id>.md`);
