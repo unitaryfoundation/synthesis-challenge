@@ -41,8 +41,13 @@ number of steps and one shared precision per member depend on its error. The
 grouping "bond-blocks" of the Heisenberg chain has a circuit of its own
 (build_bond_block_circuit), with words from axis_words.py.
 
+--layered is for one task with many Pauli terms, such as stretched N2 (build_layered_circuit, with the layout of
+group_circuits.py): a second-order formula that applies small terms half as often as large ones, with each commuting
+group diagonalised and its rotations in parallel layers. It writes a circuit for each ancilla count the task allows.
+
     python baselines/baselines.py [--task TASK_ID] [--variant NAME]   # tune and write
     python baselines/baselines.py --family FAMILY_ID [--order 4|bm4|o4] [--grouping NAME] [--ancillas N]
+    python baselines/baselines.py --layered TASK_ID [--grouping layered|layered-pairs]
     python baselines/baselines.py --rebuild [SUBMISSION_ID ...]       # rebuild and compare
 """
 
@@ -62,6 +67,7 @@ HERE = pathlib.Path(__file__).parent.resolve()
 ROOT = HERE.parent
 sys.path.insert(0, str(ROOT / "verify"))
 import certified  # noqa: E402
+import group_circuits  # noqa: E402
 import layout  # noqa: E402
 import verify  # noqa: E402
 from axis_words import AxisWords  # noqa: E402
@@ -853,8 +859,49 @@ def build_bond_block_circuit(task: dict, synth, *, order: int, steps: int, preci
     return {"submission_id": submission_id, "task_id": task["id"], "n_qubits": n, "gates": gates}
 
 
+# --- layered groups: any Hamiltonian of many Pauli terms ---
+
+LAYERED, PAIRED = "layered", "layered-pairs"
+
+
+def build_layered_circuit(task: dict, synth, *, grouping: str, steps: int, ancillas: int = 0, precision=None,
+                          order: int = 2, submission_id: str = "baseline"):
+    """A two-rate second-order formula whose groups are diagonalised, with independent rotations in parallel.
+
+    The layout is that of group_circuits.py. PAIRED turns two rotations of equal size into one parity-controlled gate.
+    Ancillas hold parities, so that a layer can take more rotations than there are qubits. They change
+    T-depth and not T-count.
+    """
+    if task["controlled"] or order != 2 or grouping not in (LAYERED, PAIRED):
+        raise ValueError("a layered circuit is a second-order formula for an uncontrolled task")
+    n, exact = task["target_qubits"], isinstance(synth, ExactRz)
+    terms = [(p, float(c)) for p, c in task["terms"] if set(p) != {"I"}]
+    groups, schedule = group_circuits.two_rate_schedule(terms, float(task["t"]), steps)
+    layouts = [group_circuits.Group(g, n, pairing=grouping == PAIRED, ancillas=ancillas) for g in groups]
+    words = {}
+
+    def single(angle, q):
+        return [[g, q] for g in synth.synthesize_rz(angle, precision)]
+
+    def axis_word(axis):
+        if axis not in words:
+            words[axis] = _axis_word(axis, synth, precision)
+        return words[axis]
+
+    def pair(turns):
+        if exact:  # the formula's own error: pairing changes no operator
+            return [g for q, angle in turns for g in single(angle, q)]
+        return group_circuits.parity_controlled(turns, axis_word, _inverse_word)
+
+    gates = [g for k, dt in schedule for g in layouts[k].gates(dt, single, pair)]
+    gates = [["RZ", g[1], g[0][1]] if isinstance(g[0], tuple) else g for g in peephole_circuit(n + ancillas, gates)]
+    return {"submission_id": submission_id, "task_id": task["id"], "n_qubits": n + ancillas, "gates": gates}
+
+
 def suzuki_circuit(task, synth, *, ancillas=None, **kw):
     """The plain circuit, the one with bond blocks, or with a number of ancillas (0 included) the shared one."""
+    if kw["grouping"] in (LAYERED, PAIRED):
+        return build_layered_circuit(task, synth, ancillas=ancillas or 0, **kw)
     if ancillas is None and kw["grouping"] == BOND_BLOCKS:
         return build_bond_block_circuit(task, synth, **{k: v for k, v in kw.items() if k != "grouping"})
     if ancillas is None:
@@ -1174,6 +1221,81 @@ def tune_suzuki(task, synth, order, grouping, log=print, ancillas=None):
     return c, r, steps, precision
 
 
+# --- layered baselines of a single task ---
+
+LAYERED_METHOD = {LAYERED: "two-rate second-order Trotter, diagonalised groups in parallel layers + gridsynth (Ross-Selinger)",
+                  PAIRED: "two-rate second-order Trotter, diagonalised groups with equal rotations paired by parity"}
+
+
+def layered_baseline_id(task, grouping, ancillas):
+    return f"baseline-{task_slug(task['id'])}-{grouping}" + {0: "", 1: "-1-ancilla"}.get(ancillas, f"-{ancillas}-ancillas")
+
+
+def layered_submission(task, suite, recipe, circuit, *, source_repository, source_revision):
+    """(id, {file name: text}) of a layered baseline."""
+    ancillas = recipe["ancillas"]
+    sid = layered_baseline_id(task, recipe["grouping"], ancillas)
+    text = verify.dumps_circuit(task["id"], circuit["n_qubits"], circuit["gates"])
+    env = {
+        "schema_version": "0.1.0", "challenge_id": verify.CHALLENGE_ID, "challenge_version": suite["version"],
+        "track_id": task["track"], "task_ids": [f"{task['id']}@{suite['version']}"], "submission_id": sid,
+        "authors": [BASELINE_AUTHOR], "baseline": True,
+        "method": {"name": LAYERED_METHOD[recipe["grouping"]] + (", parities copied to ancillas" if ancillas else ""),
+                   "tags": ["commuting-groups", "multirate"] + (["phase-gadget-optimization"] if recipe["grouping"] == PAIRED else [])
+                   + (["parity-ancillas"] if ancillas else [])},
+        "recipe": recipe,
+        "artifact": {"kind": "synthesis-circuit", "path": verify.CIRCUIT_FILE,
+                     "sha256": verify.sha256_bytes(text.encode("ascii"))},
+        "provenance": {"source_repository": source_repository, "source_revision": source_revision},
+        # Only the steps and one precision depend on the task's error; the rest is a rule on the terms, and its
+        # constants were chosen on other molecules (fieldnotes/2026-12-24-v03-stretched-n2-task.md).
+        "training_regime": "general",
+    }
+    return sid, {verify.CIRCUIT_FILE: text, verify.ENVELOPE_FILE: json.dumps(env, indent=1, ensure_ascii=False) + "\n"}
+
+
+def _layered_from_recipe(task, recipe):
+    return build_layered_circuit(task, GridSynth(), grouping=recipe["grouping"], steps=recipe["steps"],
+                                 ancillas=recipe["ancillas"], precision=recipe["rotation_precision"])
+
+
+def run_layered(task_id, groupings, source_revision, out=SUBMISSIONS):
+    """Tune and write the layered baselines of one task, for every ancilla count it allows.
+
+    Ancillas change the layout and not the operator, so the steps and precision found without them are used throughout.
+    A circuit over a cap, or without less T-depth than the one with fewer ancillas, is reported and not written.
+    """
+    suite, (task, _) = verify.load_suite(), verify.load_task(task_id)
+    for grouping in groupings:
+        print(f"{task_id}: {grouping}", flush=True)
+        best = tune_suzuki(task, GridSynth(), 2, grouping, log=lambda m: print(m, flush=True))
+        if best is None:
+            print("  no passing configuration within the caps", flush=True)
+            continue
+        depth = None
+        for ancillas in range(task["max_ancillas"] + 1):
+            recipe = {"script": "baselines/baselines.py", "grouping": grouping, "ancillas": ancillas, "steps": best[2],
+                      "rotation_precision": best[3], "pygridsynth": version("pygridsynth"),
+                      "max_error_over_epsilon": MAX_ERROR_OVER_EPSILON}
+            circuit = _layered_from_recipe(task, recipe)
+            sid, files = layered_submission(task, suite, recipe, circuit, source_revision=source_revision,
+                                            source_repository="https://github.com/unitaryfoundation/synthesis-challenge")
+            r = verify.verify_circuit(circuit, task=task)
+            if not _tunes(r, task):
+                print(f"  {sid}: not written: {r['reason']}", flush=True)
+                continue
+            res = r["resources"]
+            if depth is not None and res["t_depth"] >= depth:
+                print(f"  {sid}: not written, T-depth {res['t_depth']} is no lower than with fewer ancillas", flush=True)
+                continue
+            depth = res["t_depth"]
+            (out / sid).mkdir(parents=True, exist_ok=True)
+            for name, text in files.items():
+                (out / sid / name).write_text(text)
+            print(f"  -> {sid}: T={res['t_count']} T-depth={depth} anc={ancillas} gates={res['total_gates']} dense="
+                  f"{r['dense_ops']} eps_op/eps={r['error']['achieved_error'] / task['epsilon']:.3f}", flush=True)
+
+
 # --- tasks checked by a bound ---
 
 CERTIFIED_GROUPING = {"heisenberg_chain": "even-odd", "hubbard_chain": "even-odd-hopping"}
@@ -1458,6 +1580,16 @@ def rebuild(ids=None, write=False):
             print(f"{d.name}: {'reproduced' if same else 'DIFFERS'}", flush=True)
             bad += [] if same else [d.name]
             continue
+        if rec.get("grouping") in (LAYERED, PAIRED):
+            if rec["pygridsynth"] != version("pygridsynth"):
+                raise SystemExit(f"{d.name}: recorded pygridsynth {rec['pygridsynth']!r} is not installed")
+            task, _ = verify.load_task(env["task_ids"][0].partition("@")[0])
+            _, files = layered_submission(task, {**suite, "version": env["challenge_version"]}, rec,
+                                          _layered_from_recipe(task, rec), **env["provenance"])
+            same = all((d / name).read_bytes() == text.encode() for name, text in files.items())
+            print(f"{d.name}: {'reproduced' if same else 'DIFFERS'}", flush=True)
+            bad += [] if same else [d.name]
+            continue
         task_id, _, task_version = env["task_ids"][0].partition("@")
         # A rebuild only means something in the environment and a compatible suite version.
         if rec.get("pygridsynth") != version("pygridsynth"):
@@ -1496,6 +1628,7 @@ def main():
     ap.add_argument("--variant", action="append", choices=VARIANTS)
     ap.add_argument("--family", help="family id: tune its Suzuki baselines instead")
     ap.add_argument("--certified", metavar="TASK_ID", help="a task checked by a bound: tune its Suzuki baselines")
+    ap.add_argument("--layered", metavar="TASK_ID", help="tune the baselines with diagonalised groups in parallel layers for this task")
     ap.add_argument("--order", type=lambda x: x if x in SPLITTINGS else int(x), action="append",
                     choices=(2, 4, *SPLITTINGS),
                     help="with --family or --certified: Suzuki formula of order 2 or 4, or the optimised fourth-order "
@@ -1517,6 +1650,8 @@ def main():
         ap.error("--order needs --family or --certified")
     if args.rebuild is not None:
         rebuild(args.rebuild, write=args.write)
+    elif args.layered:
+        run_layered(args.layered, args.grouping or (LAYERED, PAIRED), args.source_revision)
     elif args.certified:
         run_certified(args.certified, args.order or (2, 4), args.source_revision)
     elif args.family and args.recipes:

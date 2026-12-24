@@ -262,6 +262,21 @@ PROBLEMS = {
                    "on the control qubit, so T-depth depends on how they are scheduled.",
         kinds=_MOLECULE_KINDS, start="--formula S2 --steps 1 --precision 1e-5",
         example=_molecule_example(2, "Both electrons start in the lowest orbital")),
+    "n2_stretched_sto3g_6e6o_jw_tapered": Problem(
+        lead="Simulate the six electrons of the triple bond of a nitrogen molecule that is being pulled apart.",
+        formula=_MOLECULE, symbols=_MOLECULE_SYMBOLS,
+        qubits="Qubit 2p is \u201ca spin-up electron in orbital p\u201d and qubit 2p + 1 \u201ca spin-down electron in orbital p\u201d, "
+               "for the five lowest of the six orbitals the task keeps. |1&#10217; means it is there. The sixth orbital needs no "
+               "qubits: H never changes whether the number of spin-up electrons is odd, and the task fixes it to be odd, and the "
+               "same for spin down. So the sixth orbital holds an electron of a spin exactly when the other five hold an even "
+               "number of them.",
+        why="With the bond stretched, no single arrangement of the electrons describes the molecule, and the approximations that "
+            "work for ordinary molecules break down. That is where a quantum computer could help chemistry. " + _MOLECULE_WHY,
+        difficulty="Two groups of commuting terms carry nearly all of H: the terms made of Z only, and those that exchange or "
+                   "move pairs of electrons. They do not commute with each other. The other terms are small but many, so how "
+                   "seldom they can be applied matters. Terms of equal size are common, which lets rotations share gates.",
+        kinds=_MOLECULE_KINDS, start="--formula S4 --steps 1 --precision 1e-5",
+        example=_molecule_example(6, "The six electrons start in the three lowest orbitals")),
     "hubbard_2x2_jw": Problem(
         lead="Simulate electrons that hop around a ring of four sites and repel each other when two share a site.",
         formula=_hubbard_formula(_bond_list(RING)), symbols=_HUBBARD_OPERATORS, pauli_rule=_HUBBARD_RULE, bonds=RING,
@@ -396,7 +411,7 @@ def limits(tasks, max_total_qubits):
     caps = sorted({c for t in tasks for c in ([t["max_dense_ops"]] if isinstance(t["max_dense_ops"], int) else t["max_dense_ops"])})
     dense = f"{caps[0]:,}" if len(caps) == 1 else f"{caps[0]:,} to {caps[-1]:,}"
     return (f"{ancillas}. At most {task['max_gates']:,} gates and {dense} <a class=term href='../rules.html#dense-op'>dense "
-            f"ops</a>{'' if len(caps) == 1 else ' (by size and number of ancillas)'}, so that any legal circuit can be "
+            f"ops</a>{'' if len(caps) == 1 else ' (by ' + ('size and ' if len(tasks) > 1 else '') + 'number of ancillas)'}, so that any legal circuit can be "
             "simulated in time. None of these caps is about hardware.")
 
 

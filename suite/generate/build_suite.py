@@ -187,7 +187,7 @@ def family_tasks(family):
                **{k: m[k] for k in ("max_ancillas", "max_gates", "max_dense_ops")}, "member": m}
 
 
-MOLECULAR_MODELS = {"h4_chain_sto3g_jw", "lih_sto3g_fc_2e4o_jw"}
+MOLECULAR_MODELS = {"h4_chain_sto3g_jw", "lih_sto3g_fc_2e4o_jw", "n2_stretched_sto3g_6e6o_jw_tapered"}
 
 BUILDERS = {
     "h2_sto3g_jw": lambda: h2_sto3g_jw(),
@@ -203,10 +203,15 @@ GROUND_SECTOR = {
     "h2_sto3g_jw": (2, 0),
     "h4_chain_sto3g_jw": (4, 0),
     "lih_sto3g_fc_2e4o_jw": (2, 0),
+    "n2_stretched_sto3g_6e6o_jw_tapered": (6, 0),
     "hubbard_2x2_jw": (4, 0),  # half filling
     "hubbard_1x4_jw": (4, 0),  # half filling
     "heisenberg_10q_obc_disordered": None,
 }
+
+# Models with the last orbital's two qubits tapered away: the conserved parities (0 or 1) of the spin-up and the
+# spin-down electrons. They say whether that orbital is occupied, so the electrons of the sector can be counted.
+TAPERED_PARITIES = {"n2_stretched_sto3g_6e6o_jw_tapered": (1, 1)}
 
 
 def spectral_rule_time(evals):
@@ -214,8 +219,10 @@ def spectral_rule_time(evals):
     return float(f"{math.pi / float(evals[-1] - evals[0]):.2g}")
 
 
-def sector_ground_energy(n_qubits, H, sector):
-    """Lowest eigenvalue of H on the computational states with the given (electrons, 2*Sz)."""
+def sector_ground_energy(n_qubits, H, sector, tapered=None):
+    """Lowest eigenvalue of H on the computational states with the given (electrons, 2*Sz).
+
+    `tapered` holds the parities of a model without its last orbital's qubits, whose electrons are counted too."""
     if sector is None:
         return float(eigh(H, eigvals_only=True)[0])
     n_el, two_sz = sector
@@ -223,6 +230,8 @@ def sector_ground_energy(n_qubits, H, sector):
     for b in range(2 ** n_qubits):
         bits = [(b >> (n_qubits - 1 - q)) & 1 for q in range(n_qubits)]  # qubit 0 is the most significant bit
         up, down = sum(bits[0::2]), sum(bits[1::2])
+        if tapered:
+            up, down = up + (up + tapered[0]) % 2, down + (down + tapered[1]) % 2
         if up + down == n_el and up - down == two_sz:
             idx.append(b)
     sub = H[np.ix_(idx, idx)]
@@ -342,7 +351,7 @@ def main():
                                f"non-triviality floor {floor:.1e}; raise t or replace the task")
 
         sector = FAMILY_SECTORS[task["model"]](n_sys) if member else GROUND_SECTOR[task["model"]]
-        e_ground = sector_ground_energy(n_sys, H, sector)
+        e_ground = sector_ground_energy(n_sys, H, sector, TAPERED_PARITIES.get(task["model"]))
         sector_label = ("full space" if sector is None
                         else f"{sector[0]} electrons, Sz = {sector[1] / 2:g}")
         lambda1 = sum(abs(c) for p, c in terms if set(p) != {"I"})

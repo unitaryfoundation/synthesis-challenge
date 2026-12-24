@@ -1,13 +1,13 @@
 # Tracks
 
-Two tracks group the six v0.1 tasks, and the two size families and two 100-qubit tasks added in 0.2.0. The 100-qubit tasks are checked by a bound; [the README](README.md#tasks-at-application-size) describes them. A track is a grouping, never a ranking: each task has its own Pareto frontier of T-count, T-depth and ancillas, shown in nested ancilla cells (`ancillas ≤ k`), and no score is summed across a track. A family has one frontier too, over the figures at every scored size.
+Two tracks group the six v0.1 tasks, the two size families and two 100-qubit tasks added in 0.2.0, and the N₂ task added in 0.3.0. The 100-qubit tasks are checked by a bound; [the README](README.md#tasks-at-application-size) describes them. A track is a grouping, never a ranking: each task has its own Pareto frontier of T-count, T-depth and ancillas, shown in nested ancilla cells (`ancillas ≤ k`), and no score is summed across a track. A family has one frontier too, over the figures at every scored size.
 
 - **`molecular-evolution`:** Molecular Hamiltonians: many non-local terms with a wide spread of coefficients. These reward term ordering, grouping and the handling of many small terms.
 - **`lattice-evolution`:** Lattice Hamiltonians: few, geometrically local terms. These reward commuting-layer parallelism and the structure of the lattice.
 
 Every task and family member asks for e^{−iHt}, or its controlled version with qubit 0 as the control, to ε = 10⁻³.
 
-## Single tasks (v0.1)
+## Single tasks (v0.1 and v0.3)
 
 The time of each task follows the spectral rule, t = π / (λ_max − λ_min), rounded to two significant figures.
 
@@ -16,9 +16,12 @@ The time of each task follows the spectral rule, t = π / (λ_max − λ_min), r
 | `molecular-evolution.h2-4q-uncontrolled-t1.5-eps1e-3` | smoke | 4 | 2 | 1.5 | H2 STO-3G (R = 0.7414 A, Jordan-Wigner, 15 Pauli terms). Non-competitive smoke test: n = 4 is small enough for unstructured unitary synthesis. |
 | `molecular-evolution.h4-chain-8q-uncontrolled-t0.62-eps1e-3` | scored | 8 | 4 | 0.62 | Linear H4 chain (spacing 1.0 A), STO-3G, all 4 orbitals active, Jordan-Wigner, uncontrolled e^{-iHt}. |
 | `molecular-evolution.lih-8q-controlled-t0.63-eps1e-3` | scored | 9 | 3 | 0.63 | LiH (1.595 A), STO-3G, Li 1s frozen, (2e, 4o) active space keeping the degenerate pi pair, Jordan-Wigner, controlled e^{-iHt} with qubit 0 as control (8 + 1 target qubits). |
+| `molecular-evolution.n2-stretched-10q-uncontrolled-t0.64-eps1e-3` | scored | 10 | 2 | 0.64 | N2 stretched to 2.0 A, STO-3G, 1s and 2s orbitals frozen, (6e, 6o) active space of all the 2p orbitals, Jordan-Wigner with the two spin parities tapered from 12 qubits to 10, uncontrolled e^{-iHt}. The orbitals are those of the lowest closed-shell RHF solution found that keeps D2h: the pi and pi* orbitals along x are filled and those along y empty. PySCF's default run stops at a saddle point 179 mHa higher, and a solution 17 mHa lower that breaks D2h is deliberately not used. |
 | `lattice-evolution.hubbard-2x2-8q-uncontrolled-t0.26-eps1e-3` | scored | 8 | 4 | 0.26 | 2x2 open Fermi-Hubbard lattice (t_hop = 1, U = 2): its 4 bonds form a 4-site ring, one bond more than the 1x4 chain, so nothing genuinely two-dimensional is tested. On-site term U n_up n_down. Jordan-Wigner, uncontrolled e^{-iHt}. |
 | `lattice-evolution.hubbard-1x4-8q-controlled-t0.28-eps1e-3` | scored | 9 | 3 | 0.28 | 1x4 open Fermi-Hubbard chain (t_hop = 1, U = 2), on-site term U n_up n_down, Jordan-Wigner, controlled e^{-iHt} with qubit 0 as control (8 + 1 target qubits), including the identity-term relative phase, which depends on that on-site convention. |
 | `lattice-evolution.heisenberg-10q-uncontrolled-t0.11-eps1e-3` | scored | 10 | 0 | 0.11 | 10-site open Heisenberg chain with a disordered Z field, as in Childs et al. (PNAS 2018): Pauli couplings 1 (4x the spin-1/2 J of a J S.S convention) and h_j uniform in [-1, 1], committed as data. Uncontrolled e^{-iHt}. Spin-system control. |
+
+The N₂ task (`molecular-evolution.n2-stretched-10q-uncontrolled-t0.64-eps1e-3`) was added in 0.3.0. The others are those of v0.1.
 
 ## Size families (v0.2)
 
@@ -38,6 +41,7 @@ The baselines of the v0.1 tasks are second-order Trotter circuits with gridsynth
 - **H₂** has 4 qubits, few enough for generic unitary synthesis, so a result says little about Hamiltonian simulation. Use it to try the workflow.
 - **H₄ chain** has 184 non-identity terms with a wide spread of sizes. Its cost is the number of rotations. Two ideas have paid off: applying the smallest terms less often, and diagonalising commuting groups so that their rotations run side by side.
 - **LiH, controlled** is nearly diagonal, so one Trotter step is enough and what matters is how that step is arranged: a group at the centre is applied once, and a group at the edges twice. Compiled one after another, controlled rotations queue on the control qubit, so T-depth depends heavily on how they are scheduled.
+- **Stretched N₂** is the strongly correlated molecule. Two of its commuting groups, the diagonal terms and the exchange terms, carry nearly all of H, and over 100 small terms make up the rest. So a good formula applies the small terms less often. Many terms have equal sizes, so rotations can be paired. Its baselines trade T-count against T-depth, with and without ancillas that hold parities.
 - **Hubbard 2×2** is a 4-site ring. Its hopping terms are quadratic in the fermions, so a fermionic Fourier transform diagonalises them all at once. Methods that use this structure go far beyond ones that treat the terms as unrelated Pauli strings.
 - **Hubbard 1×4, controlled** combines the chain's structure with the control-qubit bottleneck of LiH. The chain has open ends, so the ring's Fourier transform does not carry over as it stands.
 - **Heisenberg chain** has 10 target qubits and an ancilla cap of 0, so parallelism has to come from the circuit itself. Neighbouring couplings do not commute and the field is disordered, which leaves term order and the formula's order as the main choices.

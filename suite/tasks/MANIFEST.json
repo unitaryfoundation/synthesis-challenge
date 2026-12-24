@@ -1,5 +1,5 @@
 {
- "suite_version": "0.2.0",
+ "suite_version": "0.3.0",
  "tasks": {
   "molecular-evolution.h2-4q-uncontrolled-t1.5-eps1e-3": {
    "sha256": "f92fff0ac1f98ac5977e61c97326c73f247dda60f65e82baf2e62d47a9d9ec5f",
@@ -44,6 +44,25 @@
    "epsilon": 0.001,
    "ground_state_energy": -7.86384169,
    "identity_circuit_error": 1.7933231088,
+   "expm_vs_eigh_below": 1e-12
+  },
+  "molecular-evolution.n2-stretched-10q-uncontrolled-t0.64-eps1e-3": {
+   "sha256": "aafa248a9dddc6c39e852b1f6c03a39aa65675749b62925911395c6a6175e8e4",
+   "track": "molecular-evolution",
+   "role": "scored",
+   "target_qubits": 10,
+   "max_ancillas": 2,
+   "max_gates": 400000,
+   "max_dense_ops": [
+    5800,
+    2300,
+    1100
+   ],
+   "num_terms": 247,
+   "t": 0.64,
+   "epsilon": 0.001,
+   "ground_state_energy": -107.4385305,
+   "identity_circuit_error": 1.4064354555,
    "expm_vs_eigh_below": 1e-12
   },
   "lattice-evolution.hubbard-2x2-8q-uncontrolled-t0.26-eps1e-3": {
