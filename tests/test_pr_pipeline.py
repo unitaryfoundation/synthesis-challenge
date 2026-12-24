@@ -1,12 +1,14 @@
 """Tests for the trusted-checkout pipeline: validator integrity, the check runner, and verify_changed."""
 
 import argparse
+import hashlib
 import json
 import pathlib
 import re
 import shutil
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -716,3 +718,27 @@ def test_every_script_a_workflow_runs_is_pinned_and_critical(path):
     # A sparse checkout must bring every module its script imports.
     if "sparse-checkout:" in text:
         assert not [f for f in needed if f not in text]
+
+
+def test_validator_integrity_refuses_an_oversized_trusted_file_without_reading_it(tmp_path, capsys):
+    """A sparse file of a gibibyte under verify/: the check stops at the cap, at once and in little memory."""
+    root = _copy_trusted(tmp_path)
+    with open(root / "verify" / "huge.bin", "wb") as f:
+        f.truncate(2 ** 30)
+    started = time.monotonic()
+    assert cvi.check(str(root)) == 1
+    out = capsys.readouterr().out
+    assert f"verify/huge.bin is {2 ** 30} bytes, over the {cvi.MAX_TRUSTED_FILE_BYTES}-byte cap" in out, out
+    assert cvi.update(str(root)) == 1
+    assert "over the" in capsys.readouterr().out
+    assert time.monotonic() - started < 5
+
+
+def test_the_trusted_hash_streams_and_stops_at_the_cap(tmp_path):
+    (tmp_path / "f").write_bytes(b"x" * 3000)
+    assert cvi._sha256(str(tmp_path), "f", cap=3000) == hashlib.sha256(b"x" * 3000).hexdigest()
+    with pytest.raises(cvi.TooLarge):
+        cvi._sha256(str(tmp_path), "f", cap=2999)
+    (tmp_path / "link").symlink_to("f")
+    with pytest.raises(OSError):
+        cvi._sha256(str(tmp_path), "link")
