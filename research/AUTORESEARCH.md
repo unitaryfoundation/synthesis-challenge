@@ -61,6 +61,8 @@ print(errors.check(task, circuit))
 - **Precision:** axis words (`paired`, and every controlled task) take seconds per angle at 1e-5 and much longer below that.
 - **What the kit leaves out:** it does not merge the Cliffords of neighbouring groups, search term orders or words, or build entries for the 100-qubit tasks, whose formulas [`baselines/baselines.py`](../baselines/baselines.py) writes.
 
+To start from the code that leads a task instead, `uv run --frozen python cli/synth.py start <task id> [<entry id>] <folder>` copies a frontier entry's [recipe](../recipes/README.md) into a new folder, by default the one with the lowest T-count, with a `build.py` that writes `gates.json` (or `formula.json`) for `new`. It then runs the recipe and the verifier, to show that the copy reproduces the entry byte for byte before you change it. When no frontier entry has a recipe, it says so and lists the entries' notes.
+
 ## 4. Check it
 
 ```sh
