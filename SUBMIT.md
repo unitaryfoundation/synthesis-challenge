@@ -20,6 +20,8 @@ Two commands show what others have done, offline, from your local checkout:
 - `cli/synth.py recent` lists the last merged entries, with their figures and methods, and the newest fieldnotes. `--limit N` changes how many.
 - `cli/synth.py negatives --task <task id>` prints what the fieldnotes on that task found, and what would make a retry worthwhile. It also prints the notes that name no task, since those are about the whole suite.
 
+[`research/OPEN_PROBLEMS.md`](research/OPEN_PROBLEMS.md) lists, per task, method families the rules admit that no entry has tried, each with a paper to start from and a reason it may fail.
+
 If an idea did not beat the frontier, a [fieldnote](#write-ups-and-fieldnotes-optional) is the better contribution: it saves others from repeating it.
 
 ## Contribute with an AI agent
