@@ -3,6 +3,7 @@
     python cli/synth.py tasks [--json]
     python cli/synth.py frontier <task-id> [--json]
     python cli/synth.py targets [<task-id>] [--json]
+    python cli/synth.py start <task-id> [<entry-id>] <folder> [--no-check]
     python cli/synth.py recent [--limit N] [--json]
     python cli/synth.py negatives [--task <task-id>] [--json]
     python cli/synth.py import-qasm <file.qasm> [--out gates.json]
@@ -34,6 +35,7 @@ import json
 import pathlib
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -499,6 +501,173 @@ def cmd_targets(args):
             for b in cell["significant"]:
                 print(f"      {letter}<={b[f'max_{count}']:>6,}  D<={b[f'max_{depth}']:>6,}  against {b['witness']}"
                       + ("" if b["sure"] else "  (and move the frontier)"))
+    return 0
+
+
+def _recipe(root, sid):
+    """recipes/<sid>.py if the entry has a recipe, counted as the board counts them, else None."""
+    path = pathlib.Path(root) / "recipes" / f"{sid}.py"
+    return path if sid != "rebuild" and path.is_file() else None  # recipes/rebuild.py runs the recipes
+
+
+def _rebuild():
+    sys.path.insert(0, str(HERE.parent / "recipes"))
+    import rebuild
+    return rebuild
+
+
+def recipe_input(built):
+    """(file name, data) of what a recipe built, as `new` takes it: a gate list (--gates) or a formula (--formula)."""
+    import certified
+    if isinstance(built, certified.Formula):
+        return "formula.json", {"steps": built.steps, "order": built.order,
+                                "factors": [[[certified.string_text(x, z), c, word] for x, z, c, word in factor]
+                                            for factor in built.factors]}
+    return "gates.json", built[1]
+
+
+def build_folder(folder):
+    """Run `folder`/recipe.py and write its gates.json or formula.json there. Returns (task, path written)."""
+    task, built = _rebuild().build(pathlib.Path(folder) / "recipe.py")
+    name, data = recipe_input(built)
+    path = pathlib.Path(folder) / name
+    path.write_text(json.dumps(data) + "\n", encoding="utf-8")
+    return task, path
+
+
+_START_BUILD = '''"""Run recipe.py and write {output}, which `synth.py new` takes with {flag}.
+
+    uv run --frozen python {build}
+
+`synth.py start` copied recipe.py from recipes/{sid}.py, the recipe of submissions/{sid}/.
+"""
+
+import pathlib
+import sys
+
+sys.path.insert(0, {cli!r})
+import synth  # noqa: E402
+
+task, path = synth.build_folder(pathlib.Path(__file__).resolve().parent)
+print(f"wrote {{path}} for {{task['id']}}")
+'''
+
+
+def _figure_words(e):
+    """An entry's ranked figures in words, such as "T-count 2,324, T-depth 550, ancillas 1"."""
+    return ", ".join(f"{frontier.AXIS_NAME[a]} {v:,}" for a, v in _figures(e).items())
+
+
+def _start_readme(task, e, env, note, dest, output):
+    sid, flag = e["submission_id"], "--formula" if output == "formula.json" else "--gates"
+    lines = [
+        f"# Starting from {sid}",
+        "",
+        f"`synth.py start` copied `recipes/{sid}.py`, which rebuilds the entry `submissions/{sid}/` of `{task['id']}`.",
+        "",
+        f"- **Figures:** {_figure_words(e)}",
+        f"- **Method:** {env['method']['name']}",
+        f"- **Training regime:** {env.get('training_regime') or 'not declared'}",
+        f"- **Write-up:** {f'`notes/{sid}.md` in the repository' if note else 'none'}",
+        "",
+        "## Next steps",
+        "",
+        f"1. Change `recipe.py`, then run `build.py` from the repository root. It writes `{output}`:",
+        "",
+        "   ```sh",
+        f"   uv run --frozen python {dest / 'build.py'}",
+        "   ```",
+        "",
+        "2. Check the result without writing anything, with your own id, login, method and regime:",
+        "",
+        "   ```sh",
+        f"   uv run --frozen python cli/synth.py new {task['id']} my-entry {flag} {dest / output} \\",
+        "     --author @you --method \"what you changed\" --training-regime instance_specific --dry-run",
+        "   ```",
+        "",
+        f"Until `recipe.py` changes, it rebuilds {sid} byte for byte, so `new` reports a duplicate. If you build on it, "
+        "say so in your entry's note.",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def _input_text(task, path):
+    """circuit.txt as `new` writes it from the gates.json or formula.json at `path`."""
+    if path.name == "formula.json":
+        return _formula_text(task, path)
+    return _circuit_text(task, *_load_gates(path, qasm=False))
+
+
+def _note(root, sid):
+    path = pathlib.Path(root) / "notes" / f"{sid}.md"
+    return path if path.is_file() else None
+
+
+def cmd_start(args):
+    if len(args.where) > 2:
+        sys.exit("usage: synth.py start <task id> [<entry id>] <folder>")
+    entry_id, folder = args.where if len(args.where) == 2 else (None, args.where[0])
+    suite = verify.load_suite()
+    if args.task_id in _family_ids():
+        sys.exit("start covers single tasks: the recipes under recipes/ rebuild single-task entries")
+    if args.task_id not in {t["id"] for t in suite["tasks"]}:
+        sys.exit(f"unknown task id: {args.task_id} (see `synth.py tasks`)")
+    task, _ = verify.load_task(args.task_id)
+    entries = _scan_task_entries(ROOT, task_id=task["id"])[task["id"]]
+    on_frontier = frontier.board_order(frontier.pareto_frontier(entries))
+    if entry_id:
+        e = next((x for x in entries if x["submission_id"] == entry_id), None)
+        if e is None:
+            sys.exit(f"{entry_id} is not a committed entry of {task['id']} (see `synth.py frontier {task['id']}`)")
+        if not _recipe(ROOT, entry_id):
+            note = _note(ROOT, entry_id)
+            sys.exit(f"{entry_id} has no recipe under recipes/; "
+                     + (f"notes/{entry_id}.md says how it was built" if note else "it has no note either"))
+        if e not in on_frontier:
+            print(f"note: {entry_id} is not on the frontier of {task['id']}")
+    else:
+        with_recipe = [x for x in on_frontier if _recipe(ROOT, x["submission_id"])]
+        if not with_recipe:
+            print(f"No frontier entry of {task['id']} has a recipe under recipes/. Their notes say how they were built:")
+            for x in on_frontier:
+                note = _note(ROOT, x["submission_id"])
+                print(f"  {x['submission_id']:<42} {f'notes/{note.name}' if note else 'no note'}")
+            return 1
+        e = with_recipe[0]  # board order: the lowest T-count first
+    sid = e["submission_id"]
+    dest = pathlib.Path(folder).resolve()
+    if dest.exists() and (not dest.is_dir() or any(dest.iterdir())):
+        sys.exit(f"{dest} already exists and is not an empty folder")
+    dest.mkdir(parents=True, exist_ok=True)
+    output = "formula.json" if task.get("check") == "bound" else "gates.json"
+    env = json.loads((ROOT / "submissions" / sid / verify.ENVELOPE_FILE).read_text(encoding="utf-8"))
+    shutil.copyfile(_recipe(ROOT, sid), dest / "recipe.py")
+    (dest / "build.py").write_text(_START_BUILD.format(
+        output=output, flag="--formula" if output == "formula.json" else "--gates", build=dest / "build.py", sid=sid,
+        cli=str(HERE)), encoding="utf-8")
+    (dest / "README.md").write_text(_start_readme(task, e, env, _note(ROOT, sid), dest, output), encoding="utf-8")
+    print(f"copied recipes/{sid}.py, the recipe of {sid} ({_figure_words(e)}), into {dest}, with build.py "
+          "and README.md")
+    if args.no_check:
+        print("not checked (--no-check): build.py has not been run")
+        return 0
+    print("checking that it reproduces the entry: running the recipe, then the verifier...", flush=True)
+    _, path = build_folder(dest)
+    text = _input_text(task, path)
+    if text.encode("ascii") != (ROOT / "submissions" / sid / verify.CIRCUIT_FILE).read_bytes():
+        print(f"FAILED: {path.name} does not rebuild submissions/{sid}/{verify.CIRCUIT_FILE} byte for byte")
+        return 1
+    with tempfile.TemporaryDirectory(prefix="synth-start-") as stage:
+        staged = pathlib.Path(stage) / sid
+        staged.mkdir()
+        (staged / verify.CIRCUIT_FILE).write_text(text, encoding="ascii")
+        shutil.copyfile(ROOT / "submissions" / sid / verify.ENVELOPE_FILE, staged / verify.ENVELOPE_FILE)
+        r = verify.verify_submission_dir(staged)
+    if not r["passed"]:
+        print(f"FAILED: the rebuilt circuit does not verify: {r['reason']}")
+        return 1
+    print(f"reproduced {sid} byte for byte, and it passes (dry run, nothing written): {verify.figures(r)}")
+    print(f"wrote {path}; {dest / 'README.md'} says what to run next")
     return 0
 
 
@@ -1177,6 +1346,14 @@ def main(argv=None):
     p.add_argument("task_id", nargs="?")
     p.add_argument("--json", action="store_true", help="output machine-readable JSON")
     p.set_defaults(fn=cmd_targets)
+
+    p = sub.add_parser("start", help="copy a frontier entry's recipe into a folder, and check that it reproduces")
+    p.add_argument("task_id")
+    p.add_argument("where", nargs="+", metavar="[ENTRY] FOLDER",
+                   help="an entry id (default: the frontier entry with a recipe and the lowest T-count), then a "
+                        "new or empty folder")
+    p.add_argument("--no-check", action="store_true", help="copy only: do not run the recipe and the verifier")
+    p.set_defaults(fn=cmd_start)
 
     p = sub.add_parser("recent", help="list recently merged submissions and recent fieldnotes")
     p.add_argument("--limit", type=_positive_int, default=10, metavar="N",
