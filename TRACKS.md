@@ -7,9 +7,9 @@ Two tracks group the six v0.1 tasks, the two size families and two 100-qubit tas
 
 Every task and family member asks for e^{−iHt}, or its controlled version with qubit 0 as the control, to ε = 10⁻³.
 
-## Single tasks (v0.1 and v0.3)
+## Single tasks (v0.1 to v0.3)
 
-The time of each task follows the spectral rule, t = π / (λ_max − λ_min), rounded to two significant figures.
+The time of each task up to 10 qubits follows the spectral rule, t = π / (λ_max − λ_min), rounded to two significant figures. The two 100-qubit tasks use the time of their size family instead, and are checked by a bound.
 
 | Task | Role | Target qubits | Ancilla cap | t | Description |
 | --- | --- | ---: | ---: | ---: | --- |
@@ -20,8 +20,10 @@ The time of each task follows the spectral rule, t = π / (λ_max − λ_min), r
 | `lattice-evolution.hubbard-2x2-8q-uncontrolled-t0.26-eps1e-3` | scored | 8 | 4 | 0.26 | 2x2 open Fermi-Hubbard lattice (t_hop = 1, U = 2): its 4 bonds form a 4-site ring, one bond more than the 1x4 chain, so nothing genuinely two-dimensional is tested. On-site term U n_up n_down. Jordan-Wigner, uncontrolled e^{-iHt}. |
 | `lattice-evolution.hubbard-1x4-8q-controlled-t0.28-eps1e-3` | scored | 9 | 3 | 0.28 | 1x4 open Fermi-Hubbard chain (t_hop = 1, U = 2), on-site term U n_up n_down, Jordan-Wigner, controlled e^{-iHt} with qubit 0 as control (8 + 1 target qubits), including the identity-term relative phase, which depends on that on-site convention. |
 | `lattice-evolution.heisenberg-10q-uncontrolled-t0.11-eps1e-3` | scored | 10 | 0 | 0.11 | 10-site open Heisenberg chain with a disordered Z field, as in Childs et al. (PNAS 2018): Pauli couplings 1 (4x the spin-1/2 J of a J S.S convention) and h_j uniform in [-1, 1], committed as data. Uncontrolled e^{-iHt}. Spin-system control. |
+| `lattice-evolution.heisenberg-chain-100q-t0.4-eps1e-3` | scored, by a bound | 100 | 0 | 0.4 | 100-site open Heisenberg chain with a disordered Z field: Pauli couplings 1 and h_j uniform in [-1, 1], committed as data. Uncontrolled e^{-iHt}. Checked by a provable error bound, not by simulation. |
+| `lattice-evolution.hubbard-chain-100q-t0.97-eps1e-3` | scored, by a bound | 100 | 0 | 0.97 | 50-site open Fermi-Hubbard chain (t_hop = 1, U = 2), on-site term U n_up n_down, Jordan-Wigner with the two spins of a site next to each other. Uncontrolled e^{-iHt}. Checked by a provable error bound, not by simulation. |
 
-The N₂ task (`molecular-evolution.n2-stretched-10q-uncontrolled-t0.64-eps1e-3`) was added in 0.3.0. The others are those of v0.1.
+The two 100-qubit tasks were added in 0.2.0, and the N₂ task (`molecular-evolution.n2-stretched-10q-uncontrolled-t0.64-eps1e-3`) in 0.3.0. The others are those of v0.1. The descriptions are those of `suite/suite.json`.
 
 ## Size families (v0.2)
 
@@ -45,6 +47,7 @@ The baselines of the v0.1 tasks are second-order Trotter circuits with gridsynth
 - **Hubbard 2×2** is a 4-site ring. Its hopping terms are quadratic in the fermions, so a fermionic Fourier transform diagonalises them all at once. Methods that use this structure go far beyond ones that treat the terms as unrelated Pauli strings.
 - **Hubbard 1×4, controlled** combines the chain's structure with the control-qubit bottleneck of LiH. The chain has open ends, so the ring's Fourier transform does not carry over as it stands.
 - **Heisenberg chain** has 10 target qubits and an ancilla cap of 0, so parallelism has to come from the circuit itself. Neighbouring couplings do not commute and the field is disordered, which leaves term order and the formula's order as the main choices.
+- **The 100-qubit Heisenberg and Hubbard chains** are too large to simulate. An entry is a product formula without ancillas, and its error is a proven commutator bound, so what is ranked is the formula and the synthesis of its rotations. [The README](README.md#tasks-at-application-size) says what fits.
 
 ## What the families test
 
