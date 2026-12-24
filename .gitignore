@@ -6,3 +6,6 @@ _site/
 build/
 receipts/
 .DS_Store
+# Gate lists that the starter, research/example.py and `synth import-qasm` write at the root.
+/gates.json
+/*_gates.json
