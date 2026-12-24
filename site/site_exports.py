@@ -7,7 +7,7 @@ import io
 import json
 from xml.sax.saxutils import escape
 
-from site_data import frontier
+from site_data import declared_source, frontier, source_status
 from site_render import REPO_ROOT, SITE_NAME, SITE_URL
 
 AXES = ("t_count", "t_depth", "ancillas", "cnot_count", "clifford_count", "total_gates",
@@ -64,6 +64,7 @@ def leaderboard_rows(board):
         method = env.get("method") if isinstance(env.get("method"), dict) else {}
         tags = method.get("tags") if isinstance(method.get("tags"), list) else []
         regime = env.get("training_regime")
+        repository, revision = declared_source(env)
         row = {
             "task_id": tid,
             "submission_id": e["id"],
@@ -74,6 +75,9 @@ def leaderboard_rows(board):
             "badges": list(e.get("badges") or []),
             "method_tags": [str(t) for t in tags],
             "training_regime": regime if isinstance(regime, str) else None,
+            "source_status": source_status(e),
+            "declared_source_repository": repository,
+            "declared_source_revision": revision,
             **{a: res.get(a) for a in AXES},
             "achieved_error": err.get("achieved_error"),
             "numerical_upper_bound": err.get("numerical_upper_bound"),
@@ -160,6 +164,9 @@ def llms_txt(board):
              f"- Leaderboard data: {SITE_URL}/leaderboard.json and {SITE_URL}/leaderboard.csv",
              "  (`merged_at` is when the entry's directory first appeared on main, in UTC; a time earlier than "
              "the previous entry's is raised to it, so times never go backwards in merge order.)",
+             "  (`source_status` is `recipe` when this repository's tests rebuild the circuit, `declared-source` when "
+             "the submitter names a public repository and commit, which the board does not check, and `unpublished` otherwise. "
+             "The `declared_source_*` fields are the submitter's own words.)",
              f"- Rules: {SITE_URL}/rules.html",
              f"- Source and submissions: {REPO_ROOT}", "", "## Tasks", ""]
     lines += [f"- {tid}: {SITE_URL}/tasks/{tid}.html" for tid in board["tasks"]]
