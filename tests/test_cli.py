@@ -1056,6 +1056,72 @@ def test_check_rz_refuses_a_task_checked_by_a_bound(tmp_path, capsys):
     assert rc == 1 and r["within_epsilon"] is None and "takes a formula" in r["reason"]
 
 
+def test_history_replays_like_the_board_on_the_committed_entries(monkeypatch, capsys):
+    """Every committed entry gets the level, flag, witness and merge place that the board's own load_board gives it.
+
+    The board's receipts come from the same structural figures, so the test compares the replay and the merge order,
+    not the error simulation, which the sweep covers.
+    """
+    import entry_figures
+    import site_data
+    monkeypatch.setattr(synth, "_merged_rev", lambda root: "HEAD")  # the board reads HEAD as well
+    assert synth.main(["history", "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    suite = verify.load_suite()
+    assert [h["target_id"] for h in data["targets"]] == ([t["id"] for t in suite["tasks"]]
+                                                         + [f["id"] for f in suite["families"]])
+    roles = {t["id"]: t["role"] for t in suite["tasks"]}
+    figures = entry_figures.figures(synth._committed_dirs(ROOT), suite)
+    monkeypatch.setattr(site_data.verify, "verify_submission_dir",
+                        lambda d: {"task_role": roles.get(figures[d.name].get("task_id")), **figures[d.name]})
+    board = site_data.load_board(ROOT)
+    seen = set()
+    for h in data["targets"]:
+        tb = (board["families"] if h["kind"] == "family" else board["tasks"])[h["target_id"]]
+        assert h["summary"]["frontier"] == tb["frontier"]
+        assert set(h["summary"]["significance_frontier"]) == set(tb["significance_frontier"])
+        assert [r["submission_id"] for r in h["entries"]] == [e["id"] for e in tb["baselines"] + tb["submissions"]]
+        for r in h["entries"]:
+            e = board["entries"][r["submission_id"]]
+            sig = e["significance"] or {}
+            assert (r["level"], r["board_advancing"], r["witness"], r["advances_by"]) == \
+                (e["level"], e["board_advancing"], sig.get("significance_witness"), sig.get("advances_by", []))
+            assert r["merge_index"] == e.get("merge_index")
+            assert r["training_regime"] == e["envelope"].get("training_regime")
+            seen.add(r["submission_id"])
+        s = h["summary"]
+        assert s["significant_records"] == sum(r["level"] == "significant_record" for r in h["entries"])
+        if h["kind"] == "task":
+            axes = synth._axes(verify.load_task(h["target_id"])[0])
+            general = [e for e in tb["submissions"] if e["envelope"].get("training_regime") == "general"]
+            for key, pool in (("cheapest_baseline", {"baselines": tb["baselines"], "submissions": []}),
+                              ("cheapest_general", {"baselines": [], "submissions": general})):
+                want = {a: e["id"] for a, e in site_data.cheapest_reference(pool, axes).items()}
+                assert {a: p["submission_id"] for a, p in s[key].items()} == want
+    assert seen == set(figures)
+
+
+def test_history_text_unknown_ids_and_a_what_if_replay(capsys):
+    task = "lattice-evolution.hubbard-1x4-8q-controlled-t0.28-eps1e-3"
+    assert synth.main(["history", task]) == 0
+    out = capsys.readouterr().out
+    assert task in out and "significant records" in out and "frontier:" in out and "cheapest baseline:" in out
+    with pytest.raises(SystemExit, match="unknown task or family id"):
+        synth.main(["history", "no-such-task"])
+    with pytest.raises(SystemExit, match="baseline ids only"):
+        synth.main(["history", task, "--without", "not-a-baseline"])
+    assert synth.main(["history", task, "--json"]) == 0
+    (full,) = json.loads(capsys.readouterr().out)["targets"]
+    gone = next(r["submission_id"] for r in full["entries"] if r["baseline"])
+    assert synth.main(["history", task, "--without", gone, "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    (what_if,) = data["targets"]
+    assert what_if["without"] == [gone] and "what-if" in data["note"]
+    assert gone not in [r["submission_id"] for r in what_if["entries"]]
+    assert [r["submission_id"] for r in what_if["entries"] if not r["baseline"]] == \
+        [r["submission_id"] for r in full["entries"] if not r["baseline"]]
+
+
 _SMOKE_RECIPE = '''"""Rebuilds the smoke entry of the test."""
 
 TASK = {task!r}
