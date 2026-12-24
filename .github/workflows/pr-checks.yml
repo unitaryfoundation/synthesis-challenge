@@ -72,11 +72,13 @@ jobs:
             exit 0
           fi
           echo "data_only=false" >> "$GITHUB_OUTPUT"
-          if printf '%s\n' "$files" | grep -qE '^(verify/|schemas/|suite/|pyproject\.toml$|uv\.lock$|\.python-version$|conftest\.py$)'; then
-            echo "trusted_changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "trusted_changed=false" >> "$GITHUB_OUTPUT"
-          fi
+          # The trusted paths are the ones the scope check lists (CRITICAL_PREFIXES and
+          # CRITICAL_FILES), so the sweep runs for every change the code owners review.
+          trusted=$(python3 verify/check_submission_scope.py --trusted-changed --root . --base "$base_rev")
+          case "$trusted" in
+            true|false) echo "trusted_changed=$trusted" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::could not classify the changed paths: $trusted"; exit 1 ;;
+          esac
 
   # Three runners, not three processes on one, which would compete for its CPUs.
   # Each shard computes the whole split and keeps its part (verify/shards.py), so
