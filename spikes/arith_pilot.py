@@ -34,10 +34,14 @@ puts its three qubits one layer past the latest of them, a CNOT or AND_UNC
 brings its qubits to the latest of theirs) and ancillas (qubits beyond the
 input and the output).
 
-Run it to print every circuit of `fieldnotes/2026-12-23-v02-arithmetic-pilot.md`.
+Run it to print the circuits of `fieldnotes/2026-12-23-v02-arithmetic-pilot.md`. `strong` runs the comparison its
+verdict rests on; `rsqrt` keeps the smaller set of settings that the note's first version used.
 """
 
+import functools
+import itertools
 import math
+import multiprocessing
 import pathlib
 import sys
 import time
@@ -236,6 +240,30 @@ def add_keep(c, a, b):
         c.g("CNOT", a[m - 1], b[m - 1])
 
 
+def add_out(c, a, b, out, lo):
+    """out[j] ^= bit lo + j of a + b, for a no longer than b; missing high bits read as 0. lo + len(out) - 1 ANDs.
+
+    Gidney's adder with the sum copied out before the carries are cleared (the out-of-place form is in
+    arXiv:1709.06648 too). As the last step after a computation that is then undone, its ANDs are paid once.
+    """
+    top, n = lo + len(out) - 1, len(a)
+    assert 0 < n <= len(b) and top <= len(b)
+    C = [None] + c.alloc(top)
+    fwd = [("AND", a[0], b[0], C[1])]
+    for i in range(1, top):
+        if i < n:
+            fwd += [("CNOT", C[i], a[i]), ("CNOT", C[i], b[i]), ("AND", a[i], b[i], C[i + 1]),
+                    ("CNOT", C[i], C[i + 1])]
+        else:
+            fwd.append(("AND", b[i], C[i], C[i + 1]))
+    c.ops += fwd
+    for j, o in enumerate(out):  # below the top, C[i] was added to both a[i] and b[i], so it cancels
+        i = lo + j
+        c.ops += [("CNOT", q[i], o) for q, m in ((a, n), (b, len(b)), (C, top + 1)) if 0 <= i < m and q[i] is not None]
+    c.ops += reverse(fwd)
+    c.release(C[1:])
+
+
 def mul(c, a, b, drop=0, p=None, keep=False):
     """p = a * b out of place, schoolbook: one controlled addition of b per bit of a.
 
@@ -304,6 +332,28 @@ def square_tight(c, a, p=None):
         c.ops += [("AND_UNC", a[i], a[j], q) for j, q in zip(range(i + 1, n), t)]
         c.release(x + z + t)
     return p
+
+
+def add_sparse(c, a, b):
+    """`add` for an addend with holes: a[i] = None reads as 0 and takes no qubit. a[0] must be a qubit."""
+    m = len(b)
+    a, C = list(a) + [None] * (m - len(a)), [None] + c.alloc(m - 1)
+    c.g("AND", a[0], b[0], C[1])
+    for i in range(1, m - 1):
+        if a[i] is None:
+            c.g("AND", b[i], C[i], C[i + 1])
+        else:
+            c.ops += [("CNOT", C[i], a[i]), ("CNOT", C[i], b[i]), ("AND", a[i], b[i], C[i + 1]),
+                      ("CNOT", C[i], C[i + 1])]
+    c.ops += [("CNOT", q, b[m - 1]) for q in (C[m - 1], a[m - 1]) if q is not None]
+    for i in reversed(range(1, m - 1)):
+        if a[i] is None:
+            c.ops += [("AND_UNC", b[i], C[i], C[i + 1]), ("CNOT", C[i], b[i])]
+        else:
+            c.ops += [("CNOT", C[i], C[i + 1]), ("AND_UNC", a[i], b[i], C[i + 1]), ("CNOT", C[i], a[i]),
+                      ("CNOT", a[i], b[i])]
+    c.ops += [("AND_UNC", a[0], b[0], C[1]), ("CNOT", a[0], b[0])]
+    c.release(C[1:])
 
 
 def wallace(c, a, b=None, drop=0, keep=False):
@@ -421,12 +471,48 @@ def unary_prefix(c, index, leaves, leaf, keep=False):
     c.release(work)
 
 
-def load(c, index, words, w, s=0, leaves=None, keep=False):
+def unary_split(c, index, leaves, leaf, fan=1):
+    """`unary_prefix` with every node kept, at one garbage qubit per node: t = ctl AND NOT b, then ctl ^= t leaves
+    ctl AND b in the parent's own qubit.
+
+    Not new: it is the binary-to-unary map of Berry et al. (arXiv:1902.02134, figures 8 to 10, and `erasure.unary`)
+    on a prefix tree. `fan` copies of each index bit, by CNOT, let that many nodes of a level run at once.
+    """
+    ids = {p: j for j, p in enumerate(leaves)}
+    prefixes = {p[:i] for p in leaves for i in range(1, len(p) + 1)}
+    levels = {}
+    for p in sorted(prefixes - set(ids)):
+        levels.setdefault(len(p), []).append(p)
+    bit = {}
+    for level, nodes in levels.items():
+        m = max(1, min(fan, len(nodes)))
+        copies = [index[level]] + c.alloc(m - 1)
+        c.ops += [("CNOT", index[level], q) for q in copies[1:]]
+        bit.update({p: copies[i * m // len(nodes)] for i, p in enumerate(nodes)})
+
+    def node(ctl, prefix):
+        if prefix in ids:
+            c.ops += leaf(ctl, ids[prefix])
+            return
+        b, t = bit[prefix], c.alloc(1)[0]
+        c.ops += [("X", b), ("AND", ctl, b, t), ("X", b), ("CNOT", t, ctl)]
+        for q, child in ((t, prefix + (0,)), (ctl, prefix + (1,))):
+            if child in prefixes:
+                node(q, child)
+    r1, r0 = c.alloc(2)
+    c.ops += [("CNOT", index[0], r1), ("CNOT", index[0], r0), ("X", r0)]
+    for q, child in ((r0, (0,)), (r1, (1,))):
+        if child in prefixes:
+            node(q, child)
+
+
+def load(c, index, words, w, s=0, leaves=None, keep=False, fan=0):
     """A w-qubit register holding words[j] when the index (most significant bit first) reads j, plus garbage.
 
     s = 0: unary iteration straight into the register. s > 0: SelectSwap (Low, Kliuchnikov, Schaeffer,
     arXiv:1812.00954): load blocks of 2^s words, then swap the wanted one to the front, every swap of a level at
     once. `leaves`, with s = 0 only, gives prefixes of different lengths in place of every full index value.
+    `fan` > 0, with s = 0 only, uses `unary_split` with that many copies of each index bit.
     """
     if s == 0:
         out = c.alloc(w)
@@ -435,7 +521,10 @@ def load(c, index, words, w, s=0, leaves=None, keep=False):
             return [("CNOT", ctl, out[i]) for i in range(w) if words[j] >> i & 1]
         if leaves is None:
             leaves = [tuple(int(ch) for ch in format(j, f"0{len(index)}b")) for j in range(len(words))]
-        unary_prefix(c, index, leaves, leaf, keep)
+        if fan:
+            unary_split(c, index, leaves, leaf, fan)
+        else:
+            unary_prefix(c, index, leaves, leaf, keep)
         return out
     B, hi, lo = 1 << s, index[:-s], index[-s:]
     regs = [c.alloc(w) for _ in range(B)]
@@ -529,47 +618,72 @@ def _pipeline(v, coeffs, b, drop):
     return r
 
 
-def fit_poly(segs, d, F, guard, bits_v):
+SEARCH = {1: 12, 2: 6}  # the joint search's reach, in units of the last place, by degree
+
+
+def fit_poly(segs, d, F, guard, bits_v, joint=False):
     """Coefficients for each segment, as integers with F fractional bits of y, or None if the tolerance fails.
 
     segs: list of (start, size) over Xc, with size a power of two at most 2^bits_v; within a segment the
     multiplier reads v = the low bits_v bits of Xc. Least squares on Horner's form, then c0 moved so the
     error of the truncated pipeline sits inside the tolerance.
+
+    joint: instead of rounding each coefficient on its own, try every combination of c1..cd within SEARCH[d] of the
+    fit, run the truncated pipeline on each, and keep the one that leaves c0 the most room. Searching over rounded
+    coefficients is classical (Brisebarre, Muller, Tisserand, ACM Trans. Math. Softw. 32(2), 2006, for the
+    polynomial alone; here the truncated multiplier is in the loop).
     """
-    drop = bits_v - guard
-    unit = 1 << (F - 16)  # one output step, in units of r
-    lo_all, hi_all, _ = rsqrt_spec()
     out = []
     for start, size in segs:
-        xc = np.arange(start, start + size)
-        X = (1 << K) - 1 - xc
-        exact = 2.0 ** 23 / np.sqrt(X) * unit
-        v = xc & ((1 << bits_v) - 1)
-        A = np.vander(v / 2.0 ** bits_v, d + 1, increasing=True)
-        sol = np.linalg.lstsq(A, exact, rcond=None)[0]
-        cs = [int(max(0, round(x))) for x in sol]
-        cols = [np.full(size, x, dtype=np.int64) for x in cs]
-        r = _pipeline(v.astype(np.int64), cols, bits_v, drop)
-        # floor(r / unit) must lie in [lo, hi] and below 2^16: r in [lo * unit, (hi + 1) * unit - 1]
-        keep = X > 1 << 14
-        r_lo = lo_all[X] * unit
-        r_hi = (np.minimum(hi_all[X], (1 << WOUT) - 1) + 1) * unit - 1
-        smin, smax = int((r_lo - r)[keep].max()), int((r_hi - r)[keep].min())
-        if smin > smax or cs[0] + smin < 0:
+        cs = _fit_segment(start, size, d, F, guard, bits_v, joint)
+        if cs is None:
             return None
-        cs[0] += max(-cs[0], (smin + smax) // 2)
-        out.append(cs)
+        out.append(list(cs))
     return out
 
 
-def adaptive_segments(d, bits_v, F, guard, min_bits=2):
+@functools.lru_cache(maxsize=None)
+def _fit_segment(start, size, d, F, guard, bits_v, joint):
+    unit = 1 << (F - 16)  # one output step, in units of r
+    lo_all, hi_all, _ = _spec_once()
+    xc = np.arange(start, start + size)
+    X = (1 << K) - 1 - xc
+    v = xc & ((1 << bits_v) - 1)
+    A = np.vander(v / 2.0 ** bits_v, d + 1, increasing=True)
+    sol = np.linalg.lstsq(A, 2.0 ** 23 / np.sqrt(X) * unit, rcond=None)[0]
+    cs = [int(max(0, round(x))) for x in sol]
+    # floor(r / unit) must lie in [lo, hi] and below 2^16: r in [lo * unit, (hi + 1) * unit - 1]
+    keep = X > 1 << 14
+    r_lo = lo_all[X] * unit
+    r_hi = (np.minimum(hi_all[X], (1 << WOUT) - 1) + 1) * unit - 1
+    reach = range(-SEARCH[d], SEARCH[d] + 1) if joint else (0,)
+    trials = np.array([[cs[0]] + [max(0, x + dx) for x, dx in zip(cs[1:], offsets)]
+                       for offsets in itertools.product(reach, repeat=d)], dtype=np.int64)
+    # one row per trial, one column per input of the segment; r stays below 2^(F + 2), so 32 bits often do
+    small = np.int32 if F + 2 + bits_v < 31 and trials.max() < 1 << (F + 1) else np.int64
+    r = _pipeline(v.astype(small), [np.repeat(col[:, None], size, axis=1).astype(small) for col in trials.T], bits_v,
+                  bits_v - guard).astype(np.int64)
+    smin, smax = (r_lo - r)[:, keep].max(axis=1), (r_hi - r)[:, keep].min(axis=1)
+    room = np.where(cs[0] + smin >= 0, smax - smin, -1)
+    i = int(room.argmax())
+    if room[i] < 0:
+        return None
+    return (cs[0] + max(-cs[0], int(smin[i] + smax[i]) // 2), *(int(x) for x in trials[i, 1:]))
+
+
+_spec_once = functools.lru_cache(maxsize=1)(rsqrt_spec)
+
+
+def adaptive_segments(d, bits_v, F, guard, min_bits=2, joint=False, most=None):
     """Dyadic segments, largest first: a segment of 2^bits_v values of Xc that the fit misses is split in two,
     and so on. The analogue on dyadic segments of the adaptive partition of Häner et al., which places each border
-    by binary search. Returns None if some segment of 2^min_bits still misses."""
+    by binary search. Returns None if some segment of 2^min_bits still misses, or past `most` segments."""
     out, todo = [], [(j << bits_v, 1 << bits_v) for j in range(N_DOMAIN >> bits_v)]
     while todo:
+        if most and len(out) + len(todo) > most:
+            return None
         start, size = todo.pop(0)
-        if fit_poly([(start, size)], d, F, guard, bits_v) is not None:
+        if fit_poly([(start, size)], d, F, guard, bits_v, joint) is not None:
             out.append((start, size))
         elif size <= 1 << min_bits:
             return None
@@ -588,17 +702,10 @@ def octave_segments(bits_fine, bits_coarse):
             + [((1 << 15) + (j << bits_fine), 1 << bits_fine) for j in range((1 << 14) >> bits_fine)])
 
 
-def rsqrt_poly(d, bits_v, F, guard, segs=None, s=0, mult="rows", keep=False):
-    """Piecewise polynomial (Häner, Roetteler, Svore, arXiv:1805.12445): coefficients looked up by segment,
-    Horner's rule with truncated schoolbook multiplications, everything undone after the copy.
-
-    mult: "rows" (schoolbook) or "tree" (`wallace`). keep: no local clean-up anywhere (`add_keep`, kept lookup
-    nodes), which halves the ANDs for more ancillas; "lookup" or "arith" keeps the garbage of that part only.
-    Returns (circuit, segments) or None if the fit misses.
-    """
-    keep_lookup, keep_arith = keep in (True, "lookup"), keep in (True, "arith")
-    segs = segs or uniform_segments(bits_v)
-    coeffs = fit_poly(segs, d, F, guard, bits_v)
+@functools.lru_cache(maxsize=16)
+def _layout(segs, d, F, guard, bits_v, joint):
+    """(register widths, c0 first; the lookup's word for each segment; its bit prefix), or None if the fit misses."""
+    coeffs = fit_poly(segs, d, F, guard, bits_v, joint)
     if coeffs is None:
         return None
     drop = bits_v - guard
@@ -623,6 +730,28 @@ def rsqrt_poly(d, bits_v, F, guard, segs=None, s=0, mult="rows", keep=False):
     for start, size in segs:
         depth = K - int(math.log2(size))
         leaves.append(tuple(int(ch) for ch in format(start >> (K - depth), f"0{depth}b")))
+    return widths, words, leaves
+
+
+def rsqrt_poly(d, bits_v, F, guard, segs=None, s=0, mult="rows", keep=False, fan=0, out_of_place=False,
+               joint=False):
+    """Piecewise polynomial (Häner, Roetteler, Svore, arXiv:1805.12445): coefficients looked up by segment,
+    Horner's rule with truncated schoolbook multiplications, everything undone after the copy.
+
+    mult: "rows" (schoolbook) or "tree" (`wallace`). keep: no local clean-up anywhere (`add_keep`, kept lookup
+    nodes), which halves the ANDs for more ancillas; "lookup" or "arith" keeps the garbage of that part only.
+    fan > 0: kept lookup nodes take one qubit each, with that many copies of each index bit (`unary_split`).
+    out_of_place: the last addition goes straight into the output (`add_out`), so it is not undone.
+    joint: coefficients by the joint search of `fit_poly`; `segs` should then come from the same search.
+    Returns (circuit, segments) or None if the fit misses.
+    """
+    keep_lookup, keep_arith = keep in (True, "lookup"), keep in (True, "arith")
+    segs = segs or uniform_segments(bits_v)
+    layout = _layout(tuple(segs), d, F, guard, bits_v, joint)
+    if layout is None:
+        return None
+    widths, words, leaves = layout
+    drop = bits_v - guard
     c = Circuit(K, WOUT)
 
     def compute(c):
@@ -631,7 +760,8 @@ def rsqrt_poly(d, bits_v, F, guard, segs=None, s=0, mult="rows", keep=False):
         if s:
             reg = load(c, index[:K - bits_v], words, sum(widths), s)
         else:
-            reg = load(c, index, words, sum(widths), leaves=leaves, keep=keep_lookup)
+            reg = load(c, index, words, sum(widths), leaves=leaves, keep=keep_lookup,
+                       fan=fan if keep_lookup else 0)
         regs, at = [], 0
         for wk in widths:
             regs.append(reg[at:at + wk])
@@ -640,10 +770,18 @@ def rsqrt_poly(d, bits_v, F, guard, segs=None, s=0, mult="rows", keep=False):
         r = regs[d]
         for k in reversed(range(d)):
             p = mul(c, v, r, drop, keep=keep_arith) if mult == "rows" else wallace(c, v, r, drop, keep_arith)
+            if k == 0 and out_of_place:
+                return p[bits_v - drop:], regs[0]
             (add_keep if keep_arith else add)(c, p[bits_v - drop:], regs[k])
             r = regs[k]
         return r[F - 16:F]
-    bennett(c, compute)
+    if out_of_place:
+        addends = compute(c)
+        fwd = list(c.ops)
+        add_out(c, *addends, c.out, F - 16)
+        c.ops += reverse(fwd)
+    else:
+        bennett(c, compute)
     return c, segs
 
 
@@ -815,6 +953,105 @@ def square_rows_tight(n):
     return c
 
 
+def square_plan(n, fold):
+    """The rows of `square_inner`: a list of (low column, top column, {column: bit} placed, {column: bit} added).
+
+    a^2 is the sum of a_i 2^2i and a_i a_j 2^(i+j+1) for i < j. A bit is a pair (i, j), or (i, i) for a_i. With
+    fold, a_i 2^2i + a_(i-1) a_i 2^2i becomes (a_i AND NOT a_(i-1)) 2^2i + a_(i-1) a_i 2^(2i+1), one AND for both, as
+    classical squarers do; these bits, one per column, are the last row. Column k then needs floor((bits + carries
+    in) / 2) carries out, and the rows are the windows that give each column exactly that many. Every carry out of a
+    row lands on an output bit that is still 0, so no row leaves garbage.
+    """
+    pool = {k: [] for k in range(2, 2 * n)}
+    for i in range(n):
+        for j in range(i + (2 if fold else 1), n):
+            pool[i + j + 1].append((i, j))
+        if i and not fold:
+            pool[2 * i].append((i, i))
+    last = {2 * i + b: (i, i) if b == 0 else (i - 1, i) for i in range(1, n) for b in (0, 1)} if fold else {}
+    out = [0, 0]  # carries out of each column
+    for k in range(2, 2 * n - 1):
+        out.append((len(pool[k]) + (k in last) + out[-1]) // 2)
+    out.append(0)
+    lows = [k for k in range(2, 2 * n) if out[k] > out[k - 1]]
+    tops = [k for k in range(2, 2 * n) if out[k] < out[k - 1]]
+    rows, used = [], set()
+    for r, (low, top) in enumerate(zip(lows[::-1] if fold else lows, tops)):  # fold: narrow rows first
+        final = fold and r == len(lows) - 1
+        placed = {k: pool[k].pop() for k in range(low, top) if k not in used and pool[k]}
+        if final:
+            placed.update({k: last[k] for k in range(2, low)})
+            added = {k: last[k] for k in range(low, top + 1)}
+        else:
+            added = {k: pool[k].pop() for k in range(low, top) if pool[k]}
+        used |= set(range(low, top + 1))
+        rows.append((low, top, placed, added))
+    assert not any(pool.values())
+    return rows
+
+
+def square_inner(n, fold=True, wide=False):
+    """a^2 out of place with no garbage and every AND paid once, by the rows of `square_plan`.
+
+    fold=False is our reading of Cho, Lee and Seo (Quantum Inf. Process. 24:35, 2025, figure 10): for even n, n/2
+    adders of n - 1 ANDs each, shifted by two columns; n^2 - n ANDs in all, at any n. fold=True saves one or two
+    more. wide computes every product in one AND layer, from CNOT copies of the input, and holds them all, as they
+    do; otherwise each row's products are computed for its addition and cleared after it.
+    """
+    c = Circuit(n, 2 * n)
+    x, out = c.inp, c.out
+    c.g("CNOT", x[0], out[0])
+    rows, product = square_plan(n, fold), {}
+
+    def is_folded(r):
+        return fold and r == len(rows) - 1
+
+    def split(r):
+        """The products of row r: those written straight onto the output, and those that need an ancilla."""
+        low, _, placed, added = rows[r]
+        if is_folded(r):  # its placed bits below `low` are copied from the folded row
+            return ([(b, out[k]) for k, b in placed.items() if k >= low and b[0] != b[1]],
+                    [(i - 1, i) for i in range(1, n)])
+        return [(b, out[k]) for k, b in placed.items() if b[0] != b[1]], [b for b in added.values() if b[0] != b[1]]
+
+    def compute(which):
+        onto, beside = [], []
+        for r in which:
+            o, b = split(r)
+            onto, beside = onto + o, beside + b
+        product.update(zip(beside, c.alloc(len(beside))))
+        pairs = onto + [(b, product[b]) for b in beside]
+        if wide:
+            copies = [[q] + c.alloc(n - 2) for q in x]  # bit i is in n - 1 products
+            fan = [("CNOT", qs[0], q) for qs in copies for q in qs[1:]]
+            turn = [iter(qs) for qs in copies]
+            c.ops += fan + [("AND", next(turn[i]), next(turn[j]), q) for (i, j), q in pairs] + fan
+            for qs in copies:
+                c.release(qs[1:])
+        else:
+            c.ops += [("AND", x[i], x[j], q) for (i, j), q in pairs]
+        return beside
+
+    def clear(beside):
+        c.ops += [("AND_UNC", x[i], x[j], product[i, j]) for i, j in reversed(beside)]
+        c.release([product[b] for b in beside])
+
+    def bit(b):
+        return x[b[0]] if b[0] == b[1] else product[b]
+    held = compute(range(len(rows))) if wide else []
+    for r, (low, top, placed, added) in enumerate(rows):
+        beside = [] if wide else compute([r])
+        # folded: x_i becomes x_i AND NOT x_(i-1) in place, until the row is added
+        folds = [("CNOT", product[i - 1, i], x[i]) for i in range(1, n)] if is_folded(r) else []
+        c.ops += folds
+        c.ops += [("CNOT", bit(b), out[k]) for k, b in placed.items() if b[0] == b[1] or (is_folded(r) and k < low)]
+        add_sparse(c, [bit(added[k]) if k in added else None for k in range(low, top + 1)], out[low:top + 1])
+        c.ops += folds
+        clear(beside)
+    clear(held)
+    return c
+
+
 def square_lookup(n, s=0):
     c = Circuit(n, 2 * n)
     table = [j * j for j in range(1 << n)]
@@ -936,6 +1173,69 @@ def run_rsqrt():
     return rows
 
 
+STRONG_MOST = 400  # segments: each costs an AND or two, so more only buys the last few ancillas
+STRONG_GRID = [(1, 8), (1, 9), (1, 10), (2, 9), (2, 10), (2, 11), (2, 12)]  # (degree, multiplier bits)
+
+
+def strong_job(job):
+    """Every circuit of the strengthened sweep for one (degree, multiplier bits, F, guard, joint). Figures only: the
+    caller checks the ones it quotes. Rows are (ANDs, AND depth, ancillas, label, arguments). The segments are
+    adaptive, which gives the uniform ones wherever those fit."""
+    d, bits_v, F, guard, joint = job
+    segs = adaptive_segments(d, bits_v, F, guard, joint=joint, most=STRONG_MOST)
+    if segs is None:
+        return []
+    rows = []
+    for mult, arith, fan in itertools.product(("rows", "tree"), (True, False), (0, 1, 2, 4, 8, 16)):
+        keep = {(True, True): True, (True, False): "lookup", (False, True): "arith", (False, False): False}[
+            fan > 0, arith]
+        args = dict(d=d, bits_v=bits_v, F=F, guard=guard, segs=segs, mult=mult, keep=keep, fan=fan, out_of_place=True,
+                    joint=joint)
+        c, _ = rsqrt_poly(**args)
+        label = (f"d={d}, {len(segs)} segments up to 2^{bits_v}, F={F} guard={guard}, {mult}, keep={keep}, "
+                 f"fan={fan}, joint={joint}")
+        rows.append((*figures(c.n, c.ops, c.k, WOUT), label, args))
+    return rows
+
+
+def wins(new, old, bar=0.05):
+    """Pairs (p, q): p in `new` is no worse than q in `old` on any axis and better by at least `bar` on one, and no
+    point of `old` comes within `bar` of p on every axis at once. q is the closest such point."""
+    out = []
+    for p in new:
+        if any(all(q[i] <= (1 + bar) * p[i] for i in range(3)) for q in old):
+            continue
+        beaten = [q for q in old if all(p[i] <= q[i] for i in range(3))
+                  and any(p[i] <= (1 - bar) * q[i] for i in range(3))]
+        if beaten:
+            out.append((p, min(beaten, key=lambda q: max(1 - p[i] / q[i] for i in range(3)))))
+    return out
+
+
+def run_strong(workers=4):
+    """The strengthened baseline (one-qubit nodes, index fan-out, out-of-place last addition, either multiplier, the
+    whole grid of F and guard) with coefficients rounded one by one, against the same grid with the joint search."""
+    jobs = [(*g, F, guard, joint) for joint in (False, True) for g in STRONG_GRID for F in (16, 17, 18, 19)
+            for guard in range(5)]
+    rows = {False: [], True: []}
+    with multiprocessing.Pool(workers) as pool:
+        for part in pool.imap_unordered(strong_job, jobs):
+            for r in part:
+                rows[r[4]["joint"]].append(r)
+    fronts = {}
+    for joint, all_rows in rows.items():
+        fronts[joint] = sorted({r[:3]: r for r in frontier(all_rows)}.values(), key=lambda r: r[:3])
+        print(f"joint={joint}: {len(all_rows)} circuits, {len(fronts[joint])} points on the frontier, each checked:")
+        for a, dep, anc, label, args in fronts[joint]:
+            c, _ = rsqrt_poly(**args)
+            print(f"  {a}, {dep}, {anc}  {label}: {check(c.n, c.ops, c.k, c.out, *_spec_once()) or 'pass'}",
+                  flush=True)
+    print("joint-search points no worse than a baseline point and 5% better on an axis, with none within 5%:")
+    for p, q in wins(fronts[True], fronts[False]):
+        print(f"  {p[:3]} against {q[:3]}")
+    return fronts
+
+
 def run_products(n):
     rows = []
     k, want = product_spec(n, False)
@@ -949,6 +1249,10 @@ def run_products(n):
     print(f"{n}-bit squaring")
     for label, build in [("schoolbook squaring", lambda: square_schoolbook(n)),
                          ("squaring, diagonal folded and tight windows", lambda: square_rows_tight(n)),
+                         ("Cho, Lee and Seo's rows, products held", lambda: square_inner(n, False, True)),
+                         ("Cho, Lee and Seo's rows, products cleared per row", lambda: square_inner(n, False)),
+                         ("folded rows, products held", lambda: square_inner(n, True, True)),
+                         ("folded rows, products cleared per row", lambda: square_inner(n)),
                          ("Wallace squaring", lambda: mult_wallace(n, True)),
                          ("multiplication by a copy, schoolbook", lambda: square_by_copy(n)),
                          ("lookup, unary iteration", lambda: square_lookup(n, 0)),
@@ -993,6 +1297,8 @@ if __name__ == "__main__":
     which = sys.argv[1] if len(sys.argv) > 1 else "all"
     if which in ("rsqrt", "all"):
         run_rsqrt()
+    if which in ("strong", "all"):
+        run_strong()
     if which in ("products", "all"):
         for n in (8, 10, 12):
             run_products(n)
