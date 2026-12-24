@@ -400,8 +400,9 @@ def limits(tasks, max_total_qubits):
             "simulated in time. None of these caps is about hardware.")
 
 
-STARTER = "starter/example_trotter.py"
-KIT_EXAMPLE = "research/example.py"
+# Shown to the reader, never run or opened from here: trusted code does not reach into research/.
+RUN_STARTER = "uv run --frozen python starter/example_trotter.py"
+RUN_KIT_EXAMPLE = "uv run --frozen --group dev python research/example.py"
 
 
 def first_command(tasks, family=None, worked_entry=None):
@@ -420,9 +421,9 @@ def first_command(tasks, family=None, worked_entry=None):
     member = next(m for m in family["members"] if m["scored"]) if family else None
     task_id, out = (member["task_id"], member["label"]) if family else (tasks[0]["id"], "gates")
     if "--formula" in problem.start:
-        head = f"uv run --frozen --group dev python {KIT_EXAMPLE}", task_id
+        head = RUN_KIT_EXAMPLE, task_id
     else:
-        head = f"uv run --frozen python {STARTER}", f"--task {task_id}"
+        head = RUN_STARTER, f"--task {task_id}"
     line = " \\\n  ".join((*head, f"{problem.start} --out {out}.json"))
     return (f"Build a circuit that passes for one member, {member['label']}. An entry needs one for every member:" if family else
             "Build a circuit that passes, as a place to start:"), line
