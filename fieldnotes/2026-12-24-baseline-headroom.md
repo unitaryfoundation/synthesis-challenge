@@ -28,7 +28,7 @@ task                    best baseline T/D/anc         frontier T/D/anc          
 h4-chain-8q             66,864/55,946/0               27,298/5,247/0                59%/91%    0%/0%                   <=25% from words at 680 rotations (a)     general track flat; structure only
 lih-8q controlled       19,688/14,998/0               7,082/1,090/0                 64%/93%    2%/10% (compilers only) <=28% from words at 122 c-rotations (a)   general track flat; structure only
 n2-stretched-10q        35,264/10,516/0               = baselines                   none yet   frontier is general     ~50%: instance fit at 17,388 T (b)        clear room
-hubbard-2x2-8q          12,718/12,382/0; 13,728/8,060/0   1,568/314/0; 1,144/313/2  88%/96%    60%/63% (c)             <=19% at 0 anc, <=9% at 2 anc (a)         saturated at its structure
+hubbard-2x2-8q          12,718/12,382/0; 13,728/8,060/0   1,568/314/0; 1,144/313/2  88%/96%    60%/60% (c)             <=19% at 0 anc, <=9% at 2 anc (a)         saturated at its structure
 hubbard-1x4-8q contr.   17,166/16,728/0; 24,582/13,776/0  2,520/566/0; 2,324/550/1  85%/96%    46%/73% (c)             <=9% from words; 864 T in basis change    saturated at its structure
 heisenberg-10q          17,202/3,414/0                2,952/507/0                   83%/85%    39%/35% (c)             <=14% from words (a)                      saturated at its structure
 heisenberg-chain fam.   8q 12,196/2,532; 10q 15,502/2,525 (O4, 0 anc)   no significant record; general record 9,874/2,769 and 12,794/2,841   T 19%/17%   100% general   general, carries across fields   room; bar blocks the trade
@@ -44,7 +44,7 @@ hubbard-chain-100q      2,041,632/65,376/0            = baselines               
   - Hubbard 1x4: 46 T per controlled rotation;
   - Heisenberg 10q: 35 T per Rz and 46 T per block.
 - **(b)** From `fieldnotes/2026-12-24-v03-stretched-n2-task.md`: a fit to the task's own unitary, paired, 2 ancillas, gives 17,388 T and 4,042 depth. It is `instance_specific` and was not filed.
-- **(c)** The general point is the unfiled kit run described below, or for Hubbard 2x2 T-depth `submissions/hubbard-2x2-8q-suzuki4-diagonalised/` (see "The training-regime declaration" below). No declared-`general` entry beats a baseline on these three tasks.
+- **(c)** The general point is the unfiled kit run described below. No entry declared `general` beats a baseline on these three tasks.
 - **(d)** Issue 241 covers step rounding.
 
 **Significant records per task**, all `instance_specific`; no declared-`general` entry has one:
@@ -140,7 +140,7 @@ On these tasks, scheduling alone would once have cleared the bar against a basel
 
 ### Rules that kept a real improvement from counting
 
-- **A baseline merged after an entry re-judges it.** `submissions/heisenberg-chain-o4-paired-rotations/` merged at 18:54 UTC on 2026-12-23 in PR 214, a `general` entry 17% to 19% below the O4 baseline in T-count. `submissions/baseline-heisenberg-chain-o4-bond-blocks/` merged seven minutes later, in PR 209. The replay treats every baseline as if it had always been there, so the entry is now a record only. Replayed without that baseline, it is a significant record against `submissions/baseline-heisenberg-chain-bm4-bond-blocks/`: at 8 qubits, T-count 9,874 is at most 0.95 × 13,976, with T-depth 2,769 at most 1.05 × 2,963. The README says a significant record keeps its level after it is beaten. It does not say what happens when a baseline arrives later.
+- **A baseline merged after an entry re-judges it.** `submissions/heisenberg-chain-o4-paired-rotations/` merged at 18:54 UTC on 2026-12-23 in PR 214, a `general` entry 17% to 19% below the O4 baseline in T-count. `submissions/baseline-heisenberg-chain-o4-bond-blocks/` merged seven minutes later, in PR 209. The replay treats every baseline as if it had always been there, so the entry is now a record only. Replayed without that baseline, it is a significant record against `submissions/baseline-heisenberg-chain-bm4-bond-blocks/`: at 8 qubits, T-count 9,874 is at most 0.95 × 13,976, with T-depth 2,769 at most 1.05 × 2,963. The README says a significant record keeps its level after it is beaten. It does not say what happens when a baseline arrives later. Replaying every task and family with each baseline judging only the entries merged after it changes no other level.
 - **The bar does not reward trades.** A cut on one axis counts only if the other axis rises by at most 5%, against one point of the significance frontier, at every scored size of a family.
   - `submissions/hubbard-2x2-8q-suzuki4-diagonalised/` cut T-depth by 67% against `submissions/hubbard-2x2-8q-rotation-choice-zx/` with 8.6% more T: valid only.
   - The general Heisenberg family entry above loses 9.4% of T-depth at 8 qubits against the O4 baseline.
@@ -151,7 +151,7 @@ On these tasks, scheduling alone would once have cleared the bar against a basel
 - **Duplicate check.** No trap found. Two people running the same general recipe, such as the kit at one precision, would get byte-identical circuits, and the second is refused. That is the intended effect.
 - **T-depth counter.** See above: the frontier entries are already within 3% of their layer counts, so the counter does not hide a 5% gain from scheduling. It did leave easy depth gains in the v0.1 baselines, which entries have long since taken.
 - **Immutability.** It does not block improvements: a retuned entry is a new id and must clear the bar against its predecessor, as `submissions/hubbard-1x4-8q-dst-hamming-weight/` (7.8% fewer T) and `submissions/hubbard-2x2-8q-ffft-hamming-weight/` (27% fewer) did. Combined with the re-judging above, though, an entry's level can change while its files cannot.
-- **The training-regime declaration.** It is self-reported and never ranked. Entries merged before the current rule keep what they declared, so the board's comparison line for general methods understates them. `submissions/hubbard-1x4-8q-suzuki4-diagonalised/` and `submissions/hubbard-2x2-8q-suzuki4-diagonalised/` take one fixed formula, the steps and one precision, which reads as `general` under the current rule in `SUBMIT.md`, but both say `instance_specific`. On the 8- to 10-qubit single tasks a new `general` entry cannot rank, because the frontier is far below anything a general method reached here. A general improvement on those tasks shows only on the unranked comparison line.
+- **The training-regime declaration.** It is self-reported and never ranked. The rule itself blocks nothing. But on the 8- to 10-qubit single tasks, a better `general` circuit cannot be ranked or even shown, because the instance-fitted frontier dominates it. `AGENTS.md` asks not to file a dominated circuit unless it is a public compiler run as it is. So the board's comparison line for general methods stays at the baselines, whatever general methods reach. Issues 259 and 267 discuss a ranked general league and a reference lane. The two `suzuki4-diagonalised` Hubbard entries, which use one formula and one precision, do not count as general under the current rule either: their groups come from a term-order search on the task's own error.
 
 ### Stress test of the baselines, and how both sides were tuned
 
@@ -187,5 +187,4 @@ uv run --frozen --group dev python research/example.py lattice-evolution.heisenb
 - **Hubbard 2x2, Hubbard 1x4 and Heisenberg 10q are near the word floor of their current structures**, and a better general method cannot rank there. Work on them pays only with fewer rotations.
 - **For the maintainers to decide:**
   - whether a baseline merged after an entry should re-judge it;
-  - whether the v0.1 baselines should be shown next to a stronger general reference;
-  - whether to note on the board that some pre-rule `instance_specific` entries read as general now.
+  - whether the v0.1 baselines should be shown next to a stronger general reference, so that the comparison line for general methods can move.
