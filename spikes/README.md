@@ -15,6 +15,7 @@ Prototypes behind the dated v0.2 fieldnotes. They are not trusted code: the veri
 - `run.py`: prints the figures quoted in the measured-uncomputation and block-encoding notes, in under a minute.
 - `size_scaling.py`: whether rankings on small members of a family hold on larger ones.
 - `rotation_track.py`: step and rotation counts at longer evolution times. Heisenberg takes a few minutes, the other tasks seconds.
+- `long_time.py`: whether a longer evolution time on the two chains would stop rounding to whole steps from ranking the formulas, for `fieldnotes/2026-12-24-v03-longer-time-pilot.md`. `sweep` computes exact errors and can be resumed, a few minutes per case at 8 qubits and ten or more at 10; `report` judges them in seconds; `tune` builds a verified circuit in a quarter of an hour. Tested in `tests/test_long_time.py`.
 - `high_precision.py`: eight product formulas on the family members at epsilon = 1e-6 over Clifford+Rz, with fitted angles, the verifier's rounding, ancillas and T-counts. Most commands take under a minute, `tcount` and `fit` minutes.
 - `error_bounds.py`: a provable error bound for the board's methods, and the T-count each needs when it is tuned to that bound. Minutes per task.
 - `certified_bound.py`: the same bound without the 2^n matrix, on sums of Pauli strings, to see whether it can be checked at 100 qubits. Seconds for a chain; the 8x8 Hubbard lattice takes over ten minutes.
