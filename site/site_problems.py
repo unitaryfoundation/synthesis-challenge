@@ -275,7 +275,7 @@ PROBLEMS = {
         difficulty="Two groups of commuting terms carry nearly all of H: the terms made of Z only, and those that exchange or "
                    "move pairs of electrons. They do not commute with each other. The other terms are small but many, so how "
                    "seldom they can be applied matters. Terms of equal size are common, which lets rotations share gates.",
-        kinds=_MOLECULE_KINDS, start="--formula S4 --steps 1 --precision 1e-5",
+        kinds=_MOLECULE_KINDS, start="--formula S4 --steps 1 --precision 5e-6",
         example=_molecule_example(6, "The six electrons start in the three lowest orbitals")),
     "hubbard_2x2_jw": Problem(
         lead="Simulate electrons that hop around a ring of four sites and repel each other when two share a site.",

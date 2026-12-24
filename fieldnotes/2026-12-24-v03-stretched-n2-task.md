@@ -33,3 +33,26 @@ The order of the groups, the threshold and the rate were chosen on LiH, H4 and s
 - H2O was meant to be a fourth molecule. It was too slow and was stopped, so it played no part.
 
 Each group is rotated into the Z basis once and its rotations run in parallel layers. In `layered-pairs`, two equal rotations share one parity-controlled gate built from axis words, as in `submissions/heisenberg-chain-o4-paired-rotations/`. Ancillas hold copies of parities, so strings that depend on each other can still share a layer.
+
+## Outcome
+
+**The four baselines**, each passed by the verifier and rebuilt byte for byte. They take 2 steps, and the formula alone uses 0.516 of epsilon:
+
+- `baseline-n2-stretched-10q-layered`: T-count 58,936, T-depth 8,448, no ancillas, error 0.963 epsilon.
+- `baseline-n2-stretched-10q-layered-1-ancilla`: 58,936, 7,892, 1 ancilla, 0.930 epsilon.
+- `baseline-n2-stretched-10q-layered-pairs`: 35,264, 10,516, no ancillas, 0.963 epsilon.
+- `baseline-n2-stretched-10q-layered-pairs-1-ancilla`: 35,264, 9,630, 1 ancilla, 0.946 epsilon.
+
+None beats another on all three figures: pairing costs depth, because the parity-controlled gates run longer, and an ancilla buys some of it back. The best circuit of the pilot had 75,572 T.
+
+**There is room beyond them.** `python spikes/n2_task.py fit` applies the small terms once in all and fits 124 angles to this task's own unitary. That needs 552 rotations instead of 1,148, and the error of the formula falls from 2.16e-3 to 5.88e-4. With a rotation precision of 1.8e-5, not tuned, the verifier passed three circuits built from it:
+
+- single rotations, 2 ancillas: T-count 27,628, T-depth 3,202, error 6.54e-4;
+- paired, 2 ancillas: 17,388, 4,042, 6.80e-4;
+- paired with Hamming-weight phasing, 1 ancilla: 16,754, 8,008, 6.23e-4.
+
+The third is the only one of them that uses the ancilla for phasing. The fit is `instance_specific`, so none of these is a baseline. They were not filed as entries.
+
+**Hamming-weight phasing gains little here.** On its own it needs 22,300 T on the fitted angles, more than pairing without any ancilla, 17,388. On top of pairing, at 1 ancilla, it takes the T-count from 17,388 to 16,754 and the T-depth from 4,826 to 8,008.
+
+**The ancilla limit is 2.** The two 2-ancilla circuits above are inside the dense-op cap, with 704 dense ops, and each has less T-depth than the same circuit with fewer ancillas: 3,202 against 3,698 for single rotations and 4,042 against 4,826 for pairs, both at 1 ancilla. The 1-ancilla figures, and those of phasing on its own, are counted on built circuits that did not go through the verifier. The general baselines do not fit there: they need 1,446. More than 2 ancillas were not tried: no other task allows them, and each one about halves the dense ops that fit in the verifier's time.
