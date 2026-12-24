@@ -46,6 +46,39 @@ def test_the_fingerprint_ignores_only_the_order_of_disjoint_two_qubit_gates():
         assert fingerprint(other) != fingerprint(ORDERED), other
 
 
+def _t_depth(gates, n):
+    return verify.count_resources(n, 0, [(g[0], tuple(g[1:])) for g in gates])["t_depth"]
+
+
+def test_scheduling_changes_t_depth_only_between_gates_that_share_a_qubit():
+    """README.md, SUBMIT.md, FAQ.md and the Rules page state both halves, and which of them can be filed."""
+    rng = random.Random(7)
+    swaps = 0
+    for _ in range(20):
+        gates = []
+        for _ in range(120):
+            q, r = rng.sample(range(6), 2)
+            name = rng.choice(["H", "T", "T", "Tdg", "CNOT", "CZ"])
+            gates.append([name, q, r] if name in ("CNOT", "CZ") else [name, q])
+        depth, same = _t_depth(gates, 6), fingerprint(verify.dumps_circuit("t", 6, gates).encode())
+        for _ in range(400):
+            i = rng.randrange(len(gates) - 1)
+            if set(gates[i][1:]).isdisjoint(gates[i + 1][1:]):
+                gates[i], gates[i + 1] = gates[i + 1], gates[i]
+                swaps += 1
+        # Disjoint qubits: the same T-depth, and a duplicate.
+        assert _t_depth(gates, 6) == depth
+        assert fingerprint(verify.dumps_circuit("t", 6, gates).encode()) == same
+    assert swaps > 1000
+
+    # A shared qubit: T commutes with the control of a CNOT, but moving it past changes the T-depth, and it is no duplicate.
+    early, late = [["T", 0], ["CNOT", 0, 1], ["T", 1]], [["CNOT", 0, 1], ["T", 0], ["T", 1]]
+    unitary = [verify.simulate_isometry(2, 2, [(g[0], tuple(g[1:])) for g in gates])[0] for gates in (early, late)]
+    assert abs(unitary[0] - unitary[1]).max() < 1e-14
+    assert (_t_depth(early, 2), _t_depth(late, 2)) == (2, 1)
+    assert len({fingerprint(verify.dumps_circuit("t", 2, gates).encode()) for gates in (early, late)}) == 2
+
+
 def test_the_fingerprint_order_is_the_fixed_order_of_dumps_circuit(monkeypatch):
     """What the standard-library check reorders line by line is what the verifier would write from the gates."""
     rng = random.Random(5)

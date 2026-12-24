@@ -287,6 +287,18 @@ def t_depth_example():
             f"{max(trace[-1])}. The T-count is {t_count}.</p>")
 
 
+SCHEDULING = (
+    "<h3 id=scheduling>Scheduling is part of the challenge</h3><p>The ranked T-depth belongs to the gate order that was "
+    "submitted. It is not a physical depth, and it need not be the smallest depth the same gates could have: the verifier "
+    "does not look for a better order.</p><ul>"
+    "<li>Swapping neighbouring gates on disjoint qubits never changes the T-depth. The duplicate check counts the result "
+    "as the same circuit.</li>"
+    "<li>Moving a gate past a commuting one that shares a qubit with it can change the T-depth. <code>CNOT 0 1</code>, "
+    "<code>T 0</code>, <code>T 1</code> has T-depth 1, and <code>T 0</code>, <code>CNOT 0 1</code>, <code>T 1</code> has "
+    "T-depth 2, for the same unitary. The result is a different circuit, so it can be filed, and it is ranked like any "
+    "other entry.</li></ul>")
+
+
 def _shell(title, path, lead, status, rel, description=None, sub=""):
     return [head(f"{title} | Synthesis Challenge" if title != "Synthesis Challenge" else title, rel=rel,
                  path=path, description=description), draft_banner(status), 
@@ -1006,7 +1018,7 @@ def rules_page(board):
              "(no commutation or simplification): each qubit starts at 0, <code>T</code> and <code>Tdg</code> "
              "increment that qubit's counter by 1, single-qubit Cliffords leave counters unchanged, and every "
              "<code>CNOT</code> or <code>CZ</code> sets both operands' counters to their maximum. T-depth is the "
-             "largest final counter.</p>" + t_depth_example())
+             "largest final counter.</p>" + t_depth_example() + SCHEDULING)
     if bound:
         P.append("<p>An entry <a href='#checked-by-a-bound'>checked by a bound</a> lists rotations, not gates, so a fixed "
                  "layout gives its T-depth. Within a factor, in file order, a rotation goes one layer after the last one that "

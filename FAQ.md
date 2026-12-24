@@ -18,7 +18,13 @@ The rules are in the [README](README.md#what-counts), and the verifier in `verif
 
 ## Counting
 
-**How is T-depth counted?** On the gates in the order you submit them, with no commutation or simplification. Each qubit has a counter, T and Tdg add one to it, and every CNOT or CZ sets both its qubits' counters to the larger of the two. T-depth is the largest final counter. Reordering commuting gates can therefore change your T-depth without changing the unitary, and the v0.1 rules allow it. An entry for a 100-qubit task lists rotations instead of gates, so its T-depth follows a fixed layout, stated in `verify/certified.py`.
+**How is T-depth counted?** On the gates in the order you submit them, with no commutation or simplification. Each qubit has a counter, T and Tdg add one to it, and every CNOT or CZ sets both its qubits' counters to the larger of the two. T-depth is the largest final counter. An entry for a 100-qubit task lists rotations instead of gates, so its T-depth follows a fixed layout, stated in `verify/certified.py`.
+
+**Can I lower my T-depth just by reordering gates?** Yes, if the gates share a qubit. `T 0`, `CNOT 0 1`, `T 1` has T-depth 2. A T commutes with the control of a CNOT, so `CNOT 0 1`, `T 0`, `T 1` is the same unitary, with T-depth 1. Scheduling is part of the challenge: the verifier counts the order you submit and does not look for a better one. Swapping neighbouring gates on disjoint qubits never changes the T-depth.
+
+**Can I file a better schedule of an existing entry?** Yes, if it moves gates that share a qubit: the duplicate check sees a different circuit, and the entry is ranked on its figures. A copy that differs only in the order of two-qubit gates on disjoint qubits is refused as a duplicate, and its T-depth would be the same anyway.
+
+**Is T-depth the depth on a real machine?** No. It counts Clifford gates as free and lets T gates on separate qubits run at the same time, however many there are. It need not be the smallest depth the same gates could have either, since another order of commuting gates may do better.
 
 **Are Clifford gates free?** They are not ranked, but the total gate cap and the dense-op cap apply. The receipt and the board report the two-qubit gate count and depth.
 
