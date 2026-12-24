@@ -464,14 +464,126 @@ def load_board(root=ROOT, *, cache_dir=None, jobs=None):
         entries[s]["level"] = "invalid"
         entries[s]["board_advancing"] = False
         entries[s]["significance"] = None
+    fieldnotes = _load_fieldnotes(root)
+    link_builds_on(entries)
+    mark_first_with_tag(entries, merged_ids, load_confirmed_tags(entries))
     return {
         "suite": suite,
         "tasks": tasks,
         "families": families,
         "entries": entries,
         "merged_order": merged_ids,
-        "fieldnotes": _load_fieldnotes(root),
+        "fieldnotes": fieldnotes,
+        "contributors": contributors(entries, merged_ids, fieldnotes),
     }
+
+
+def _declared_tags(e):
+    method = e["envelope"].get("method")
+    tags = method.get("tags") if isinstance(method, dict) else None
+    return [t for t in tags if isinstance(t, str)] if isinstance(tags, list) else []
+
+
+def _came_before(a, b):
+    """Whether entry `a` was on the board before entry `b`: a baseline, or merged earlier than `b`."""
+    if a["baseline"]:
+        return True
+    return not b["baseline"] and a.get("merge_index") is not None and b.get("merge_index") is not None \
+        and a["merge_index"] < b["merge_index"]
+
+
+def link_builds_on(entries):
+    """Set each entry's `builds_on` and `built_on_by`: lists of entry ids, from the optional `builds_on` field.
+
+    The submitter declares `builds_on`, and nothing checks the claim. The board keeps an id only if it names
+    another entry that was on the board before this one (a baseline, or an entry merged earlier), so a link
+    never points to an entry that did not exist yet. `built_on_by` is the same links read the other way, in
+    merge order.
+    """
+    for e in entries.values():
+        e["builds_on"], e["built_on_by"] = [], []
+    for e in entries.values():
+        declared = e["envelope"].get("builds_on")
+        for target in declared if isinstance(declared, list) else []:
+            if (isinstance(target, str) and target in entries and target != e["id"] and target not in e["builds_on"]
+                    and _came_before(entries[target], e)):
+                e["builds_on"].append(target)
+    order = sorted(entries.values(), key=lambda x: (x.get("merge_index", -1), x["id"]))
+    for e in order:
+        for target in e["builds_on"]:
+            entries[target]["built_on_by"].append(e["id"])
+
+
+CONFIRMED_TAGS = pathlib.Path(__file__).resolve().parent / "confirmed_tags.json"
+
+
+def load_confirmed_tags(entries, path=CONFIRMED_TAGS):
+    """{entry id: tags a maintainer confirmed it uses}, from site/confirmed_tags.json, a trusted file.
+
+    A confirmation names a merged entry and tags that entry declares. Anything else is a mistake in the file,
+    so the build fails rather than show a mark nobody confirmed.
+    """
+    data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {"confirmed": {}}
+    confirmed = data.get("confirmed") if isinstance(data, dict) else None
+    if not isinstance(confirmed, dict):
+        raise ValueError(f"{path.name}: expected an object with a 'confirmed' object")
+    for sid, tags in confirmed.items():
+        if sid not in entries or entries[sid]["baseline"]:
+            raise ValueError(f"{path.name}: {sid!r} is not a merged entry")
+        if not isinstance(tags, list) or not tags or not set(tags) <= set(_declared_tags(entries[sid])):
+            raise ValueError(f"{path.name}: {sid!r} must list tags its submission.json declares")
+    return confirmed
+
+
+def mark_first_with_tag(entries, merged_ids, confirmed):
+    """Set each entry's `first_with_tags`: the method tags it was first to bring to its task or family.
+
+    The mark goes to the first entry in merge order, among the valid ones on the same task or family, whose tag
+    a maintainer has confirmed. A tag is the submitter's own word, so an unconfirmed one earns nothing, and a
+    later confirmation of an earlier entry moves the mark to it. Baselines take no part. The mark is shown,
+    never ranked.
+    """
+    for e in entries.values():
+        e["first_with_tags"] = []
+    seen = set()
+    for sid in merged_ids:
+        e = entries[sid]
+        board = ("task", e["task_id"]) if e["task_id"] else ("family", e["family_id"])
+        if board[1] is None or not e["receipt"].get("passed"):
+            continue
+        for tag in confirmed.get(sid, []):
+            if (board, tag) not in seen:
+                seen.add((board, tag))
+                e["first_with_tags"].append(tag)
+
+
+def contributors(entries, merged_ids, fieldnotes):
+    """Everyone the board credits, keyed by lowercased handle, in alphabetical order. Never ranked.
+
+    An entry credits its authors. A write-up in notes/ has no author line of its own: only an entry's authors
+    may add one, so it credits them too. A fieldnote credits the handle on its author line, as the prose check
+    read it. A handle is shown as the first entry in merge order writes it, since GitHub ignores case.
+    """
+    people = {}
+
+    def person(handle):
+        return people.setdefault(handle.lower(), {"handle": handle, "entries": [], "notes": [], "fieldnotes": []})
+
+    in_order = merged_ids + sorted(s for s, e in entries.items() if e["baseline"])
+    for sid in in_order:
+        e = entries[sid]
+        authors = e["envelope"].get("authors")
+        for a in authors if isinstance(authors, list) else []:
+            if isinstance(a, str) and verify.AUTHOR_RE.fullmatch(a.strip()):
+                p = person(a.strip())
+                if sid not in p["entries"]:
+                    p["entries"].append(sid)
+                    if e.get("note_md"):
+                        p["notes"].append(sid)
+    for fn in sorted(fieldnotes, key=lambda x: (x["meta"].get("date", ""), x["slug"])):
+        if fn["meta"].get("author"):
+            person(fn["meta"]["author"])["fieldnotes"].append(fn["slug"])
+    return [people[k] for k in sorted(people)]
 
 
 def leading_sizes(family_board):

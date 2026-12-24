@@ -126,6 +126,12 @@ A test may read the committed entries, but it must not assume who wrote them, ho
 
 `site/build.py` builds the board into a directory (`make site`), with system fonts; `--fonts`, which the deploy passes, also downloads the pinned web fonts (`site/site_fonts.py`) and serves them with the pages. It re-verifies every submission and replays each task's levels in merge order, read from `main`'s first-parent history. `.github/workflows/site.yml` builds it on every push to `main` and deploys it to GitHub Pages. The built site is never committed.
 
+### Credit
+
+The contributors page (`contributors.html`) lists every handle that an entry's `authors`, a write-up's entry or a fieldnote's `author:` line credits, in alphabetical order, never ranked. An entry page shows the entries it builds on, from the optional `builds_on` field of `submission.json` (see [`SUBMIT.md`](SUBMIT.md)), and the entries that build on it.
+
+**First with a tag.** On each task or family, the board marks the first valid entry in merge order that uses a method tag, but only once a maintainer has confirmed that the entry does use it: tags are the submitter's own words, and an unconfirmed tag earns nothing. To confirm one, a maintainer adds the entry's id and the tags to `site/confirmed_tags.json` in a pull request of its own, and re-pins the manifest as for any change under `site/`. The build fails on a confirmation that names an entry that is not merged, or a tag its `submission.json` does not declare. Confirming an earlier entry's tag later moves the mark to it.
+
 ## Copied files
 
 Files copied from unitaryfoundation/qldpc-challenge start with a provenance header naming the source path, the commit and what was adapted. Keep the header accurate when you change such a file.
