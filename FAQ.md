@@ -6,6 +6,8 @@ The rules are in the [README](README.md#what-counts), and the verifier in `verif
 
 **What error must my circuit meet?** The spectral-norm distance between your circuit, with its ancillas starting in |0⟩, and e^{−iHt} (or its controlled version) with every ancilla back in |0⟩, minimised over one global phase. That distance plus a small numerical margin must be at most ε = 10⁻³. The verifier simulates the whole circuit; it does not sample states.
 
+**And on the 100-qubit tasks?** They are too large to simulate, so nothing is. An entry is a product formula with one Clifford+T word per rotation, and `verify/certified.py` computes a proven upper bound on its error, which must be at most ε = 10⁻³. The board shows that bound as the entry's error. See [Tasks at application size](README.md#tasks-at-application-size).
+
 **Would these T-counts hold at a useful size?** Not as they stand. Entries are tuned to the exact error, which can be computed only for small instances. A compiler for 50 or 100 qubits has a provable bound instead, and needs more T gates to satisfy it. See [Scope](README.md#scope).
 
 **Does the global phase matter?** Not for an uncontrolled task. On a controlled task, a phase on the evolution is a relative phase on the control, so the Hamiltonian's identity term matters. Only a phase on the whole controlled operator is free.
@@ -16,7 +18,7 @@ The rules are in the [README](README.md#what-counts), and the verifier in `verif
 
 ## Counting
 
-**How is T-depth counted?** On the gates in the order you submit them, with no commutation or simplification. Each qubit has a counter, T and Tdg add one to it, and every CNOT or CZ sets both its qubits' counters to the larger of the two. T-depth is the largest final counter. Reordering commuting gates can therefore change your T-depth without changing the unitary, and the v0.1 rules allow it.
+**How is T-depth counted?** On the gates in the order you submit them, with no commutation or simplification. Each qubit has a counter, T and Tdg add one to it, and every CNOT or CZ sets both its qubits' counters to the larger of the two. T-depth is the largest final counter. Reordering commuting gates can therefore change your T-depth without changing the unitary, and the v0.1 rules allow it. An entry for a 100-qubit task lists rotations instead of gates, so its T-depth follows a fixed layout, stated in `verify/certified.py`.
 
 **Are Clifford gates free?** They are not ranked, but the total gate cap and the dense-op cap apply. The receipt and the board report the two-qubit gate count and depth.
 

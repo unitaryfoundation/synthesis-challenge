@@ -423,6 +423,8 @@ dl.facts .hint{{color:#666;margin-left:8px}}
 .sizekey{{display:flex;flex-wrap:wrap;gap:6px 18px;list-style:none;margin:10px 0;padding:0;font-size:13px}}
 .sizekey svg{{width:26px;height:10px;vertical-align:middle;margin-right:6px}}
 .lead{{font-weight:700}}
+.eq{{font-family:'Cambria Math','STIX Two Math',Georgia,serif;font-size:1.08em}}
+.about{{display:block;color:var(--mut);font-size:12px;font-weight:400}}
 .nobr{{white-space:nowrap}}
 a.term{{color:inherit;text-decoration:underline dotted;text-underline-offset:3px}}
 a.term:hover{{color:{ACCENT};text-decoration-style:solid}}
