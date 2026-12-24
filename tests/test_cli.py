@@ -1177,3 +1177,34 @@ def test_pr_body_fills_each_label_and_keeps_an_unknown_one():
     assert synth.pr_body(template, {"Task": "`t`"}) == "**Task:** `t`\n\n**New field:** <something>\n"
     assert synth._github_repo("https://github.com/a-b/c.d.git") == "a-b/c.d"
     assert synth._github_repo("git@github.com:a/b") == "a/b" and synth._github_repo("https://gitlab.com/a/b") is None
+
+
+_NO_SCIPY = """
+import subprocess, sys
+sys.path.insert(0, "cli")
+import synth
+real = subprocess.run
+# Neither set the hooks nor rewrite a file: what is measured is what this process imports.
+subprocess.run = lambda cmd, *a, **k: (subprocess.CompletedProcess(cmd, 0) if "core.hooksPath" in cmd or "--fix" in cmd
+                                       else real(cmd, *a, **k))
+for argv in sys.argv[1:]:
+    synth.main(argv.split())
+    assert not [m for m in sys.modules if m.split(".")[0] == "scipy"], argv
+print("no scipy")
+"""
+
+
+def test_the_subcommands_that_never_simulate_do_not_import_scipy():
+    """scipy takes seconds to import, and only verifying a circuit needs it (issue 255)."""
+    proc = subprocess.run([sys.executable, "-c", _NO_SCIPY, "hooks", "format", f"frontier {SMOKE}"],
+                          cwd=ROOT, capture_output=True, text=True)
+    assert proc.returncode == 0 and proc.stdout.endswith("no scipy\n"), proc.stdout[-2000:] + proc.stderr[-2000:]
+
+
+def test_a_cold_check_says_so_when_piped(tmp_path, monkeypatch, capsys):
+    import entry_figures
+    monkeypatch.setattr(entry_figures, "STORE", tmp_path / "entry-figures.json")
+    monkeypatch.setattr(sys.stderr, "isatty", lambda: False)
+    dirs = sorted(d for d in (ROOT / "submissions").iterdir() if d.name.startswith("baseline-h2"))[:2]
+    entry_figures.figures(dirs, verify.load_suite())
+    assert "checking 2 entries; the next run reuses the results" in capsys.readouterr().err
