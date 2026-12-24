@@ -387,7 +387,7 @@ def test_the_home_cards_lead_with_the_plain_sentence(board):
 
 def _command(page):
     line = html.unescape(re.search(r"<pre class=command[^>]*>(.*?)</pre>", page, re.S)[1])
-    words = shlex.split(line)
+    words = shlex.split(line.replace("\\\n", " "))  # shlex keeps the newline of a continued line, a shell does not
     assert words[:3] == ["uv", "run", "--frozen"] and "python" in words
     return words[words.index("python") + 1:]
 

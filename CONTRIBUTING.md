@@ -73,6 +73,8 @@ Give a size several members, such as different random fields, and an entry's fig
 
 `python baselines/baselines.py --family <family id>` tunes the family baselines: Suzuki formulas of order 2 and 4 with each grouping of the model. `--order bm4` or `--order o4` tunes an optimised fourth-order formula instead, of Blanes and Moan or of Ostmeyer. `--ancillas 0` runs the rotations of a group in parallel, and `--ancillas 1` or `2` also shares them through that many ancillas; this needs `--grouping even-odd` (Heisenberg) or `even-odd-hopping` (Hubbard). `--grouping bond-blocks` (Heisenberg only, no ancillas) puts the exchange and the field of a bond into one gate. Add `--member 8q` to tune one member and print its recipe without writing anything. Members can be tuned at the same time this way, and `--recipes <output files>` then writes the baselines.
 
+`python baselines/baselines.py --layered <task id>` tunes the baselines of a molecular task with diagonalised groups in parallel layers, with single and with paired rotations, for every ancilla count the task allows. It writes only circuits inside the caps, and an ancilla only where it lowers the T-depth.
+
 A task or family may set `gate_set` to `clifford+rz`. Its circuits then use `RZ` with an angle in place of T gates, in the format [`README.md`](README.md#cliffordrz-circuits) describes, and are ranked on rotation count, rotation depth and ancillas. All members of a family use one gate set, and the two gate sets are never ranked together.
 
 ### A task checked by a bound

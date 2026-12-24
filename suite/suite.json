@@ -318,7 +318,11 @@
   "baseline-hubbard-chain-suzuki4-even-odd-hopping-2-ancillas",
   "baseline-hubbard-chain-suzuki4-even-odd-hopping-parallel",
   "baseline-lih-8q-ancilla-fanout",
-  "baseline-lih-8q-commuting-groups"
+  "baseline-lih-8q-commuting-groups",
+  "baseline-n2-stretched-10q-layered",
+  "baseline-n2-stretched-10q-layered-1-ancilla",
+  "baseline-n2-stretched-10q-layered-pairs",
+  "baseline-n2-stretched-10q-layered-pairs-1-ancilla"
  ],
  "baselines_status": "the only submission ids that are baselines; a submission's \"baseline\" flag must agree with this list",
  "evolution_time_rule": "t = pi / (lambda_max - lambda_min) of the task Hamiltonian on the full qubit space, rounded to two significant figures",
