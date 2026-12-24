@@ -14,7 +14,8 @@ from fractions import Fraction
 
 import site_problems
 from site_charts import KINDS, OTHER, SERIES, running_best_svg, scatter_svg, size_chart_svg
-from site_data import BADGE_INFO, ROOT, best, cheapest_reference, frontier, frontmatter, layout, leading_sizes
+from site_data import BADGE_INFO, ROOT, SOURCE_STATUS, best, cheapest_reference, frontier, frontmatter, layout, \
+    leading_sizes, source_status
 from site_render import REPO, SITE_NAME, SITE_URL, authors_compact, authors_html, draft_banner, formulas, head, \
     json_for_html, md_to_html, page_footer, page_hero, safe_url
 
@@ -182,11 +183,19 @@ def entry_href(sid, rel=""):
 
 
 def recipe_link(e, text):
-    """A link to the script that rebuilds the entry, or an empty string. A missing recipe is not marked."""
-    if not e.get("has_recipe"):
+    """A link to the script that rebuilds the entry, or an empty string if no script does."""
+    if source_status(e) != "recipe":
         return ""
-    return (f"<a class=recipe href='{REPO}/recipes/{esc(e['id'])}.py' title='A script rebuilds this circuit byte for "
-            f"byte, and the tests check it'>{esc(text)}</a>")
+    script = "baselines/baselines.py" if e["baseline"] else f"recipes/{e['id']}.py"
+    return f"<a class=recipe href='{REPO}/{esc(script)}' title='{esc(SOURCE_STATUS['recipe'])}'>{esc(text)}</a>"
+
+
+def source_chip(e):
+    """An entry's source status, for a table row. Only a recipe is a link: the other two are not checked."""
+    status = source_status(e)
+    text = {"declared-source": "source declared", "unpublished": "unpublished"}.get(status)
+    return (f"<span class='source {status}' title='{esc(SOURCE_STATUS[status])}'>{text}</span>" if text
+            else recipe_link(e, "recipe"))
 
 
 def dense_cap_text(task):
@@ -350,13 +359,12 @@ def entry_row(e, rel="", *, axes=frontier.OBJECTIVES, show_tags=False, about="")
     if error and error.get("achieved_error") is not None:
         ratio = f"{error['achieved_error'] / error['epsilon_target']:.3f}"
     badges = badge_chips(e)
-    recipe = recipe_link(e, "recipe")
     lvl_cell = level_chip(e) + (f" {badges}" if badges else "")
     tag_attr = f" data-tags='{esc(' '.join(tags))}' data-regime='{_regime(e)}'" if show_tags else ""
     tag_cell = (f"<td data-label='Method tags'><span>{''.join(f'<span class=tagpill>{esc(t)}</span>' for t in tags) or '-'}</span></td>"
                 if show_tags else "")
     return (f"<tr{tag_attr}>"
-            f"<td data-label=Entry><a href='{entry_href(e['id'], rel)}'>{esc(e['id'])}</a>{' ' + recipe if recipe else ''}"
+            f"<td data-label=Entry><a href='{entry_href(e['id'], rel)}'>{esc(e['id'])}</a> {source_chip(e)}"
             + (f"<span class=about>{esc(about)}</span>" if about else "") + "</td>"
             f"<td data-label=Level><span>{lvl_cell}</span></td>"
             + "".join(f"<td class=num data-label='{_axis_label(a)}'>{num(res.get(a, '-'))}</td>" for a in axes) +
@@ -879,7 +887,7 @@ def family_page(board, fid):
                 f"<td class='num{' lead' if n in at else ''}' data-label='{n} qubits{'' if scored[n] else ' (not scored)'}'>"
                 + (" / ".join(num(figures[e["id"]][n][a]) for a in axes) if e["id"] in figures else "-") + "</td>"
                 for n in sizes)
-            P.append(f"<tr><td data-label=Entry><a href='{entry_href(e['id'], rel)}'>{esc(e['id'])}</a></td>"
+            P.append(f"<tr><td data-label=Entry><a href='{entry_href(e['id'], rel)}'>{esc(e['id'])}</a> {source_chip(e)}</td>"
                      f"<td data-label=Level><span>{level_chip(e)}</span></td>"
                      f"<td data-label='Leads at'>{', '.join(map(str, at)) + ' qubits' if at else '-'}</td>{cells}"
                      f"<td data-label=Authors><span>{authors_compact([str(a) for a in authors]) if authors else '-'}</span></td></tr>")
@@ -956,11 +964,18 @@ def entry_page(board, sid):
                  f"<dt>Advances by</dt><dd>{_advances_by(sig) or '-'}</dd>"
                  + (f"<dt>Advances at</dt><dd>{esc(_advances_at(sig))}</dd>" if sig.get("advances_at") else "")
                  + f"<dt>Reason</dt><dd>{esc(sig.get('reason') or '-')}</dd></dl>")
-    if e["baseline"] or e.get("has_recipe"):
+    status = source_status(e)
+    if status == "recipe":
         how = (f"<code>baselines/baselines.py --rebuild {esc(sid)}</code>" if e["baseline"]
                else recipe_link(e, f"recipes/{sid}.py"))
         P.append(f"<h2>Rebuild</h2><p>{how} builds this entry's circuit again, byte for byte, and the repository's tests "
                  "check that it does. It rebuilds the circuit, not the search that chose its settings.</p>")
+    else:
+        P.append("<h2 id=no-recipe>No rebuild recipe</h2><p>This repository has no script that rebuilds the circuit. "
+                 + ("The submitter names a public repository and a commit, shown below. The board does not check that the "
+                    "code is there or builds this circuit." if status == "declared-source" else
+                    "The submitter names no public repository with a full commit either.")
+                 + f" A recipe can still be added: see <a href='{REPO}/recipes/README.md'>recipes/README.md</a>.</p>")
     authors = env.get("authors") if isinstance(env.get("authors"), list) else []
     method = env.get("method") if isinstance(env.get("method"), dict) else {}
     tags = method.get("tags") if isinstance(method.get("tags"), list) else []
@@ -1070,6 +1085,12 @@ def rules_page(board):
              "all its circuits that use any.</p><dl class=facts>"
              + "".join(f"<dt><code>{esc(slug)}</code> ({esc(label)})</dt><dd>{esc(desc)}</dd>"
                        for slug, (label, desc) in BADGE_INFO.items()) + "</dl>")
+    P.append("<h2 id=source>Source</h2><p>Every entry says how far its circuit can be traced to code. This never affects its "
+             "rank or level. The exports carry it as <code>source_status</code>.</p><dl class=facts>"
+             + "".join(f"<dt><code>{status}</code></dt><dd>{esc(text)}.</dd>" for status, text in SOURCE_STATUS.items())
+             + "</dl><p>Only <code>recipe</code> is checked, and every baseline has it. The repository and commit are the "
+             "submitter's own words, exported as <code>declared_source_repository</code> and "
+             "<code>declared_source_revision</code>.</p>")
     P.append("<h2>Evolution times</h2>" + site_problems.evolution_times(board))
     P.append("<h2>Scope</h2><p>Unitary, ancilla-light compilation: measurement, feed-forward, catalysis and "
              "mixed-unitary synthesis are outside the gate set. Qubitization does not fit the "
@@ -1100,7 +1121,7 @@ def significant_records_page(board):
             s = e["significance"]
             name, href = ((task_title(board["tasks"][e["task_id"]]["task"]), task_href(e["task_id"])) if e["task_id"] else
                           (family_title(board["families"][e["family_id"]]["family"]), family_href(e["family_id"])))
-            P.append(f"<tr><td data-label=Entry><a href='{entry_href(e['id'])}'>{esc(e['id'])}</a></td>"
+            P.append(f"<tr><td data-label=Entry><a href='{entry_href(e['id'])}'>{esc(e['id'])}</a> {source_chip(e)}</td>"
                      f"<td data-label=Task><a href='{href}' title='{esc(e['task_id'] or e['family_id'])}'>{esc(name)}</a></td>"
                      f"<td data-label='Advances by'>{_advances_by(s)}</td>"
                      f"<td data-label=Witness>{esc(s['significance_witness'])}</td>"

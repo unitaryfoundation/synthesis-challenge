@@ -13,6 +13,7 @@ import json
 import os
 import pathlib
 import platform
+import re
 import subprocess
 import sys
 import tempfile
@@ -39,6 +40,36 @@ BADGE_INFO = {
     "zero-ancilla": ("0 ancillas", "Verified ancilla-free circuit"),
     "clean-ancilla": ("clean ancillas", "Ancillas uncomputed with verified leakage \u2264 10\u207b\u00b9\u00b2"),
 }
+
+
+# How far an entry's circuit can be traced to code, as exported in `source_status`. Only "recipe" is checked.
+SOURCE_STATUS = {
+    "recipe": "A script in this repository rebuilds the circuit byte for byte, and the tests check it",
+    "declared-source": "The submitter names a public repository and a full commit. The board does not check that the "
+                       "code is there or builds this circuit",
+    "unpublished": "No recipe, and no public repository named with a full commit",
+}
+_PUBLIC_URL_RE = re.compile(r"https?://[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+/[^\s\\]+")
+_COMMIT_RE = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+
+
+def declared_source(envelope):
+    """(repository, revision) as the submitter wrote them, None for a value that is missing or not text."""
+    prov = envelope.get("provenance")
+    prov = prov if isinstance(prov, dict) else {}
+    return tuple(v if isinstance(v := prov.get(k), str) else None for k in ("source_repository", "source_revision"))
+
+
+def source_status(e):
+    """The key of SOURCE_STATUS for an entry. The tests rebuild every baseline and every recipe under recipes/.
+
+    A declared source is judged by its form alone: a web address and a whole commit hash. Nothing is fetched.
+    """
+    if e["baseline"] or e.get("has_recipe"):
+        return "recipe"
+    repository, revision = declared_source(e["envelope"])
+    pinned = _PUBLIC_URL_RE.fullmatch(repository or "") and _COMMIT_RE.fullmatch(revision or "")
+    return "declared-source" if pinned else "unpublished"
 
 
 def _real(x):
@@ -368,7 +399,8 @@ def load_board(root=ROOT, *, cache_dir=None, jobs=None):
             "task_id": task_id,
             "badges": compute_badges(receipt),
             "note_md": note_md,
-            "has_recipe": (root / "recipes" / f"{sid}.py").is_file(),
+            # recipes/rebuild.py is the script that runs the recipes, not a recipe.
+            "has_recipe": sid != "rebuild" and (root / "recipes" / f"{sid}.py").is_file(),
         }
 
     missing = sorted(s for s in baseline_ids if s not in entries or not entries[s]["receipt"].get("passed"))
