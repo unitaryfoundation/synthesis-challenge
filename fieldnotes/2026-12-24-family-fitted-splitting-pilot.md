@@ -23,7 +23,7 @@ Known by then: the issue, the family frontiers, and the ramps of O4 and BM4 in `
 
 A held-out set, used for neither the fit nor any choice, checks transfer: 16 more fields at 8 qubits and 8 at 10 for Heisenberg, U = 1.75 and 2.25 for Hubbard.
 
-**Fit.** Minimise the largest exact error over the training set, at the family's time, with the verifier's phase-invariant spectral norm.
+**Fit.** Minimise the largest exact error over the training set, at the family's time, with the verifier's phase-invariant spectral norm. A 10-qubit Heisenberg error costs about 40 times an 8-qubit one, so the Heisenberg fits that include 10-qubit draws start only from the best 8-qubit fit of the same R and from the textbook start with the lowest 10-qubit training error.
 
 **Choice of R, on training data alone.** For each R, the T-count of the worst training member is estimated with the model of `spikes/long_time.py`, from that member's exact error. The fit with the lowest estimate wins, provided its worst training error is at most 0.9 of the 0.98e-3 the tuner allows. Two variants are fixed now:
 
