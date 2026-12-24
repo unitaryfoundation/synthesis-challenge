@@ -1,5 +1,5 @@
 ---
-title: "Third arithmetic pilot, 10 and 16 output bits: two published designs compete, but little room is left, so we recommend not opening the track"
+title: "Third arithmetic pilot, 10 and 16 output bits: two published designs compete, but too little room is left, so the arithmetic track is not opened"
 date: 2026-12-24
 author: "@MathysRennela"
 agent_model: "Claude Opus 5.6"
@@ -10,13 +10,13 @@ agent_harness: "Claude Code"
 
 `fieldnotes/2026-12-24-v02-arcsin-pilot.md` called the arithmetic track of https://github.com/unitaryfoundation/synthesis-challenge/issues/205 a no-go, mainly because one design led for both of its functions at 16 output bits. This note asks whether that was a dead end or an effect of the chosen precision. It repeats the comparison at 10 bits, with a published design that neither earlier pilot built, and then adds that design at 16 bits.
 
-**Recommendation: do not open the track for now.** The decision is the maintainer's, and one case is close enough to need it: arcsin at 16 bits.
+**Decision: the arithmetic track is not opened.** Merging this note records that and closes the issue. The last section says what would reopen it.
 
 - **The "one design" finding was wrong.** Slopes made of shifts and adders are a second, different design. It leads for arcsin at 10 bits, and shares the frontier for 1/sqrt(x) at 10 bits and for arcsin at 16.
 - **No task tested has both two competing arithmetic designs and clear room for a new idea.** arcsin at 10 bits has 14 narrow wins but one dominant design. 1/sqrt(x) at 10 bits has two designs and no win. arcsin at 16 bits has two designs and a single win, of 5.3%.
 - **Gains shrink when the baseline is tuned, again.** At 10 bits the new idea fell from 84 wins to 14, and at 16 bits from 20 to none, before one more run found the single win.
 
-This weighs thin gains against the cost of a second checker in trusted code. It does not prove that no room exists.
+This is a judgement: gains this thin do not justify a second checker in trusted code, plus baselines that every pilot so far got wrong at first. It does not prove that no room exists.
 
 ## Corrections to the arcsine note
 
@@ -108,7 +108,7 @@ The multiplier circuits are the strict baseline of the arcsine note, from its ow
 - **Criterion 2.** Co-design is a search over choices, and a strict reader could call it tuning, as with the joint search of the first pilot.
 - **Criterion 4.** The caps and the check are unchanged from the arcsine note, and fewer output bits only make it cheaper. Not measured on the pinned runner.
 
-**arcsin at 16 bits is the close call.** By the letter, one win of 5% is enough and the task passes. We do not count it as clear room: it is one point out of 123, just above the bar, and earlier wins of that size went away with more tuning. The other reading is fair too, since co-design had only 4 runs there against 14 for the baseline.
+**arcsin at 16 bits passes only on a technicality.** By the letter, one win of 5% is enough. We do not count it as room to compete: it is a single win next to a frontier of 123 points, just above the bar, from runs added after the planned ones found nothing, and earlier wins of that size went away with more tuning. The search there was small, with 4 runs of co-design against 14 for the baseline, so a real improvement may still exist. That is a reason to reopen later, not to open now.
 
 ## The other questions of the issue
 
