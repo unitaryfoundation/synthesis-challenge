@@ -262,9 +262,25 @@ def _load_task_or_exit(task_id):
         sys.exit(f"{exc} (see `synth.py tasks`)")
 
 
+def _gate_list_problem(gates):
+    """Why a gate list lacks the shape [[name, qubit, ...], ...], or None. Names and arities are left to dumps_circuit."""
+    if not isinstance(gates, list):
+        return f'expected a list of gates like [["H", 0], ["CNOT", 0, 1]], not {type(gates).__name__}'
+    for i, g in enumerate(gates):
+        if not (isinstance(g, list) and len(g) > 1 and isinstance(g[0], str)):
+            return f'gate {i} is {g!r}, expected a name and its qubits like ["CNOT", 0, 1]'
+        qubits = g[1:2] if g[0] == "RZ" else g[1:]
+        if not all(isinstance(q, int) and not isinstance(q, bool) and q >= 0 for q in qubits):
+            return f"gate {i} is {g!r}, expected its qubits as integers from 0"
+    return None
+
+
 def _circuit_text(task, gates, qasm_qubits):
+    problem = _gate_list_problem(gates)
+    if problem:
+        sys.exit(f"malformed gate list for {task['id']}: {problem}")
     gate_set = verify.task_gate_set(task)
-    if gate_set == verify.CLIFFORD_T and any(isinstance(g, list) and g[:1] == ["RZ"] for g in gates):
+    if gate_set == verify.CLIFFORD_T and any(g[0] == "RZ" for g in gates):
         sys.exit(f"{task['id']} takes Clifford+T gates only: synthesize the RZ gates first "
                  "(`check-rz` measures the error of the circuit before that)")
     n_qubits = 1 + max(q for g in gates for q in (g[1:2] if g[0] == "RZ" else g[1:])) if gates else task["target_qubits"]
