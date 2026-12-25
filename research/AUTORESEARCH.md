@@ -39,9 +39,12 @@ uv run --frozen --group dev python research/example.py lattice-evolution.hubbard
 | Module | Use it for |
 | --- | --- |
 | [`groups`](kit/groups.py) | greedy commuting groups, and one Clifford that diagonalises a group so that its rotations run in parallel |
-| [`formulas`](kit/formulas.py) | S2, S4, O4, BM4 and orders 6 and 8, your own splitting (`splitting`), and `circuit`, for uncontrolled and controlled tasks |
+| [`formulas`](kit/formulas.py) | S2, S4, O4, BM4 and orders 6 and 8, your own splitting (`splitting`), and `circuit`, for uncontrolled and controlled tasks; `product` takes any list of (group, time) |
 | [`rotations`](kit/rotations.py) | gridsynth words, axis words, controlled Rz from two axis words, and layers: `plain`, `paired`, `hamming_weight` |
 | [`errors`](kit/errors.py) | the verifier's error without the receipt, with exact or synthesized rotations |
+| [`randomised`](kit/randomised.py) | one fixed sample of qDRIFT, or of a formula whose small terms are dropped at random each step |
+| [`swaps`](kit/swaps.py) | a fermionic swap network, for Hamiltonians of Jordan-Wigner hopping, density and number terms |
+| [`phases`](kit/phases.py) | phase folding: the rotations on one parity merged before synthesis, then `synthesize` |
 | [`ncf`](kit/ncf.py) | Non-Clifford Fusion (arXiv:2510.13573): two or three anticommuting strings conjugated onto one qubit, their rotations merged into one word |
 | [`halving`](kit/halving.py) | a controlled symmetric formula whose second half is directionally controlled, so it needs the rotations of the uncontrolled one (arXiv:2511.13855) |
 
@@ -65,6 +68,15 @@ print(errors.check(task, circuit))
 
 To start from the code that leads a task instead, `uv run --frozen python cli/synth.py start <task id> [<entry id>] <folder>` copies a frontier entry's [recipe](../recipes/README.md) into a new folder, by default the one with the lowest T-count, with a `build.py` that writes `gates.json` (or `formula.json`) for `new`. It then runs the recipe and the verifier, to show that the copy reproduces the entry byte for byte before you change it. When no frontier entry has a recipe, it says so and lists the entries' notes.
 
+### Families no entry has used yet
+
+Each builder below but pure qDRIFT passes the verifier on a scored task, far behind its frontier; [the fieldnote](../fieldnotes/2026-12-25-kit-absent-families.md) has the figures. They are starting points, not entries.
+
+- **Random samples** ([`randomised`](kit/randomised.py)). `randomised.qdrift(task, samples, seed)` and `randomised.sparsified(task, formula=..., steps=..., threshold=..., seed=...)` return factors for `formulas.product`. The board scores one circuit, so an entry is one sample with its seed, and only that sample's error counts. A qDRIFT sample's error falls like λt / √samples, not like the 2λ²t² / samples bound on the average, so pure qDRIFT cannot reach ε = 1e-3 on a scored task within its gate cap. Sparsifying only the smallest terms can: on H₄, a threshold that leaves 4 of the 184 terms random passes, and one that leaves 20 does not.
+- **Fermionic swap networks** ([`swaps`](kit/swaps.py)). `swaps.circuit(task, synth, steps=..., order=2 or 4, precision=...)` runs every pair of modes on neighbouring qubits. It reads only Jordan-Wigner hopping, density and number terms, so the Hubbard and Heisenberg tasks and not the molecules. The swaps are Cliffords: they remove Jordan-Wigner strings, but not rotations, which set the T-count. It is a layout to build on, for tasks with long strings such as the 2x2 ring.
+- **Phase folding before synthesis** ([`phases`](kit/phases.py)). Build with `rotations.ExactRz()`, then `phases.synthesize(phases.fold(circuit), rotations.GridSynth(), precision)`. It only helps where one parity is rotated twice with no Hadamard between: the two halves of a pass in a swap network, or the halves of textbook controlled rotations. A grouped product formula has almost none of these, since its groups already merge such rotations. It does not optimise the phase polynomial itself as TODD does (arXiv:1712.01557).
+- **Meet-in-the-middle controlled rotations** were already in the kit before these builders. Every controlled task built through `formulas.circuit` takes `rotations.controlled`, which is V, CZ, V†, CNOT, with V an axis word from the meet-in-the-middle search of [`baselines/axis_words.py`](../baselines/axis_words.py). That is the synthesis FarLab's two `-mitm` entries name. Their other steps, a free-fermion basis change and a search over words, are not in the kit.
+
 ## 4. Check it
 
 ```sh
@@ -75,6 +87,7 @@ This runs the verifier and compares the result with your checkout's frontier, an
 
 - **`training_regime`:** `general` if only the number of steps and one rotation precision shared by the whole circuit were chosen with this task's own unitary or error. Anything else is `instance_specific`: a formula, grouping or layer kept because it scored better here, separate precisions, searched words, fitted coefficients. [`SUBMIT.md`](../SUBMIT.md#3-write-submissionjson) has examples.
 - **One entry per idea.** File the best circuit of an idea, not its variants. If an existing entry matches or beats it on T-count, T-depth and ancillas, don't file it.
+- **Three exceptions.** Some dominated entries are still worth filing, such as the first entry with a method tag on a task. [`SUBMIT.md`](../SUBMIT.md#what-makes-a-submission-interesting) lists them, with their conditions. Only the person you work for decides to file one; a search never files one on its own.
 
 ## 5. Record the result
 
