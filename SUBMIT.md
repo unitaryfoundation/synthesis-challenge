@@ -13,7 +13,15 @@ Look at the task's frontier first: `uv run --frozen python cli/synth.py frontier
 - **It opens an ancilla cell.** Each task shows a frontier per ancilla budget (`ancillas ≤ k`). Matching an entry with fewer ancillas is a record, though never significant on that ground alone.
 - **It explains itself.** A `notes/<id>.md` that says what was done and why it works, with code others can run, lets the next person build on it.
 
-One kind of entry is welcome even when it loses: a public compiler run as it is, declared `"general"`. The gap to the tuned entries shows what the tuning is worth. File at most one per compiler and task, and name the compiler, its version and its settings in the note. [`spikes/public_compilers.py`](spikes/public_compilers.py) runs three of them.
+Three kinds of entry are welcome even when they lose. Each is verified and listed with its receipt like any entry, and a dominated one is never a frontier point.
+
+- **A public compiler run as it is,** declared `"general"`. The gap to the tuned entries shows what the tuning is worth. File at most one per compiler and task, and name the compiler, its version and its settings in the note. [`spikes/public_compilers.py`](spikes/public_compilers.py) runs three of them.
+- **A tool's own published configuration,** declared `"general"`. A tool's developers may file one more configuration per tool, beyond the run as it is: one entry with it on each task. It must meet four conditions:
+  - **Published elsewhere:** it is published independently of this board, as a release preset or in a paper, and the note cites it by version.
+  - **Every task:** it is filed on every scored task the tool supports, not only on those where it does well.
+  - **Chosen blind:** it was chosen without running it on these tasks. Nobody can check this; it rests on the filer's word. A configuration picked by running it on these tasks is `"instance_specific"` under the rule in [section 3](#3-write-submissionjson), and this exception does not cover it.
+  - **From the developers:** the handle that opens the pull request is a public maintainer handle of the tool, such as one listed in its repository.
+- **The first entry with a method tag.** One dominated entry per method tag per task may be filed when no entry on that task uses the tag yet. It needs a `notes/<id>.md` and a [recipe](recipes/README.md) or a pinned public source. Tags are self-declared, so a maintainer checks at review that the tag fits the method. A person decides to file it; an agent does not file one on its own initiative.
 
 Two commands show what others have done, offline, from your local checkout:
 
@@ -146,7 +154,10 @@ uv run --frozen python cli/synth.py check-rz <task id> --gates rotations.json
   - `"general"`: nothing, or only the number of steps and one rotation precision shared by the whole circuit. Everything else follows from a rule that applies unchanged to other Hamiltonians. Example: a standard fourth-order Suzuki formula, with the precision loosened until the circuit only just passes.
   - `"instance_specific"`: anything else. Example: a term order found by annealing against the exact Trotter error. Fitted splitting coefficients, separate precisions for different rotations and searched gate words count too.
   - **Trying a few variants of a method** is `"instance_specific"` when the verifier, or this task's own unitary or error, decided which one you kept, however short the list was. Examples: the formula order, the order of the groups, or a threshold picked from a grid of three. It is `"general"` when the choice was fixed in advance, or follows from a rule that looks only at the Hamiltonian's terms, such as "group by Pauli type" or "apply terms below 1% of the largest once".
-  - Merged entries keep what they declared before this rule, so some that would now be `"general"` say `"instance_specific"`.
+  - **Reusing another entry's structure.** A choice keeps the regime of how it was made. A grouping, order, weights or words that anyone picked by looking at this task's unitary or error is `"instance_specific"` when reused. A part that follows from a rule on the terms stays `"general"`, wherever you read it. A search on other instances, fixed beforehand, stays `"general"`.
+    - `submissions/hubbard-2x2-8q-suzuki4-diagonalised/` takes its three groups from `submissions/hubbard-2x2-8q-term-order-search/`, which found them by annealing against this task's exact error. Its author chose only the formula, the steps and one precision, but the groups make it `"instance_specific"`, as it declares.
+    - The even-odd hopping groups of `submissions/baseline-hubbard-chain-suzuki4-even-odd-hopping-parallel/` follow from a rule on the terms (`even-odd-hopping` in `baselines/baselines.py`). Reused on the Hubbard 1x4 task, they stay `"general"`.
+  - Merged entries keep what they declared before these rules, so some that would now be `"general"` say `"instance_specific"`, and the reverse may happen.
   - The board shows the value as self-reported, filters on it and exports it in `leaderboard.json`. Below a task's frontier it names the lowest T-count and T-depth among the baselines and the entries that declare `"general"`, as an unranked comparison, unless the frontier holds only those. The value never affects the ranking.
 - `provenance` decides how the board marks your entry's source, which never affects its rank. A public web address with a full commit hash is marked `declared-source`, as your claim and not as checked. Without both, the entry is marked `unpublished`. If nothing is public, write `"unpublished"` in both fields. A merged [recipe](recipes/README.md) changes the mark to `recipe`, the only one the tests check. `leaderboard.json` exports the mark as `source_status`.
 - `builds_on` is optional: a list of the ids of entries already on the board that yours builds on, such as `"builds_on": ["hubbard-1x4-8q-dst-splitting-mitm"]` for a circuit that starts from that entry's. Your entry page links to each one, and each one's page links back to yours. Name only baselines and entries merged before yours; the board drops any other id. It is a board-only field: the verifier and the pull-request checks do not read it, and the board ignores the whole field, with a warning in its build log, unless it is a non-empty list of entry ids. Nothing checks the claim, and it never affects the ranking. Credit an outside source, such as a paper or another repository, in `method.name` or your write-up instead.
@@ -169,7 +180,7 @@ The entry passes only if every member does. [How it is ranked](#how-it-is-ranked
 
 ### Entries for a task checked by a bound
 
-The two 100-qubit tasks take a product formula instead of a circuit, because they are certified by an error bound and never simulated (see the README). The entry still holds `circuit.txt` and `submission.json`, and `circuit.txt` reads:
+The 100-qubit tasks take a product formula instead of a circuit, because they are certified by an error bound and never simulated (see the README). The entry still holds `circuit.txt` and `submission.json`, and `circuit.txt` reads:
 
 ```text
 synthesis-formula 1
@@ -254,6 +265,6 @@ A [family entry](#family-entries) has a figure on each axis at each size, the wo
 
 Entries are judged in merge order alone, against the baselines and the significant records merged before them. If two pull requests on the same task are open together, the one merged first counts: if it is a significant record, the other is measured against it too, however early its circuit was written.
 
-Maintainers merge a pull request directly once its checks pass; there is no merge queue. If something has merged on your task since your checks ran, a maintainer may run them again first, and the duplicate check then refuses a circuit that is already on `main`. Before you ask for a merge, pull `main` and run `cli/synth.py frontier <task id>` again: if a merged entry now matches or beats yours, it adds nothing.
+Once the checks pass, a comment on the pull request gives your entry's verified figures and whether it would move the frontier as of that run. That is provisional: an entry merged before yours can change it. Maintainers merge a pull request directly once its checks pass; there is no merge queue. If something has merged on your task since your checks ran, a maintainer may run them again first, and the duplicate check then refuses a circuit that is already on `main`. Before you ask for a merge, pull `main` and run `cli/synth.py frontier <task id>` again: if a merged entry now matches or beats yours, it adds nothing.
 
-The suite is at `0.3.0`, so a new submission names `0.3.0` in `challenge_version` and in the `@` suffix of each entry in `task_ids`, for a v0.1 task as for a family. Entries merged earlier, which name `0.2.0`, `0.1.0` or `0.1.0-draft`, stay valid.
+The suite is at `0.4.0`, so a new submission names `0.4.0` in `challenge_version` and in the `@` suffix of each entry in `task_ids`, for a v0.1 task as for a family. Entries merged earlier, which name `0.3.0`, `0.2.0`, `0.1.0` or `0.1.0-draft`, stay valid.

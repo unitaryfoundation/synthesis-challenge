@@ -40,8 +40,8 @@ Usage:
   python3 verify/check_submission_scope.py --trusted-changed [--root PATH] [--base origin/main]
 
 --trusted-changed prints "true" when the PR changes a trusted path (tier 1 of
---classify) and "false" otherwise. pr-checks.yml reads it to decide whether the
-compatibility sweep runs, so the workflow and this check share one list.
+--classify) and "false" otherwise. pr-checks.yml reads it first: only then does
+verify/sweep_scope.py decide whether the compatibility sweep runs.
 
 Without --author (a local, offline run) a baseline change is checked for its
 shape only; CI always passes the author.

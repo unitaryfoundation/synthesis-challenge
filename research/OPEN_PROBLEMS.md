@@ -48,7 +48,7 @@ Open:
 - **Hamming-weight phasing of equal controlled rotations** (Kivlichan et al., arXiv:1902.10673), which pays on both Hubbard tasks. May fail: it needs several equal angles in one diagonalised set, and without measurement each AND costs 8 T gates to compute and uncompute, not 4 (`fieldnotes/2026-12-22-v02-measured-uncomputation-spike.md`). `fieldnotes/2026-12-22-ancillas-can-pay.md` names the LiH version as untried.
 - **T-depth resynthesis of the diagonal part as a phase polynomial** (Tpar: Amy, Maslov and Mosca, arXiv:1303.2042), an open seed of issue 63. May fail: the frontier's T-depth is already within 3% of its commuting-layer count (`fieldnotes/2026-12-24-baseline-headroom.md`), and once rotations are synthesised their phases are no longer multiples of π/4. ZX phase teleportation, a related pass, saved 0 to 26 T gates on four circuits built from gridsynth words (`fieldnotes/2026-12-21-first-wave-summary.md`).
 
-Closed or measured: `fieldnotes/2026-12-24-baseline-headroom.md` (words alone leave at most about 28%; new structure is needed).
+Closed or measured: `fieldnotes/2026-12-24-baseline-headroom.md` (words alone leave at most about 28%; new structure is needed), `fieldnotes/2026-12-25-ncf-and-controlled-halving-pilots.md` (a controlled S2 whose second half undoes the first on control 0, Simon and Love, arXiv:2511.13855: 9,438 T, `general`; it cuts the kit's controlled rotations by 22% but needs a palindrome, which the frontier's sweep is not).
 
 ## Stretched N₂
 
@@ -79,7 +79,7 @@ Open:
 - **A learned T-count optimiser on the exact parts** (AlphaTensor-Quantum: Ruiz et al., arXiv:2402.14396). May fail: the fermionic Fourier transform already costs 8 T gates, and almost all the rest sit in synthesised rotations that such tools treat as fixed.
 - **A superoptimiser** (Quartz: Xu et al., arXiv:2204.09033). May fail: as above, and the frontier's T-depth is already its commuting-layer count.
 
-The headroom fieldnote finds this task near the word floor of its structure: at most about 19% left at 0 ancillas and 9% at 2. Only fewer rotations pay. Closed or measured: `fieldnotes/2026-12-21-hubbard-rate-classes-by-magnitude.md` (rate classes by size give nothing), `fieldnotes/2026-12-22-ancillas-can-pay.md`.
+The headroom fieldnote finds this task near the word floor of its structure: at most about 19% left at 0 ancillas and 9% at 2. Only fewer rotations pay. Closed or measured: `fieldnotes/2026-12-21-hubbard-rate-classes-by-magnitude.md` (rate classes by size give nothing), `fieldnotes/2026-12-22-ancillas-can-pay.md`, `fieldnotes/2026-12-25-ncf-and-controlled-halving-pilots.md` (Non-Clifford Fusion, arXiv:2510.13573: 11,956 T, 7.6 times the frontier, `general`).
 
 ## Hubbard 1×4, controlled
 
@@ -96,7 +96,7 @@ Open:
 
 Also open, without a paper: a cheaper basis change. 864 of the frontier's T gates go to the synthesised Givens rotations of its sine transform (`notes/hubbard-1x4-8q-dst-splitting-mitm.md`).
 
-Closed or measured: `fieldnotes/2026-12-21-hubbard-rate-classes-by-magnitude.md`, `fieldnotes/2026-12-24-baseline-headroom.md` (at most about 9% left from words).
+Closed or measured: `fieldnotes/2026-12-21-hubbard-rate-classes-by-magnitude.md`, `fieldnotes/2026-12-24-baseline-headroom.md` (at most about 9% left from words), `fieldnotes/2026-12-25-ncf-and-controlled-halving-pilots.md` (the halved controlled S2 of arXiv:2511.13855: 9,492 T, `general`).
 
 ## Heisenberg chain, 10 qubits
 
@@ -111,7 +111,7 @@ Open:
 - **A randomised term order** (Childs, Ostrander and Su, arXiv:1805.08385). May fail: its bounds are for the average over orders, and one fixed order is just another deterministic one; the frontier passes only because its word errors cancel.
 - **Merging rotations before synthesis** (Nam et al., arXiv:1710.07345). May fail: in a brick-wall formula, neighbouring blocks do not commute, so few rotations meet on the same string.
 
-The headroom fieldnote finds at most about 14% left from words; only fewer rotations pay.
+The headroom fieldnote finds at most about 14% left from words; only fewer rotations pay. Closed or measured: `fieldnotes/2026-12-25-ncf-and-controlled-halving-pilots.md` (Non-Clifford Fusion, arXiv:2510.13573: 18,705 T, 6.3 times the frontier, `general`; the frontier already fuses more).
 
 ## Heisenberg chain, 100 qubits (checked by a bound)
 
