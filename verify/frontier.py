@@ -289,7 +289,10 @@ def replay(baselines, merged, bar):
     A significant record keeps its level, and a board-advancing entry its flag,
     even if later entries or baselines beat it; "record" is computed on the
     final state of the board, every baseline included. The returned
-    significance frontier is the final one, every baseline included. Only a
+    significance frontier is the final one, every baseline included. The
+    significance frontier lists the baselines by id, then the significant
+    records in merge order; `significance_verdict` names the first point on a
+    tie, so that order settles which witness is named. Only a
     scored task has significant records: an entry whose
     receipt gives another task_role (the smoke task) is judged for validity
     and the frontier, never as a significant record.
@@ -301,7 +304,8 @@ def replay(baselines, merged, bar):
     if dups:
         raise ValueError(f"duplicate submission_id in replay: {dups}")
     bar = exact_bar(bar)
-    base_ok = [b for b in baselines if b.get("passed")]
+    # Baselines are kept by id, whenever they joined, so a tie between two witnesses goes the same way.
+    base_ok = sorted((b for b in baselines if b.get("passed")), key=lambda b: b["submission_id"])
     _same_axes(base_ok + [e for e in merged if e.get("passed")])
     accepted = []  # significant records, in merge order
     listed_so_far = list(base_ok)
@@ -310,7 +314,7 @@ def replay(baselines, merged, bar):
         sid = entry["submission_id"]
         if is_baseline(entry):
             if entry.get("passed"):  # from here on it is a witness and counts for board-advancing
-                base_ok.append(entry)
+                base_ok = sorted([*base_ok, entry], key=lambda b: b["submission_id"])
                 listed_so_far.append(entry)
             continue
         if not entry.get("passed"):

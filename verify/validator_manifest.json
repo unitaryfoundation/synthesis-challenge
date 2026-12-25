@@ -42,7 +42,7 @@
     "verify/check_upstream_drift.py": "479f2a2d9152a1bc5438879e0f6bbff8a9e0e873e22942c932b412c463ead4cd",
     "verify/check_validator_integrity.py": "8ad808ff87196d37c6881d6fffc838f3feae099e55aed27839839c423d4a18b6",
     "verify/envelope_schema.py": "9e44cd6ad988f502a1a2c831f0cd9767f9e4c7938e0599ce05855fd058dea370",
-    "verify/frontier.py": "b28b0bc2bacc4585704306562e306a38dbd2febb4ef7868988785178f53169ff",
+    "verify/frontier.py": "4fbe67064ef48648e238bf8e6ac9873be77069a4e2ec79cc3b433d6c8fc10610",
     "verify/frontmatter.py": "552ce9c8874181ddb9c1b36e5bcff37f79fee8c80d158c9d37d2d3793d6bdd51",
     "verify/hamiltonian.py": "7d3ec532cd97822ceb8968002edb61a74b84c23c39a6cbbe51548384a8654525",
     "verify/layout.py": "3db7e844456ebde5b760b584d34107114a1b49fee353ca599a25b155ac950695",
