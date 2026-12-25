@@ -35,6 +35,7 @@ jobs:
     outputs:
       data_only: ${{ steps.scope.outputs.data_only }}
       trusted_changed: ${{ steps.scope.outputs.trusted_changed }}
+      sweep: ${{ steps.sweep.outputs.sweep }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -62,12 +63,38 @@ jobs:
           fi
           echo "data_only=false" >> "$GITHUB_OUTPUT"
           # The trusted paths are the ones the scope check lists (CRITICAL_PREFIXES and
-          # CRITICAL_FILES), so the sweep runs for every change the code owners review.
+          # CRITICAL_FILES). Only a change to one of them can alter a committed entry's verdict.
           trusted=$(python3 verify/check_submission_scope.py --trusted-changed --root . --base "$base_rev")
           case "$trusted" in
             true|false) echo "trusted_changed=$trusted" >> "$GITHUB_OUTPUT" ;;
             *) echo "::error::could not classify the changed paths: $trusted"; exit 1 ;;
           esac
+      # Of the trusted changes, only one to an input of a verdict runs the sweep: the files the
+      # board's receipt memo is keyed on (site_data.memo_key_paths) or the suite. Reading that
+      # list imports the verifier, so this step needs its dependencies.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: steps.scope.outputs.trusted_changed == 'true'
+        with:
+          enable-cache: false
+      - name: can the change alter a verdict
+        id: sweep
+        env:
+          BASE: ${{ github.base_ref }}
+          TRUSTED_CHANGED: ${{ steps.scope.outputs.trusted_changed }}
+        run: |
+          if [ "$TRUSTED_CHANGED" != "true" ]; then
+            echo "sweep=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          uv sync --frozen --no-dev
+          sweep=$(uv run --frozen --no-dev python verify/sweep_scope.py --root . --base "origin/$BASE")
+          case "$sweep" in
+            true|false) echo "sweep=$sweep" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::could not tell whether the change can alter a verdict: $sweep"; exit 1 ;;
+          esac
+          if [ "$sweep" = "false" ]; then
+            echo "No input of a verdict changed (verify/sweep_scope.py): skipping the compatibility sweep." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   # Three runners, not three processes on one, which would compete for its CPUs.
   # Each shard computes the whole split and keeps its part (verify/shards.py), so
@@ -95,10 +122,11 @@ jobs:
           uv sync --frozen --group dev
           uv run --frozen pytest -q --durations=25 --shard ${{ matrix.shard }}
 
-  # All committed submissions under the pull request's verifier and suite.
+  # All committed submissions under the pull request's verifier and suite, when the
+  # pull request changes an input of a verdict (verify/sweep_scope.py).
   sweep:
     needs: scope
-    if: needs.scope.outputs.trusted_changed == 'true'
+    if: needs.scope.outputs.sweep == 'true'
     name: sweep ${{ matrix.shard }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -139,11 +167,11 @@ jobs:
         env:
           SCOPE: ${{ needs.scope.result }}
           DATA_ONLY: ${{ needs.scope.outputs.data_only }}
-          TRUSTED_CHANGED: ${{ needs.scope.outputs.trusted_changed }}
+          SWEEP_NEEDED: ${{ needs.scope.outputs.sweep }}
           UNIT: ${{ needs.unit.result }}
           SWEEP: ${{ needs.sweep.result }}
         run: |
-          case "$DATA_ONLY/$TRUSTED_CHANGED" in
+          case "$DATA_ONLY/$SWEEP_NEEDED" in
             true/false) unit=skipped sweep=skipped ;;
             false/false) unit=success sweep=skipped ;;
             false/true) unit=success sweep=success ;;

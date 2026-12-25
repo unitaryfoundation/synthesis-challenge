@@ -402,7 +402,8 @@ def _workflow_flags(tmp_path, change):
 
 @pytest.mark.parametrize("path", [*(p + "x.txt" for p in S.CRITICAL_PREFIXES), *sorted(S.CRITICAL_FILES),
                                   "README.md", "tests/test_x.py", "research/x.md", "cli/synth.py"])
-def test_the_workflow_runs_the_sweep_exactly_for_the_paths_the_scope_check_calls_trusted(tmp_path, path):
+def test_the_workflow_flags_exactly_the_paths_the_scope_check_calls_trusted(tmp_path, path):
+    """trusted_changed gates the sweep; tests/test_sweep_scope.py checks which of these run it."""
     flags = _workflow_flags(tmp_path, {path: "changed\n"})
     assert flags == {"data_only": "false", "trusted_changed": "true" if S.is_critical(path) else "false"}
 

@@ -267,6 +267,6 @@ def test_the_cli_and_the_board_show_a_single_clifford_rz_task(tmp_path, monkeypa
     monkeypatch.setattr(verify, "verify_submission_dir", lambda *a, **k: {**receipt(*a, **k), "passed": True, "reason": None})
     build.build(tmp_path / "site", root=tmp_path)
     page = (tmp_path / "site" / "tasks" / f"{SMOKE}.html").read_text()
-    assert "Best rotation count after each merge" in page and "<th class=num>Rotation count</th>" in page
-    assert "T-count</th>" not in page and "<svg class=chart" in page
+    assert "Best rotation count so far" in page and "<th class=num>Rotation count</th>" in page
+    assert "T-count</th>" not in page and '<svg class="chart progress"' in page
     assert "<dt>Best rotation count</dt><dd>2</dd>" in (tmp_path / "site" / "index.html").read_text()

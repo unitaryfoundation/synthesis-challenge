@@ -129,7 +129,7 @@ def test_the_required_check_passes_only_when_every_job_did_its_part():
              for s in RESULTS for u in RESULTS for w in RESULTS]
 
     def verdict(case):
-        env = dict(zip(("DATA_ONLY", "TRUSTED_CHANGED", "SCOPE", "UNIT", "SWEEP"), case), PATH=os.environ["PATH"])
+        env = dict(zip(("DATA_ONLY", "SWEEP_NEEDED", "SCOPE", "UNIT", "SWEEP"), case), PATH=os.environ["PATH"])
         p = subprocess.run(["bash", "-e", "-c", script], env=env, capture_output=True, text=True)
         assert (p.returncode == 0) != ("FAIL: the " in p.stdout), p.stdout + p.stderr
         return p.returncode == 0
