@@ -49,3 +49,15 @@ Each is taken at 8 and at 10 qubits. Where a family has several members at a siz
 **Verdict rule.** A go needs the first three. If the lever criterion fails, the verdict is that the family repeats the chains, and the note says so plainly. The lever criterion is read by its letter, whichever the direction of the difference; the note then says for each difference whether it is something an entry could use that the chains do not offer, a lever that is weaker here than on both chains, or a figure that lies between the two chains. A go that rests only on the last two kinds is reported as such.
 
 **Compute.** The machine is shared: no command over about ten minutes and at most two heavy processes at once. A measurement that does not fit is not run, and its exact command is listed as still to run.
+
+## A second time, fixed after the first step counts and before anything was computed at it
+
+This section was committed on its own, after the criteria above and before any error, circuit or estimate at the second time.
+
+**What had been seen by then, all at t = 0.38.** With exact rotations, every fourth-order formula is within 0.98 epsilon after one step at 6, 8 and 10 qubits, in every order of the groups, with a formula error of 0.3% to 6% of epsilon; second order takes 4 or 5 steps. One circuit had been tuned and verified: Suzuki 4 at 8 qubits in the plain layout, 1 step, T = 10,096. So at 0.38 the time criterion can only hold if a second-order baseline is the cheapest.
+
+**Why.** The chain families do not sit at the spectral rule of their 10-qubit member, as the 100-qubit note took them to. Their task files give the spread of the eigenphases at the family's time (`spectral_spread_t`): 9.09 to 9.39 at 8 qubits and 10.95 to 11.97 at 10 for Heisenberg, 10.82 and 13.96 for Hubbard, where the spectral rule gives pi. That is 2.9 to 3.4 times the rule's time of the 8-qubit member. At t = 0.38 this family spreads over 2.50 at 8 qubits and 3.15 at 10: one times the rule at 10 qubits, about a third of where the chains sit.
+
+**The second time: t = 1.4.** Three times the spectral-rule time of the 8-qubit member, 3 x 0.4778 = 1.43, to two significant figures. It puts the 8-qubit member at a spread of 9.2, where the Heisenberg family's 8-qubit members are. It also lies in the range the paper evolves over, t = 1 to 14. It was not chosen by trying times: nothing had been computed at any time but 0.38.
+
+**What is measured at t = 1.4.** The same baselines and the same four comparisons, at 8 and 10 qubits, and at 6 qubits if the compute budget allows, with the fourth-order formulas only: second order is not tuned there, and an estimate of its steps and rotations is given in its place. The same criteria are then read a second time. The verdict at t = 0.38 stands as the answer to the question as first put; the reading at t = 1.4 is reported next to it, marked as added after the first step counts were seen.
