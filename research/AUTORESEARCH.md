@@ -71,7 +71,7 @@ uv run --frozen python cli/synth.py new lattice-evolution.hubbard-1x4-8q-control
 
 This runs the verifier and compares the result with your checkout's frontier, and writes nothing. Quote only figures it printed.
 
-- **`training_regime`:** `general` if only the number of steps and one rotation precision shared by the whole circuit were chosen with this task's own unitary or error. Anything else is `instance_specific`: a formula, grouping or layer kept because it scored better here, separate precisions, searched words, fitted coefficients. [`SUBMIT.md`](../SUBMIT.md#3-write-submissionjson) has examples.
+- **`training_regime`:** `general` if only the number of steps and one rotation precision shared by the whole circuit were chosen with this task's own unitary or error. Anything else is `instance_specific`: a formula, grouping or layer kept because it scored better here, separate precisions, searched words, fitted coefficients. [`SUBMIT.md`](../SUBMIT.md#3-write-submissionjson) has examples. A structure reused from a frontier entry, such as its groups or term order, keeps the regime of how that entry chose it.
 - **One entry per idea.** File the best circuit of an idea, not its variants. If an existing entry matches or beats it on T-count, T-depth and ancillas, don't file it.
 
 ## 5. Record the result
