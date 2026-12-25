@@ -1,4 +1,4 @@
-"""The board's pages: home, one page per task, one per entry, rules and the significant-records log.
+"""The board's pages: home, one page per task, one per entry, rules, the changes and the significant-records log.
 
 Every string that comes from a submission (authors, method, tags, provenance)
 is escaped here, and every URL from one goes through safe_url. Figures shown as
@@ -18,6 +18,7 @@ from datetime import datetime
 from site_charts import KINDS, OTHER, SERIES, SIZE_STYLES, marker, progress_svg, scatter_svg, size_chart_svg
 from site_data import BADGE_INFO, ROOT, SOURCE_STATUS, best, cheapest_reference, frontier, frontmatter, layout, \
     leading_sizes, source_status
+from site_ledger import changes, figure_lines
 from site_render import REPO, SITE_NAME, SITE_URL, authors_compact, authors_html, draft_banner, formulas, head, \
     json_for_html, md_to_html, page_footer, page_hero, safe_url
 
@@ -427,7 +428,7 @@ def _filter_bar(attr, label, options):
 def dataset_markup(board):
     """schema.org Dataset markup for the board: what it is, its licence and its exports."""
     formats = (("leaderboard.json", "application/json"), ("leaderboard.csv", "text/csv"),
-               ("stats.json", "application/json"))
+               ("ledger.json", "application/json"), ("stats.json", "application/json"))
     data = {
         "@context": "https://schema.org",
         "@type": "Dataset",
@@ -1199,7 +1200,8 @@ def rules_page(board):
                  "follow one another.</p>")
     P.append("<h2>Merged at</h2><p>The UTC time the entry's directory first appeared on <code>main</code>, "
              "shown on entry pages and exported as <code>merged_at</code>. A time earlier than the previous "
-             "entry's is raised to it, so times never go backwards in merge order.</p>")
+             "entry's is raised to it, so times never go backwards in merge order. <a href='changes.html'>Changes</a> "
+             "lists the merges that moved a frontier, by date.</p>")
     P.append("<h2>Board-advancing</h2><p>A record when it merged that did not merely tie an earlier entry, so "
              "it moved the frontier. The flag stays after the entry is beaten.</p>")
     P.append(f"<h2 id=significant-record>Significant record</h2><p>Board-advancing at merge, and against a point of its significance "
@@ -1252,7 +1254,7 @@ def significant_records_page(board):
         P.append("<p>None yet.</p>")
     else:
         P.append("<table class=board><thead><tr><th>Entry</th><th>Task</th><th>Advances by</th><th>Witness</th>"
-                 "<th>Merge order</th></tr></thead><tbody>")
+                 "<th>Merged (UTC)</th><th>Merge order</th></tr></thead><tbody>")
         for e in sig:
             s = e["significance"]
             name, href = ((task_title(board["tasks"][e["task_id"]]["task"]), task_href(e["task_id"])) if e["task_id"] else
@@ -1261,7 +1263,65 @@ def significant_records_page(board):
                      f"<td data-label=Task><a href='{href}' title='{esc(e['task_id'] or e['family_id'])}'>{esc(name)}</a></td>"
                      f"<td data-label='Advances by'>{_advances_by(s)}</td>"
                      f"<td data-label=Witness>{esc(s['significance_witness'])}</td>"
+                     f"<td data-label='Merged (UTC)'>{merged_when(e.get('merged_at'))}</td>"
                      f"<td class=num data-label='Merge order'>{e['merge_index'] + 1}</td></tr>")
+        P.append("</tbody></table>")
+    P.append(_close())
+    return "\n".join(P)
+
+
+def merged_when(iso):
+    """A merged_at time as "2026-12-24 18:03", in a <time> element, or a dash where it is not known."""
+    if not iso:
+        return "-"
+    return f"<time datetime='{esc(iso)}'>{esc(iso[:10])}&nbsp;{esc(iso[11:16])}</time>"
+
+
+def board_link(board, rec, rel=""):
+    """A link to a record's task or family, under its readable name."""
+    if rec["task_id"]:
+        return f"<a href='{task_href(rec['task_id'], rel)}'>{esc(task_title(board['tasks'][rec['task_id']]['task']))}</a>"
+    return f"<a href='{family_href(rec['family_id'], rel)}'>{esc(family_title(board['families'][rec['family_id']]['family']))}</a>"
+
+
+def figures_cell(rec):
+    """A record's figures, one axis to a line, under the size they are at for a family."""
+    out = []
+    for size, parts in figure_lines(rec):
+        if size is not None:
+            out.append(f"<span class=chgsize>At {size} qubits</span>")
+        out += [f"<span class=chg>{esc(p)}</span>" for p in parts]
+    return "".join(out)
+
+
+def changes_page(board):
+    """Every merge that moved a frontier, newest first, from the ledger."""
+    P = _shell("Changes", "changes.html", "Every merge that moved a frontier, newest first: its figures, how far each "
+               "moved and the entries it pushed off the frontier.", board["suite"].get("status"), "")
+    P.append("<main class=wrap id=main tabindex=-1>")
+    recs, merged = changes(board), len(board["merged_order"])
+    P.append(f"<p>{count(len(recs), 'merge', 'merges')} of {merged} moved the Pareto frontier of a task or a family: "
+             "when each merged, no entry listed then was at least as good on every ranked axis. Each figure is followed "
+             "by its change against the best earlier value on that axis alone, among the baselines and the entries merged "
+             "before it, which may be a different entry on each axis. A merge that pushes nothing off the frontier adds "
+             "a new trade-off to it. The level is today's: a record can since have been beaten.</p>"
+             "<p><a href='ledger.json'>ledger.json</a> has the same records for every merge, in merge order, and "
+             "<a href='feed.xml'>feed.xml</a> the latest 50 merges. Times are when the entry first appeared on "
+             "<code>main</code>, in UTC.</p>")
+    if not recs:
+        P.append("<p>No merge has moved a frontier yet.</p>")
+    else:
+        P.append("<table class=board><thead><tr><th>Merged (UTC)</th><th>Entry</th><th>Task or family</th>"
+                 "<th>Figures and change</th><th>Pushed off the frontier</th></tr></thead><tbody>")
+        for rec in recs:
+            lvl = rec["level"]
+            P.append(f"<tr><td data-label='Merged (UTC)'>{merged_when(rec['merged_at'])}</td>"
+                     f"<td data-label=Entry><a href='{entry_href(rec['submission_id'])}'>{esc(rec['submission_id'])}</a> "
+                     f"<span class='lvl {esc(lvl)}'>{esc(LEVEL_TEXT[lvl])}</span></td>"
+                     f"<td data-label='Task or family'>{board_link(board, rec)}</td>"
+                     f"<td data-label='Figures and change'><span>{figures_cell(rec)}</span></td>"
+                     f"<td data-label='Pushed off the frontier'>{entry_links(board, rec['removed_from_frontier']) or 'none'}</td>"
+                     "</tr>")
         P.append("</tbody></table>")
     P.append(_close())
     return "\n".join(P)
