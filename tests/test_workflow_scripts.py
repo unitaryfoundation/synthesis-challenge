@@ -277,8 +277,16 @@ def test_the_passing_comment_gives_figures_and_a_provisional_frontier_line():
             in P.render_passing([family], "c" * 40, "u"))
 
 
-def _passing_run(monkeypatch, comments, artifacts, zip_bytes=b""):
-    """Run main() on a passing same-repository run with a fake gh; return the calls that write."""
+ADDS_MY_ENTRY = [{"filename": "submissions/my-entry/circuit.txt", "status": "added"},
+                 {"filename": "submissions/my-entry/submission.json", "status": "added"},
+                 {"filename": "notes/my-entry.md", "status": "added"}]
+
+
+def _passing_run(monkeypatch, comments, artifacts, zip_bytes=b"", files=ADDS_MY_ENTRY):
+    """Run main() on a passing same-repository run with a fake gh; return the calls that write.
+
+    `files` is what the pull request files API lists, in pages of two.
+    """
     import json
 
     monkeypatch.setenv("REPO", "o/r")
@@ -300,6 +308,9 @@ def _passing_run(monkeypatch, comments, artifacts, zip_bytes=b""):
             return json.dumps([comments])
         if args[1] == "repos/o/r/actions/runs/123/artifacts?name=receipts":
             return json.dumps({"total_count": len(artifacts), "artifacts": artifacts})
+        if args[1] == "repos/o/r/pulls/7/files?per_page=100":
+            assert "--paginate" in args and "--slurp" in args
+            return json.dumps([files[i:i + 2] for i in range(0, len(files), 2)])
         raise AssertionError(f"unexpected call {args}")
 
     def fake_gh_bytes(*args):
@@ -346,3 +357,45 @@ def test_a_passing_run_without_figures_only_resolves_an_earlier_comment(monkeypa
                       [{"id": 55, "name": "receipts", "size_in_bytes": 10}] * 2,
                       [{"id": 55, "name": "receipts", "size_in_bytes": len(data)}]):
         assert _passing_run(monkeypatch, [], artifacts, data) == [], artifacts
+
+
+def _two_entries():
+    import json
+    data = _zip({"my-entry.summary.json": json.dumps(SUMMARY),
+                 "other-entry.summary.json": json.dumps(_with(submission_id="other-entry"))})
+    return data, [{"id": 55, "name": "receipts", "size_in_bytes": len(data)}]
+
+
+def test_figures_are_shown_only_for_an_entry_the_pull_request_adds(monkeypatch):
+    """A pull request's run can upload any summary: one for an entry it does not add is dropped."""
+    data, artifacts = _two_entries()
+    (args, body), = _passing_run(monkeypatch, [], artifacts, data)
+    assert args[2] == "POST" and "`my-entry`" in body and "other-entry" not in body
+    # Changed or renamed into place is not added; nor is a path that is not a submission directory.
+    for files in ([{"filename": "submissions/my-entry/circuit.txt", "status": "modified"}],
+                  [{"filename": "submissions/my-entry/circuit.txt", "status": "renamed",
+                    "previous_filename": "submissions/x/circuit.txt"}],
+                  [{"filename": "notes/my-entry.md", "status": "added"}],
+                  [{"filename": "submissions/my-entry", "status": "added"}]):
+        assert _passing_run(monkeypatch, [], artifacts, data, files) == [], files
+
+
+def test_a_pull_request_that_changes_github_gets_no_figures(monkeypatch):
+    data, artifacts = _two_entries()
+    workflow = {"filename": ".github/workflows/pr-checks.yml", "status": "modified"}
+    moved = {"filename": "ci/pr-checks.yml", "status": "renamed",
+             "previous_filename": ".github/workflows/pr-checks.yml"}
+    for extra in (workflow, moved):
+        assert _passing_run(monkeypatch, [], artifacts, data, [*ADDS_MY_ENTRY, extra]) == [], extra
+    old = [{"id": 99, "body": f"{P.MARKER}\nfailed", "user": {"login": "github-actions[bot]"}}]
+    (args, body), = _passing_run(monkeypatch, old, artifacts, data, [*ADDS_MY_ENTRY, workflow])
+    assert args[2] == "PATCH" and "resolved" in body and "T-count" not in body and "`.github/`" in body
+
+
+def test_no_figures_when_the_file_list_is_unreadable_or_may_be_cut_short(monkeypatch):
+    data, artifacts = _two_entries()
+    full = [{"filename": f"tests/t{i}.py", "status": "added"} for i in range(P.MAX_PR_FILES)]
+    for files in (full, ["not a file"], [{"status": "added"}]):
+        assert _passing_run(monkeypatch, [], artifacts, data, files) == []
+    monkeypatch.setattr(P, "gh", lambda *a, input_text=None: "not json")
+    assert P.pr_changes("o/r", 7) is None

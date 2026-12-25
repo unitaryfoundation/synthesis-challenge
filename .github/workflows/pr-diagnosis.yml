@@ -9,7 +9,10 @@ name: pr-diagnosis
 # passing run's `receipts` artifact reach it as data through the API: a pull
 # request can change what its run logs or uploads, so the script neutralises
 # the log before quoting it and reads only checked ids and integers from the
-# artifact. Event fields reach it through the environment only.
+# artifact. It shows figures only for a submissions/<id>/ directory the pull
+# request adds, by the pull request files API, and none for a pull request
+# that changes .github/, whose run used its own copy of pr-checks.yml. Event
+# fields reach it through the environment only.
 on:
   workflow_run:
     workflows: [pr-checks]
@@ -29,7 +32,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-      pull-requests: write   # the diagnosis comment
+      pull-requests: write   # the diagnosis comment, and the list of files it adds
       issues: write          # PR comments are issue comments
       actions: read          # the failed job's log, the passing run's receipts
     steps:

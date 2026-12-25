@@ -14,9 +14,16 @@ data, since a pull request can change what its pr-checks run logs or uploads:
   match or beat it, and whether it would move the frontier, as of that run and
   marked provisional: levels are set on main in merge order.
 
+A pull_request run uses the pull request's own copy of the workflow, so a
+pull request that edits .github/ can upload any summary it likes. So the
+figures are decided here, from the pull request's file list: a summary is
+shown only for a submissions/<id>/ directory the pull request adds, and none
+is shown at all when it changes anything under .github/, or when the list
+cannot be read in full.
+
 One comment per pull request, marked with MARKER, is edited in place on every
-run. A passing run with no summary to show (no entry added) marks an earlier
-comment resolved, and posts none.
+run. A passing run with no summary to show (no entry added, or figures held
+back) marks an earlier comment resolved, and posts none.
 
 Environment (from the workflow, never interpolated into a shell command):
 GH_TOKEN, REPO, HEAD_SHA, HEAD_OWNER, HEAD_BRANCH, RUN_ID, CONCLUSION,
@@ -56,6 +63,7 @@ MAX_SIZES = 16
 MAX_SHOWN = 20
 _ID = re.compile(r"[a-z0-9][a-z0-9-]{0,127}")
 _TARGET = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,127}")
+MAX_PR_FILES = 3000  # the most the pull request files API lists
 _SUMMARY_NAME = re.compile(r"([a-z0-9][a-z0-9-]{0,127})\.summary\.json")
 _PROSE_ITEM = re.compile(r"^  (PR body:|notes/|fieldnotes/|commit [0-9a-f]+ message:|.+ \(added line\):)")
 
@@ -102,9 +110,14 @@ def summary(log: str):
     return out[-MAX_LINES:]
 
 
-def render(lines, head_sha, run_url, resolved=False):
+WITHHELD = ("Figures are not posted for a pull request that changes `.github/`: its run uses its own workflow, "
+            "so they could come from anywhere.")
+
+
+def render(lines, head_sha, run_url, resolved=False, note=""):
     if resolved:
-        return (f"{MARKER}\n**Pull-request checks: passing** at `{head_sha[:7]}`. The earlier failures are resolved.\n")
+        return (f"{MARKER}\n**Pull-request checks: passing** at `{head_sha[:7]}`. The earlier failures are resolved."
+                + (f" {note}" if note else "") + "\n")
     body = "\n".join(lines) or "(no check summary found in the log; open the run for details)"
     return (f"{MARKER}\n**Pull-request checks failed** at `{head_sha[:7]}`. "
             f"[The run]({run_url}) has the full log.\n\n```text\n{body}\n```\n\n"
@@ -213,6 +226,48 @@ def render_passing(items, head_sha, run_url):
     return "\n".join(lines)
 
 
+def pr_changes(repo: str, pr: int):
+    """(ids of the submissions/<id>/ directories the pull request adds, whether it touches .github/), or None.
+
+    From the pull request files API, on main's side. None, so no figures, on any
+    API error, unexpected answer, or a list that may be cut short at the API's cap.
+    """
+    try:
+        pages = json.loads(gh("api", f"repos/{repo}/pulls/{pr}/files?per_page=100", "--paginate", "--slurp"))
+    except (subprocess.CalledProcessError, ValueError) as e:
+        print(f"could not list the files of PR #{pr}: {e}")
+        return None
+    if not isinstance(pages, list) or not all(isinstance(page, list) for page in pages):
+        return None
+    files = [f for page in pages for f in page]
+    if len(files) >= MAX_PR_FILES or not all(isinstance(f, dict) and isinstance(f.get("filename"), str)
+                                             for f in files):
+        return None
+    added, github = set(), False
+    for f in files:
+        for name in (f["filename"], f.get("previous_filename") or ""):
+            github = github or name.startswith(".github/")
+        parts = f["filename"].split("/")
+        if f.get("status") == "added" and len(parts) == 3 and parts[0] == "submissions" and _ID.fullmatch(parts[1]):
+            added.add(parts[1])
+    return added, github
+
+
+def verified_summaries(repo: str, pr: int, items):
+    """(the summaries to show, a note to add): only for entries the pull request adds, none if it touches .github/."""
+    changes = pr_changes(repo, pr)
+    if changes is None:
+        return [], ""
+    added, github = changes
+    if github:
+        print(f"PR #{pr} changes .github/: its run's summaries are not shown")
+        return [], WITHHELD
+    dropped = sorted(s["submission_id"] for s in items if s["submission_id"] not in added)
+    if dropped:
+        print(f"summaries for entries PR #{pr} does not add are ignored: {', '.join(dropped)}")
+    return [s for s in items if s["submission_id"] in added], ""
+
+
 def existing_comment(repo, pr):
     pages = json.loads(gh("api", f"repos/{repo}/issues/{pr}/comments", "--paginate", "--slurp"))
     for page in pages:
@@ -277,11 +332,13 @@ def main():
     run_url = f"https://github.com/{repo}/actions/runs/{run_id}"
     cid = existing_comment(repo, pr)
     if conclusion == "success":
-        items = passing_summaries(repo, run_id)
+        items, note = passing_summaries(repo, run_id), ""
+        if items:
+            items, note = verified_summaries(repo, pr, items)
         if not items:
             if cid:
                 gh("api", "-X", "PATCH", f"repos/{repo}/issues/comments/{cid}", "-F", "body=@-",
-                   input_text=render([], head, "", resolved=True))
+                   input_text=render([], head, "", resolved=True, note=note))
             return 0
         body = render_passing(items, head, run_url)
     else:
