@@ -113,6 +113,25 @@ def test_a_qdrift_sample_passes_the_verifier(make):
     assert errors.check(task, circuit)["error"] == pytest.approx(r["error"]["achieved_error"], abs=2e-9)
 
 
+def test_a_sample_takes_its_time_only_from_the_task():
+    # formulas.opening applies the conserved terms, and a controlled task's identity phase, for task["t"]: a sample
+    # for any other time would not match them, so neither builder takes a time of its own.
+    task = controlled(verify.load_task(CHAIN)[0], t=0.2)
+    assert groups.partition(task)[0] and any(set(p) == {"I"} for p, _ in task["terms"])
+    with pytest.raises(TypeError):
+        randomised.qdrift(task, 40, 1, t=0.1)
+    with pytest.raises(TypeError):
+        randomised.sparsified(task, formula="S2", steps=2, threshold=0.0, seed=1, t=0.1)
+    lam = math.fsum(abs(c) for _, c in randomised.sampled_terms(task))
+    drift = randomised.qdrift(task, 40, 1)
+    assert math.fsum(abs(c) for run, _ in drift for _, c in run) == pytest.approx(lam * 0.2)
+    sparse, total = randomised.sparsified(task, formula="S2", steps=2, threshold=0.0, seed=1), {}
+    for group, dt in sparse:
+        total[tuple(group)] = total.get(tuple(group), 0.0) + dt
+    assert total and all(v == pytest.approx(0.2) for v in total.values())
+    assert errors.error(task, formulas.product(task, sparse, EXACT)) < 0.01
+
+
 def test_a_sample_is_closer_with_more_samples():
     task, _ = verify.load_task(H2)
     task = {**task, "t": 0.2}
@@ -138,6 +157,19 @@ def test_the_terms_of_a_hubbard_task_and_a_refusal():
     assert numbers == {}  # the uniform chemical potential is conserved and applied once
     with pytest.raises(ValueError, match="Jordan-Wigner"):
         swaps.fermionic_terms(verify.load_task(H2)[0])
+
+
+def test_a_repeated_string_counts_with_its_summed_coefficient_whatever_its_kind():
+    task = ring()
+    split = [["IIII", 1.0], ["XZZX", -0.25], ["XZZX", -0.25], ["YZZY", -0.5], ["XXII", -0.5], ["YYII", -0.3],
+             ["YYII", -0.2], ["IZZI", 0.25], ["IZZI", 0.25], ["IIZZ", 0.3], ["ZIII", -0.1], ["ZIII", -0.1],
+             ["IIIZ", 0.1]]
+    repeated = {**task, "terms": split}
+    assert swaps.fermionic_terms(repeated) == swaps.fermionic_terms(task)
+    exact = errors.error(task, swaps.circuit(task, EXACT, steps=2, order=4))
+    assert errors.error(repeated, swaps.circuit(repeated, EXACT, steps=2, order=4)) == pytest.approx(exact, abs=1e-12)
+    with pytest.raises(ValueError, match="equal"):  # the halves of a hopping are compared after the sum
+        swaps.fermionic_terms({**task, "terms": split + [["YZZY", 0.1]]})
 
 
 def test_a_fermionic_swap_exchanges_two_modes():
@@ -227,7 +259,20 @@ def test_a_folded_swap_network_has_fewer_rotations_and_passes():
     assert r["passed"], r["reason"]
 
 
-def test_folding_merges_the_halves_of_controlled_rotations():
+def test_folding_merges_a_string_on_both_sides_of_a_group_on_other_qubits():
+    # On the 8-site chain S2 rotates the end-site density terms ZZIIIIII and IIIIIIZZ on both sides of the hopping
+    # group of the middle bonds, which acts on other qubits: over two steps the four pairs become four rotations.
+    task, _ = verify.load_task("lattice-evolution.hubbard-chain-8q-t0.97-eps1e-3")
+    assert not task["controlled"]
+    exact = formulas.circuit(task, EXACT, formula="S2", steps=2)
+    folded = phases.fold(exact)
+    assert (phases.rotation_count(exact)[0], phases.rotation_count(folded)[0]) == (56, 52)
+    assert errors.error(task, folded) == pytest.approx(errors.error(task, exact), abs=1e-9)
+
+
+def test_folding_merges_on_a_controlled_task_too():
+    # The same place as on the uncontrolled chain: each half of a textbook controlled rotation merges with the matching
+    # half of the same string's rotation across the middle group. Two halves of one rotation sit on different parities.
     task, _ = verify.load_task("lattice-evolution.hubbard-1x4-8q-controlled-t0.28-eps1e-3")
     exact = formulas.circuit(task, EXACT, formula="S2", steps=1)
     assert phases.rotation_count(phases.fold(exact))[0] < phases.rotation_count(exact)[0]
