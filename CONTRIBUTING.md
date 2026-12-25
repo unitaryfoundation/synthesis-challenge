@@ -128,7 +128,7 @@ A test may read the committed entries, but it must not assume who wrote them, ho
 
 ### Changes
 
-`ledger.json` (`site/site_ledger.py`) has one record per merged entry, in merge order: its `merged_at`, task or family, level and ranked figures, the best earlier value on each ranked axis and the change against it, and the entries it pushed off the frontier. It reads the levels and the board-advancing flag the replay gave, and computes the frontier before each merge with `verify/frontier.py`, so it never disagrees with the board. The Changes page (`changes.html`) lists the merges that moved a frontier, newest first, and each `feed.xml` item carries the same figures. Like the rest of the site, the ledger is rebuilt from `main` on each build and never committed.
+`ledger.json` (`site/site_ledger.py`) has one record per merged entry, in merge order: its `merged_at`, task or family, level and ranked figures, the earlier value each figure is compared with, the entry it is from and the change against it, and the entries it pushed off the frontier. A significant record is compared with its significance witness, as the replay gives it; any other entry, on each axis alone, with the lowest earlier value among entries with no more ancillas, as the board's ancilla cells group them. It reads the levels and the board-advancing flag the replay gave, and computes the frontier before each merge with `verify/frontier.py`, so it never disagrees with the board. The Changes page (`changes.html`) lists the merges that moved a frontier, newest first, and each `feed.xml` item carries the same figures. Like the rest of the site, the ledger is rebuilt from `main` on each build and never committed.
 
 ### Credit
 
