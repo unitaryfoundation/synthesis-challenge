@@ -23,7 +23,7 @@ Decide which one you are making before you act.
 3. **Write `submission.json`** from the template in `SUBMIT.md`:
    - **`authors`:** the GitHub handles of the people responsible, and it must include whoever opens the pull request. A model or tool is never an author.
    - **AI help:** name the model in `provenance.agent_model` and the tool in `provenance.agent_harness`.
-   - **`training_regime`:** `"instance_specific"` when anything beyond the number of steps and one shared rotation precision was chosen using this task's own unitary or error, `"general"` otherwise. Required for new entries; `SUBMIT.md` has an example of each.
+   - **`training_regime`:** `"instance_specific"` when anything beyond the number of steps and one shared rotation precision was chosen using this task's own unitary or error, `"general"` otherwise. Required for new entries; `SUBMIT.md` has an example of each. A grouping, order, weights or words reused from another entry keep the regime of how they were made: searched against this task, they make yours `"instance_specific"` too.
    - **`method.tags`:** take them from `method_tags` in `suite/suite.json`.
    - **Format:** run `make format`, which writes the file in canonical form.
 4. **Verify:** `make verify ID=<id>` (or `uv run --frozen python cli/synth.py verify <id> --json`). The receipt must say `"passed": true`, with no warning about `training_regime`.

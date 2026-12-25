@@ -239,7 +239,8 @@ def test_workflow_trust_boundary(path):
     assert "pull_request_target" not in text
     assert re.search(r"^permissions:\n  contents: read\n", text, re.M), "default permissions must be read-only"
     for uses in re.findall(r"uses:\s*(\S+)", text):
-        assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", uses), f"action not pinned by commit: {uses}"
+        # An action in a subdirectory of its repository, such as actions/cache/save, is pinned the same way.
+        assert re.fullmatch(r"[\w.-]+/[\w.-]+(?:/[\w.-]+)*@[0-9a-f]{40}", uses), f"action not pinned by commit: {uses}"
     assert text.count("persist-credentials: false") == text.count("actions/checkout@")
     # A cache a pull request could seed must never reach a trusted step: uv's cache stays off.
     assert "enable-cache: true" not in text
