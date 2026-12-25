@@ -6,7 +6,7 @@ New here? [`starter/`](starter/) runs the whole loop on the smoke task, and the 
 
 ## What makes a submission interesting
 
-Look at the task's frontier first: `uv run --frozen python cli/synth.py frontier <task id>`, or its page on the board. `cli/synth.py targets <task id>` turns it into numbers to aim for: per ancilla budget, the entries to beat and the T-count and T-depth that clear the 5% bar.
+Look at the task's frontier first: `uv run --frozen python cli/synth.py frontier <task id>`, or its page on the board. `cli/synth.py targets <task id>` turns it into numbers to aim for: per ancilla budget, the entries to beat and the T-count and T-depth that clear the 5% bar. `cli/synth.py history <task id>` replays the task's entries in merge order, as the board does: each one's level, training regime and witness.
 
 - **It moves the frontier.** An entry is worth filing when no existing entry matches or beats it on all three of T-count, T-depth and ancillas. A dominated circuit can still be valid, but it adds nothing to the board.
 - **It clears the 5% bar.** A significant record cuts T-count or T-depth by at least 5% while the other rises by at most 5%, against one point of the significance frontier that uses no more ancillas. A large gain on one axis bought with more than 5% on the other is a record, not a significant record.
@@ -75,6 +75,8 @@ uv run --frozen python cli/synth.py tasks
 uv run --frozen python cli/synth.py frontier <task id>
 uv run --frozen python cli/synth.py new <task id> <id> --gates gates.json --author @you --method "what you did" --tag trotter-product --training-regime general
 ```
+
+To start from the recipe of an entry on the frontier, run `uv run --frozen python cli/synth.py start <task id> [<entry id>] <folder>`: it copies the recipe into the folder, checks that it rebuilds the entry, and writes the gate list `new` takes (see [`research/AUTORESEARCH.md`](research/AUTORESEARCH.md)).
 
 To convert an OpenQASM 2.0 file to a JSON gate list directly, run `uv run --frozen python cli/synth.py import-qasm circuit.qasm --out gates.json`.
 

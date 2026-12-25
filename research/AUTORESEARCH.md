@@ -14,9 +14,10 @@ Run the commands from the repository root, after `git pull` on main and `uv sync
 uv run --frozen python cli/synth.py tasks
 uv run --frozen python cli/synth.py frontier lattice-evolution.hubbard-1x4-8q-controlled-t0.28-eps1e-3
 uv run --frozen python cli/synth.py targets lattice-evolution.hubbard-1x4-8q-controlled-t0.28-eps1e-3
+uv run --frozen python cli/synth.py history lattice-evolution.hubbard-1x4-8q-controlled-t0.28-eps1e-3
 ```
 
-`frontier` lists the entries no other entry beats, and `targets` the T-count and T-depth a new one has to reach.
+`frontier` lists the entries no other entry beats, and `targets` the T-count and T-depth a new one has to reach. `history` replays the entries in merge order, as the board does, and gives each one's level, training regime and the witness of each significant record.
 
 ## 2. See what was tried
 
@@ -59,6 +60,8 @@ print(errors.check(task, circuit))
 - **Order of work:** settle the formula with `formula_error`, which needs no synthesis. Then loosen the precision until the circuit only just passes. Passing is not monotone in the precision, so look a little past the first failure.
 - **Precision:** axis words (`paired`, and every controlled task) take seconds per angle at 1e-5 and much longer below that.
 - **What the kit leaves out:** it does not merge the Cliffords of neighbouring groups, search term orders or words, or build entries for the 100-qubit tasks, whose formulas [`baselines/baselines.py`](../baselines/baselines.py) writes.
+
+To start from the code that leads a task instead, `uv run --frozen python cli/synth.py start <task id> [<entry id>] <folder>` copies a frontier entry's [recipe](../recipes/README.md) into a new folder, by default the one with the lowest T-count, with a `build.py` that writes `gates.json` (or `formula.json`) for `new`. It then runs the recipe and the verifier, to show that the copy reproduces the entry byte for byte before you change it. When no frontier entry has a recipe, it says so and lists the entries' notes.
 
 ## 4. Check it
 
