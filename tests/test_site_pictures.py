@@ -1,0 +1,360 @@
+"""The pictures of what a task simulates: drawn from the pinned files, and in step with what the pages say in words."""
+
+import html
+import inspect
+import json
+import math
+import re
+
+import pytest
+
+import site_assets
+import site_pages
+import site_pictures
+import site_problems
+import verify
+
+SUITE = verify.load_suite()
+TASKS = {t["id"]: verify.load_task(t["id"])[0] for t in SUITE["tasks"]}
+FAMILIES = {f["id"]: verify.load_family(SUITE, f["id"]) for f in SUITE["families"]}
+LIH = "molecular-evolution.lih-8q-controlled-t0.63-eps1e-3"
+H2 = "molecular-evolution.h2-4q-uncontrolled-t1.5-eps1e-3"
+N2 = "molecular-evolution.n2-stretched-10q-uncontrolled-t0.64-eps1e-3"
+HUBBARD_2X2 = "lattice-evolution.hubbard-2x2-8q-uncontrolled-t0.26-eps1e-3"
+HUBBARD_1X4 = "lattice-evolution.hubbard-1x4-8q-controlled-t0.28-eps1e-3"
+PICTURED = {i: t for i, t in TASKS.items() if t.get("model") in site_pictures.PICTURES}
+MOLECULES = {i: t for i, t in PICTURED.items() if isinstance(site_pictures.PICTURES[t["model"]], site_pictures.Molecule)}
+LATTICES = {i: t for i, t in PICTURED.items() if i not in MOLECULES}
+
+
+@pytest.fixture(scope="module")
+def board():
+    empty = {"baselines": [], "submissions": [], "frontier": [], "cells": {0: []}, "significance_frontier": []}
+    return {"suite": SUITE, "entries": {}, "merged_order": [], "fieldnotes": [],
+            "tasks": {i: {"id": i, "task": t, "meta": next(m for m in SUITE["tasks"] if m["id"] == i), **empty}
+                      for i, t in TASKS.items()},
+            "families": {i: {"id": i, "family": f, **empty} for i, f in FAMILIES.items()}}
+
+
+def _pinned_file(task):
+    return json.loads((verify.SUITE_DIR / task["hamiltonian_source"]["file"]).read_text())
+
+
+def _drawings(markup):
+    return re.findall(r"<svg.*?</svg>", markup, re.S)
+
+
+def _label(svg):
+    return html.unescape(re.match(r'<svg [^>]*aria-label="([^"]*)"', svg)[1])
+
+
+def _circles(svg, cls):
+    return [(float(x), float(y)) for x, y in re.findall(rf'<circle class="?{cls}"? cx=([\d.]+) cy=([\d.]+)', svg)]
+
+
+def _numbered(svg):
+    """{qubit: is it filled} for the numbered qubits of a drawing."""
+    return {int(n): "on" in cls for cls, n in re.findall(r'<text class="?(qn(?: on)?)"? [^>]*>(\d+)</text>', svg)}
+
+
+def test_the_required_tasks_have_a_picture_and_the_large_ones_do_not():
+    assert {LIH, HUBBARD_2X2} <= set(PICTURED)
+    for i, task in TASKS.items():
+        if task.get("check") == "bound" or task["model"].startswith(("heisenberg", "tfim")):
+            assert site_pictures.figure(task) == "" and site_pictures.thumbnail(task) == "", i
+    assert site_pictures.figure({"terms": []}) == "" and site_pictures.thumbnail({"model": "unknown"}) == ""
+    assert set(site_pictures.PICTURES) <= set(site_problems.PROBLEMS)
+
+
+# ---- Molecules ----
+
+def test_a_molecule_is_drawn_to_scale_from_the_pinned_geometry():
+    for i, task in MOLECULES.items():
+        placed = site_pictures.atoms(task)
+        if task["hamiltonian_source"]:
+            pinned = _pinned_file(task)["geometry"]
+            assert pinned["unit"] == "Angstrom"
+            assert [(el, tuple(xyz)) for el, xyz in pinned["atoms"]] == [(el, (y, 0.0, x)) for el, x, y in placed], i
+        molecule = _drawings(site_pictures.figure(task))[0]
+        centres = _circles(molecule, "back")
+        assert len(centres) == len(placed)
+        for (xa, ya), (xb, yb), (_, a, _), (_, b, _) in zip(centres, centres[1:], placed, placed[1:]):
+            assert math.hypot(xb - xa, yb - ya) / site_pictures.SCALE == pytest.approx(b - a, abs=2e-3), i
+            assert f">{site_pictures._length(b - a)}</text>" in molecule, i
+        assert "to scale" in _label(molecule)
+    lih = site_pictures.figure(TASKS[LIH])
+    assert ">1.595 \u00c5</text>" in lih and "1.595 \u00c5 apart" in _label(_drawings(lih)[0])
+    assert "The two nuclei of lithium hydride are 1.595 \u00c5 apart." in lih
+    assert "1.595 A" in TASKS[LIH]["description"]
+
+
+def test_the_geometry_typed_for_h2_is_the_task_files():
+    spec = site_pictures.PICTURES[TASKS[H2]["model"]]
+    assert TASKS[H2]["hamiltonian_source"] is None
+    (_, a), (_, b) = spec.geometry
+    assert f"R = {math.dist(a, b)} A" in TASKS[H2]["description"]
+    assert f"{spec.electrons} electrons" in TASKS[H2]["ground_state_sector"]
+    # Its two orbitals are named as the Qubits row names them, the lower one on the first two qubits.
+    rows = site_pictures.orbital_rows(TASKS[H2])
+    assert [(r.name, r.qubits) for r in rows] == [("lower", (0, 1)), ("upper", (2, 3))]
+    assert re.search(r"Qubits 0 and 1 are the molecule's lower orbital.*Qubits 2 and 3 are the upper orbital",
+                     site_problems.PROBLEMS[TASKS[H2]["model"]].qubits)
+    # Only a model with no file under suite/hamiltonians/ may type its geometry or its electrons.
+    for i, task in MOLECULES.items():
+        typed = site_pictures.PICTURES[task["model"]]
+        assert bool(typed.geometry) == bool(typed.electrons) == (task["hamiltonian_source"] is None), i
+
+
+def test_a_changed_hamiltonian_file_is_refused():
+    task = {**TASKS[LIH], "hamiltonian_source": {**TASKS[LIH]["hamiltonian_source"], "sha256": "0" * 64}}
+    with pytest.raises(RuntimeError, match="digest"):
+        site_pictures.figure(task)
+
+
+def test_the_orbitals_of_lih_are_the_pinned_ones_on_the_qubits_the_page_names():
+    task, pinned = TASKS[LIH], _pinned_file(TASKS[LIH])
+    rows = site_pictures.orbital_rows(task)
+    assert [(r.name, r.kind) for r in rows] == [
+        ("Li 1s", "full"), ("2\u03c3", "qubits"), ("3\u03c3", "qubits"), ("1\u03c0_x", "qubits"), ("1\u03c0_y", "qubits"),
+        ("4\u03c3*", "empty")]
+    # The names are those of the pinned description, which spells the Greek letters out.
+    spelt = lambda name: name.replace("\u03c3", "sigma").replace("\u03c0", "pi")  # noqa: E731
+    kept = [r for r in rows if r.kind == "qubits"]
+    assert "{" + ", ".join(spelt(r.name) for r in kept) + "}" in pinned["description"]
+    assert f"({spelt(rows[-1].name)} dropped)" in pinned["description"] and f"{rows[0].name} frozen" in pinned["description"]
+    assert rows[0].count == len(pinned["frozen_core_orbitals"]) == 1 and len(kept) == len(pinned["active_orbitals"])
+    # Qubit 0 is the control, and orbital p has qubits 2p + 1 and 2p + 2, as the Qubits row and the qubit order say.
+    assert [r.qubits for r in kept] == [(2 * p + 1, 2 * p + 2) for p in range(4)] and [r.index for r in kept] == [0, 1, 2, 3]
+    words = site_problems.PROBLEMS[task["model"]].qubits
+    assert "Qubit 0 is the control" in words and "qubit 2p + 1 is \u201ca spin-up electron in orbital p\u201d" in words
+    assert "qubit 2p + 2 \u201ca spin-down electron in orbital p\u201d" in words and "four orbitals" in words
+    assert "Qubit 0 is the control" in site_problems.qubit_order(task) and "acts on qubit k + 1" in site_problems.qubit_order(task)
+    assert "qubit 2p = orbital p up, 2p+1 = orbital p down" in pinned["qubit_ordering"]
+    drawing = _drawings(site_pictures.figure(task))[1]
+    text = _label(drawing)
+    assert "Li 1s: always full, no qubits." in text and "4\u03c3*: left empty, no qubits." in text
+    for p, name in enumerate(("2\u03c3", "3\u03c3", "1\u03c0x", "1\u03c0y")):
+        assert f"{name}, orbital {p}: qubit {2 * p + 1} for spin up and qubit {2 * p + 2} for spin down." in text
+    assert "Qubit 0 is the control." in text and "1\u03c0x and 1\u03c0y have the same energy." in text
+    assert sorted(_numbered(drawing)) == list(range(task["target_qubits"]))  # every qubit of the target, once
+    assert drawing.count("<rect") == 1 and len(_circles(drawing, "electron")) == 2  # the control, and the two core electrons
+
+
+def test_every_molecules_qubits_follow_the_pinned_order():
+    for i, task in MOLECULES.items():
+        rows, q0 = site_pictures.orbital_rows(task), site_pictures.first_qubit(task)
+        assert q0 == (1 if task["controlled"] else 0)
+        kept = [r for r in rows if r.kind == "qubits"]
+        assert [q for r in kept for q in r.qubits] == list(range(q0, q0 + task["system_qubits"])), i
+        assert all(r.qubits == (2 * r.index + q0, 2 * r.index + 1 + q0) for r in kept), i
+        drawing = _drawings(site_pictures.figure(task))[1]
+        assert sorted(_numbered(drawing)) == list(range(task["target_qubits"])), i
+        # The two qubits of an orbital are the two spins of one orbital: H treats them alike.
+        single = {p.index("Z"): c for p, c in task["terms"] if set(p) == {"I", "Z"} and p.count("Z") == 1}
+        for r in kept:
+            assert single[2 * r.index] == pytest.approx(single[2 * r.index + 1], abs=1e-9), i
+
+
+def test_the_orbital_ladder_is_in_the_order_of_the_pinned_energies():
+    for i, task in MOLECULES.items():
+        if not task["hamiltonian_source"]:
+            continue
+        pinned, rows = _pinned_file(task), site_pictures.orbital_rows(task)
+        energies = [r.energy for r in rows if r.index is not None]
+        assert energies == pinned["active_orbital_energies"] == sorted(energies), i
+        # Frozen orbitals come before the active ones in the reference calculation, and active ones before any left out.
+        assert max(pinned["frozen_core_orbitals"], default=-1) < min(pinned["active_orbitals"]), i
+        assert pinned["active_orbitals"] == list(range(pinned["active_orbitals"][0], pinned["active_orbitals"][-1] + 1)), i
+        ties = site_pictures._ties(rows)
+        equal = [(a, b) for a in range(len(rows)) for b in range(a + 1, len(rows))
+                 if rows[a].energy is not None and rows[a].energy == rows[b].energy]
+        assert ties == equal, i
+        assert ("same" in _drawings(site_pictures.figure(task))[1]) == bool(ties), i
+    lih = site_pictures.orbital_rows(TASKS[LIH])
+    assert [(lih[a].name, lih[b].name) for a, b in site_pictures._ties(lih)] == [("1\u03c0_x", "1\u03c0_y")]
+
+
+def test_the_orbital_names_of_stretched_n2_follow_the_pinned_symmetries():
+    """An orbital made of 2pz is a sigma, of 2px or 2py a pi along x or y. A star marks the antibonding one: odd under
+    inversion (u) for a sigma, even (g) for a pi."""
+    task, pinned = TASKS[N2], _pinned_file(TASKS[N2])
+    names = []
+    for irrep, phase in zip(pinned["active_orbital_irreps"], pinned["active_orbital_phases"]):
+        axis = re.search(r"2p([xyz])", phase)[1]
+        antibonding = irrep.endswith("u") if axis == "z" else irrep.endswith("g")
+        names.append(("\u03c3" if axis == "z" else f"\u03c0_{axis}") + ("*" if antibonding else ""))
+    assert list(site_pictures.PICTURES[task["model"]].active) == names
+    rows = site_pictures.orbital_rows(task)
+    assert rows[0].kind == "full" and rows[0].count == len(pinned["frozen_core_orbitals"]) == 4
+    assert "1s and 2s orbitals frozen" in pinned["description"] and rows[0].name == "1s, 2s"
+    # The sixth orbital has no qubits, as the Qubits row says, and the picture gives it none.
+    assert [r.kind for r in rows[1:]] == ["qubits"] * 5 + ["implied"] and "qubits 10 and 11" in pinned["tapering"]["removed"]
+    assert "The sixth orbital needs no qubits" in site_problems.PROBLEMS[task["model"]].qubits
+    assert "\u03c0y*: set by the others, no qubits." in _label(_drawings(site_pictures.figure(task))[1])
+
+
+def test_the_filled_qubits_are_the_start_of_the_pages_example():
+    for i, task in MOLECULES.items():
+        example = site_problems.PROBLEMS[task["model"]].example(task)
+        start = re.search(r"\|([01]+)&#10217;", example)[1]  # the first state the example writes
+        q0 = site_pictures.first_qubit(task)
+        want = {q0 + k: bit == "1" for k, bit in enumerate(start)} | ({0: True} if task["controlled"] else {})
+        assert ("The control is on." in example) == task["controlled"], i
+        assert _numbered(_drawings(site_pictures.figure(task))[1]) == want, i
+        if task["hamiltonian_source"]:
+            assert start.count("1") == _pinned_file(task)["active_electrons"], i
+    for i, task in LATTICES.items():
+        example = site_problems.PROBLEMS[task["model"]].example(task)
+        assert example.startswith("One electron starts on site 0.") and ("The control is on." in example) == task["controlled"], i
+        filled = {q for q, on in _numbered(_drawings(site_pictures.figure(task))[0]).items() if on}
+        assert filled == {site_pictures.lattice_qubits(task)[0][0]} | ({0} if task["controlled"] else set()), i
+    for task in PICTURED.values():
+        assert "example below" in site_pictures.figure(task)
+        assert "<dt>Example</dt>" in site_problems.block([task], max_total_qubits=SUITE["max_total_qubits"])
+
+
+# ---- Lattices ----
+
+def test_a_lattice_is_the_one_the_task_file_holds():
+    """Every Pauli term of the task is a hop along a drawn bond between qubits of one spin, or acts on one drawn site."""
+    for i, task in LATTICES.items():
+        spec, problem = site_pictures.PICTURES[task["model"]], site_problems.PROBLEMS[task["model"]]
+        qubits, q0 = site_pictures.lattice_qubits(task), site_pictures.first_qubit(task)
+        assert len(spec.sites) == len(set(spec.sites)) == len(qubits) == task["system_qubits"] // 2
+        assert [q for pair in qubits for q in pair] == list(range(q0, q0 + task["system_qubits"])), i
+        site_of = {q - q0: (s, spin) for s, pair in enumerate(qubits) for spin, q in enumerate(pair)}
+        bonds = site_problems.bonds(problem, len(spec.sites))
+        assert all(math.dist(spec.sites[a], spec.sites[b]) == 1 for a, b in bonds), i  # a bond joins neighbours in the drawing
+        hops, repelling = set(), set()
+        for pauli, _ in task["terms"]:
+            ends = [k for k, ch in enumerate(pauli) if ch in "XY"]
+            if ends:
+                (a, spin_a), (b, spin_b) = site_of[ends[0]], site_of[ends[1]]
+                assert len(ends) == 2 and spin_a == spin_b, (i, pauli)
+                hops.add((a, b))
+            elif pauli.count("Z") == 2:
+                (a, _), (b, _) = (site_of[k] for k, ch in enumerate(pauli) if ch == "Z")
+                assert a == b, (i, pauli)
+                repelling.add(a)
+        assert hops == {tuple(sorted(b)) for b in bonds} and repelling == set(range(len(spec.sites))), i
+        drawing = _drawings(site_pictures.figure(task))[0]
+        assert drawing.count("<line class=bond") == len(bonds) and drawing.count("<rect class=site") == len(spec.sites), i
+        assert sorted(_numbered(drawing)) == list(range(task["target_qubits"])), i
+        text = _label(drawing)
+        for s, (up, down) in enumerate(qubits):
+            assert f"Site {s}: qubit {up} for spin up and qubit {down} for spin down." in text, i
+            assert f">site {s}</text>" in drawing, i
+        assert ("Qubit 0 is the control." in text) == task["controlled"], i
+    ring = TASKS[HUBBARD_2X2]
+    assert site_pictures.lattice_qubits(ring) == [(0, 1), (2, 3), (4, 5), (6, 7)]
+    assert "Qubit 2i is" in site_problems.PROBLEMS[ring["model"]].qubits and "qubit 2i + 1" in site_problems.PROBLEMS[ring["model"]].qubits
+    assert "by the bonds 0\u20131, 1\u20132, 2\u20133 and 3\u20130." in _label(_drawings(site_pictures.figure(ring))[0])
+    assert site_pictures.lattice_qubits(TASKS[HUBBARD_1X4]) == [(1, 2), (3, 4), (5, 6), (7, 8)]
+    assert "qubit 2i + 1 is" in site_problems.PROBLEMS[TASKS[HUBBARD_1X4]["model"]].qubits
+
+
+def test_the_strengths_on_a_lattice_are_read_from_the_pauli_terms():
+    for i, task in LATTICES.items():
+        hop, repulsion = site_pictures.hubbard_strengths(task)
+        assert (hop, repulsion) == (1, 2) and "t_hop = 1, U = 2" in task["description"], i
+        figure = site_pictures.figure(task)
+        assert ">U = 2</text>" in figure and "with strength 1," in figure and "an energy U = 2." in figure, i
+        assert "strength 1." in _label(_drawings(figure)[0]) and "energy U = 2." in _label(_drawings(figure)[0]), i
+    assert ">strength 1</text>" in site_pictures.figure(TASKS[HUBBARD_2X2])
+    # Terms that disagree give no figure to draw, and a different strength is the one drawn.
+    stronger = {**TASKS[HUBBARD_2X2], "terms": [[p, 2 * c] for p, c in TASKS[HUBBARD_2X2]["terms"]]}
+    assert site_pictures.hubbard_strengths(stronger) == (2, 4) and ">U = 4</text>" in site_pictures.figure(stronger)
+    uneven = {**stronger, "terms": stronger["terms"] + [["XZX" + "I" * 5, 0.25], ["ZZ" + "I" * 6, 0.25]]}
+    assert site_pictures.hubbard_strengths(uneven) == (None, None)
+
+
+# ---- Every drawing, and where the pages put it ----
+
+def test_every_drawing_has_a_text_alternative_and_takes_its_colours_from_the_stylesheet():
+    for i, task in PICTURED.items():
+        full, small = site_pictures.figure(task), site_pictures.thumbnail(task)
+        assert full.startswith("<figure class=picture><svg") and full.endswith("</figcaption></figure>"), i
+        assert len(_drawings(full)) == (2 if i in MOLECULES else 1) and len(_drawings(small)) == 1 and small.startswith("<svg"), i
+        for svg in _drawings(full) + [small]:
+            assert re.match(r'<svg class="pic \w+" viewBox="0 0 [\d.]+ [\d.]+" width="[\d.]+" height="[\d.]+" role=img aria-label="[^"]{20,}">', svg), i
+            assert not re.search(r"#[0-9a-fA-F]{3,6}\b|fill=|stroke=|style=|href|url\(|<script|<image|<a |<title", svg), i
+            assert "{" not in svg and "None" not in svg and "nan" not in svg, i
+            width, height = (float(v) for v in re.match(r'<svg [^>]*viewBox="0 0 ([\d.]+) ([\d.]+)"', svg).groups())
+            assert width <= site_pictures.W, i
+            xs = [float(x) for x in re.findall(r" (?:x|cx|x1|x2)=(-?[\d.]+)", svg)]
+            ys = [float(y) for y in re.findall(r" (?:y|cy|y1|y2)=(-?[\d.]+)", svg)]
+            assert 0 <= min(xs) and max(xs) <= width and 0 <= min(ys) and max(ys) <= height, i
+        assert "pic thumb" in small and _label(small) and "<text class=qn" not in small
+        assert len(_label(small)) < 120, i
+    css = site_assets.SYNTH_CSS
+    drawn = "".join(site_pictures.figure(t) + site_pictures.thumbnail(t) for t in PICTURED.values())
+    used = {name for quoted, bare in re.findall(r'class=(?:"([^"]+)"|([\w-]+))', drawn) for name in (quoted or bare).split()}
+    assert {"pic", "thumb", "q", "on", "bond", "site", "atom", "level", "el-Li"} <= used
+    for name in used - {"molecule", "orbitals", "lattice"}:  # these three only name the kind of drawing
+        assert f".{name}" in css, name
+    # Every colour of a drawing is one of the site's variables, but for the white figure on a filled qubit.
+    colours = re.findall(r"\.pic[^{]*\{[^}]*?(?:fill|stroke|color):([^;}]+)", css)
+    assert len(colours) > 10 and set(colours) - {"none", "#fff"} <= {f"var(--{v})" for v in ("ink", "mut", "ln", "ac", "bg", "soft")}
+
+
+def test_a_picture_holds_no_figure_of_the_board(board):
+    """A picture is made from the task alone, so no entry can change it, and it names no cost."""
+    assert list(inspect.signature(site_pictures.figure).parameters) == ["task"]
+    assert list(inspect.signature(site_pictures.thumbnail).parameters) == ["task"]
+    for i, task in PICTURED.items():
+        figure = site_pictures.figure(task)
+        assert figure in site_pages.task_page(board, i)
+        assert not re.search(r"T-count|T-depth|ancilla|gate", figure), i
+
+
+def test_a_model_without_a_text_has_no_picture(monkeypatch):
+    """The caption points at the example of the model's text, and a lattice takes its bonds from it."""
+    monkeypatch.setattr(site_problems, "PROBLEMS", {})
+    assert all(site_pictures.figure(t) == "" and site_pictures.thumbnail(t) == "" for t in TASKS.values())
+
+
+def test_the_task_page_shows_the_picture_above_the_facts(board):
+    for i in TASKS:
+        page = site_pages.task_page(board, i)
+        block = page.split("<section class=problem>")[1].split("</section>")[0]
+        if i in PICTURED:
+            assert block.count("<figure class=picture>") == 1
+            assert block.index("<h2 id=problem>") < block.index("<figure class=picture>") < block.index("<dl class=facts>")
+        else:
+            assert "class=picture" not in page and "class=\"pic" not in page
+    for fid in FAMILIES:
+        assert "class=\"pic" not in site_pages.family_page(board, fid)
+
+
+def test_a_page_without_a_picture_is_unchanged(board, monkeypatch):
+    """With no picture to show, the block and the home page are what they were before pictures existed."""
+    tasks = [TASKS[LIH]]
+    plain = site_problems.block(tasks, max_total_qubits=SUITE["max_total_qubits"])
+    assert "figure" not in plain and "<svg" not in plain
+    assert site_problems.block(tasks, max_total_qubits=SUITE["max_total_qubits"], picture="<figure>x</figure>") == plain.replace(
+        "</a>.</p><dl class=facts>", "</a>.</p><figure>x</figure><dl class=facts>", 1)
+    with_pictures = {i: site_pages.task_page(board, i) for i in TASKS}
+    home = site_pages.home_page(board)
+    monkeypatch.setattr(site_pictures, "PICTURES", {})
+    bare = site_pages.home_page(board)
+    assert "<svg class=\"pic" not in bare and "class=picture" not in bare
+    for i, task in TASKS.items():
+        page = site_pages.task_page(board, i)
+        assert "class=\"pic" not in page
+        assert (page == with_pictures[i]) == (i not in PICTURED), i
+    monkeypatch.undo()
+    assert re.sub(r'<svg class="pic thumb".*?</svg>', "", home, flags=re.S) == bare
+
+
+def test_the_home_page_shows_a_thumbnail_on_the_card_of_a_pictured_task(board):
+    home = site_pages.home_page(board)
+    cards = re.findall(r"<div class=taskcard>(.*?)</dl></div>", home, re.S)
+    assert len(cards) == len(TASKS) + len(FAMILIES)
+    for card in cards:
+        tid = re.search(r"<p class=taskid><code>([^<]+)</code>", card)[1]
+        if tid in PICTURED:
+            assert card.startswith('<svg class="pic thumb"') and card.count("<svg") == 1, tid
+            assert site_pictures.thumbnail(TASKS[tid]) in card
+        else:
+            assert "<svg" not in card, tid
+    assert home.count('class="pic thumb"') == len(PICTURED)
