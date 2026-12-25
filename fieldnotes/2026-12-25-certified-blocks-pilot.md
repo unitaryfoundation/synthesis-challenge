@@ -183,6 +183,7 @@ A maintainer's pull request, with a code owner's review and a re-pinned `verify/
 - `block_slack()` is a guess with a wide margin, not a proof, and the dense simulation is in doubles. The bound keeps the rounding allowance of `verify/certified.py`.
 - The soundness check stops at 10 qubits with one ancilla; at 100 qubits only the parts are checked, which is what the argument needs, but the whole circuit was never simulated.
 - The tuner is a sketch of `b.tune_certified`: one precision for every word, three candidates. A per-block precision, as on the small tasks, was not tried.
+- Only BM4 was tuned with blocks. The fourth-order Suzuki entries were rewritten with blocks (the table above) but not retuned: those runs waited too long for the shared machine and were stopped.
 - Not built: the two-group Heisenberg bond blocks with the field inside the bond, which the theorem allows but which need axis words at about 1e-8 (`baselines/axis_words.py` stops at 38 T gates, about 2^-19); Hamming-weight blocks over several bonds or sites; blocks under the patch-norm bound of `fieldnotes/2026-12-24-patch-norm-bound-pilot.md`, which should compound with them since the two act on different parts of the certified error.
 - No entry was written under `submissions/`, and no time was measured on the pinned runner.
 
