@@ -1,4 +1,4 @@
-"""Machine-readable exports: leaderboard JSON and CSV, stats, feed, sitemap, robots and llms.txt."""
+"""Machine-readable exports: leaderboard JSON and CSV, the ledger, stats, feed, sitemap, robots and llms.txt."""
 
 import csv
 from datetime import datetime, timezone
@@ -8,6 +8,8 @@ import json
 from xml.sax.saxutils import escape
 
 from site_data import declared_source, frontier, source_status
+from site_ledger import LEDGER_FIELDS, comparison_text, figures_text, ledger_records
+from site_pages import family_title, task_title
 from site_render import REPO_ROOT, SITE_NAME, SITE_URL
 
 AXES = ("t_count", "t_depth", "ancillas", "cnot_count", "clifford_count", "total_gates",
@@ -139,14 +141,41 @@ def stats_json(board):
     }, indent=1, sort_keys=True) + "\n"
 
 
+def ledger_json(board):
+    """Every merged entry in merge order, with its figures, the earlier values they are compared with and what it displaced."""
+    return json.dumps({"challenge": SITE_NAME, "suite_version": board["suite"]["version"],
+                       "draft": board["suite"].get("status") != "frozen", "fields": LEDGER_FIELDS,
+                       "records": ledger_records(board)}, indent=1, sort_keys=True) + "\n"
+
+
+def _board_title(board, rec):
+    if rec["task_id"]:
+        return task_title(board["tasks"][rec["task_id"]]["task"])
+    if rec["family_id"]:
+        return family_title(board["families"][rec["family_id"]]["family"])
+    return "no known task"
+
+
+def _feed_text(board, rec):
+    """What a feed item says: the task or family, every ranked figure and its change, and what the entry displaced."""
+    if rec["figures"] is None:
+        return f"{_board_title(board, rec)}: not valid."
+    moved = ("Moved the frontier" + (", removing " + ", ".join(rec["removed_from_frontier"]) if rec["removed_from_frontier"]
+                                     else "") + "." if rec["board_advancing"] else "Did not move the frontier.")
+    figures = figures_text(rec)
+    return f"{_board_title(board, rec)}. {figures[:1].upper()}{figures[1:]}. {comparison_text(rec)} {moved}"
+
+
 def feed_xml(board):
     items = []
+    records = {r["submission_id"]: r for r in ledger_records(board)}
     for sid in reversed(board["merged_order"][-50:]):
         e = board["entries"][sid]
         pub = _rfc2822_pub_date(e.get("merged_at"))
         pub_tag = f"<pubDate>{escape(pub)}</pubDate>" if pub else ""
         items.append(f"<item><title>{escape(sid)} ({escape(e['level'].replace('_', ' '))})</title>"
                      f"<link>{SITE_URL}/entries/{escape(sid)}.html</link><guid>{SITE_URL}/entries/{escape(sid)}.html</guid>"
+                     f"<description>{escape(_feed_text(board, records[sid]))}</description>"
                      + pub_tag + "</item>")
     return ('<?xml version="1.0" encoding="utf-8"?><rss version="2.0"><channel>'
             f"<title>{SITE_NAME}</title><link>{SITE_URL}/</link><description>New entries</description>"
@@ -177,6 +206,11 @@ def llms_txt(board):
              "board first; `built_on_by` is the same links read the other way. `first_with_tags` lists the method "
              "tags for which this is the first valid entry on its task or family that a maintainer confirmed uses "
              "them. None of them is ranked.)",
+             f"- Ledger: {SITE_URL}/ledger.json, one record per merged entry in merge order, with every ranked "
+             "figure, the earlier value and entry it is compared with (a significant record's significance witness, "
+             "otherwise the lowest earlier value on that axis among entries with no more ancillas), the change against "
+             "it and the entries it removed from the frontier. {SITE_URL}/changes.html lists the merges that moved a frontier, newest first, and "
+             f"{SITE_URL}/feed.xml the latest 50 merges.",
              f"- Contributors, with what credits each: {SITE_URL}/contributors.html, and `contributors` in "
              "leaderboard.json",
              f"- Rules: {SITE_URL}/rules.html",
