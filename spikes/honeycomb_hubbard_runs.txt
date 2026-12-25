@@ -156,3 +156,21 @@ lattice-evolution.hubbard-honeycomb-100q-t0.97-eps1e-3 U = 8: 402 terms, expansi
     middle=2 steps=41: precision=3.090e-09 T=12792328 D=844272
     middle=0 steps=41: precision=3.075e-09 T=12792328 D=844272
   bm4 order x,z,y,U: steps 41, precision 3.090e-09, factors 37, T 12,792,328, T-depth 844,272, rotations 144,484, distinct angles a step 20, certified 9.6259e-04 (formula 7.917e-04, words 1.708e-04), work 21,274,890 (35.5% of the cap), passed True; 109 s
+$ tune --lattice honeycomb --u 2 --order 4 bm4
+lattice-evolution.hubbard-honeycomb-100q-t0.97-eps1e-3 U = 2: 402 terms, expansion 4, formula 4
+    middle=0: fewest steps 31
+    middle=1: fewest steps 31
+    middle=2: fewest steps 31
+    middle=3: fewest steps 32
+    middle=2 steps=32: precision=4.833e-09 T=8297600 D=546176
+    middle=0 steps=32: precision=4.751e-09 T=8297600 D=546176
+  4 order x,z,y,U: steps 32, precision 4.833e-09, factors 31, T 8,297,600, T-depth 546,176, rotations 94,400, distinct angles a step 5, certified 9.1583e-04 (formula 7.876e-04, words 1.282e-04), work 17,316,246 (28.9% of the cap), passed True; 51 s
+lattice-evolution.hubbard-honeycomb-100q-t0.97-eps1e-3 U = 2: 402 terms, expansion 4, formula bm4
+    middle=0: fewest steps 22
+    middle=1: fewest steps 22
+    middle=2: fewest steps 22
+    middle=3: fewest steps 20
+    middle=3 steps=20: precision=3.994e-09 T=6726880 D=301120
+    middle=3 steps=21: precision=6.897e-09 T=6936384 D=308112
+  bm4 order x,U,y,z: steps 20, precision 3.994e-09, factors 37, T 6,726,880, T-depth 301,120, rotations 77,440, distinct angles a step 21, certified 9.7615e-04 (formula 8.496e-04, words 1.266e-04), work 20,450,758 (34.1% of the cap), passed True; 54 s
+
