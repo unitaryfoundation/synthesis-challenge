@@ -83,7 +83,7 @@ A task with `"check": "bound"` in `suite/suite.json` is too large to simulate. `
 
 ## Regenerating the baselines
 
-`baselines/baselines.py` tunes each variant against the verifier, with a verified error of at most 0.98 ε. It skips a variant that another variant of the same task matches or beats. `--rebuild` checks that every committed baseline still rebuilds byte for byte from its recipe; the tests run it.
+`baselines/baselines.py` tunes each variant against the verifier, with a verified error of at most 0.98 ε. It skips a variant that another variant of the same task matches or beats. `--rebuild` checks that every committed baseline still rebuilds byte for byte from its recipe; the tests run it. A merged baseline is never rewritten: when `--certified` later finds a cheaper formula for a task, the new one is a baseline of its own, with its step count in its id, and `SUPERSEDED_CERTIFIED` in `baselines/baselines.py` keeps the old id for the steps it was committed with.
 
 Changing a baseline moves the bar every later entry is measured against, so it always comes with a suite version bump, in the same pull request and under the same rule as above.
 
