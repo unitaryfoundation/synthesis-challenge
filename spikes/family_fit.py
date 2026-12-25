@@ -282,10 +282,11 @@ def fit(model, variant, out, ramps=RAMPS, seconds=math.inf, seed_rows=None, log=
             # 0.9 of the limit: an R that fails at 8 qubits is not tried at 10.
             log(f"R={R} skipped: the 8-qubit fit fails, with {max(seed['worst_error'].values()) / LIMIT:.2f} of the limit")
             continue
-        if model == "heisenberg" and 10 in sizes:
-            # A 10-qubit error costs about 40 8-qubit ones: start from the best 8-qubit fit and the best textbook start.
-            if sum(d[0] == R for d in done) >= 1 + (R in seeds) + len(nested):
-                continue
+        if 10 in sizes:
+            # A 10-qubit error costs 8 (Hubbard) to 40 (Heisenberg) 8-qubit ones: start from the best textbook start,
+            # the fit with two ramps fewer and, on Heisenberg, the 8-qubit fit. On Hubbard the 10-qubit groups come
+            # in another order, so the 8-qubit fit is no start there.
+            seed = seed if model == "heisenberg" else None
             if exacts is None:
                 exacts = {n: [Exact(draw(model, n, k), model) for k in TRAIN[model][n]] for n in sizes}
             textbook = min(todo, key=lambda k: max(e.of(full(todo[k])) for e in exacts[10]))
@@ -303,7 +304,7 @@ def fit(model, variant, out, ramps=RAMPS, seconds=math.inf, seed_rows=None, log=
                 exacts = {n: [Exact(draw(model, n, k), model) for k in TRAIN[model][n]] for n in sizes}
             # A 10-qubit Heisenberg evaluation takes seconds: a quarter of the budget, from starts that are already close.
             x, worst = fit_one([e for n in sizes for e in exacts[n]], half0,
-                               budget=150 if model == "heisenberg" and 10 in sizes else 600)
+                               budget=(150 if model == "heisenberg" else 400) if 10 in sizes else 600)
             r = full(x)
             per = {n: max(e.of(r) for e in exacts[n]) for n in sizes}
             row = {"model": model, "variant": variant, "R": R, "start": label, "ramps": r,
