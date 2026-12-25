@@ -94,7 +94,7 @@ Each took 31 to 53 s here, at a peak of 128 MB. At order 4 the rows X_1 to X_3 o
 
 ### Baselines (C3)
 
-`baselines.tune_certified` at expansion order 4 with real gridsynth words, each formula checked again by `structure()` and `certify()`; the second and third were also written out in the file format and parsed back first (that step was added to the script after the first run):
+`baselines.tune_certified` at expansion order 4 with real gridsynth words, each formula written out in the file format and parsed back, then checked again by `structure()` and `certify()` (the first was run again after that step was added to the script, with the same result):
 
 | grouping | formula | order | steps | precision | T-count | T-depth | rotations | distinct angles a step | certified error | formula bound | words |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
