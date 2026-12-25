@@ -27,6 +27,7 @@ import math
 import pathlib
 
 import sys
+from fractions import Fraction
 
 import numpy as np
 from scipy.linalg import eigh, expm
@@ -200,6 +201,161 @@ def tfim_grid(rows, cols, J=1.0, g=3.0):
     return terms
 
 
+def hubbard_grid(rows, cols, t_hop=1.0, U=2.0):
+    """Spinful Fermi-Hubbard on an open rows x cols lattice: the terms of fermi_hubbard_jw for the bonds of grid_bonds.
+
+    Site (r, c) is r * cols + c, on qubits 2 site (spin up) and 2 site + 1 (spin down), as on the Hubbard chain. The
+    coefficients are those of fermi_hubbard_jw; only the order differs. The hops come first, in the four colours of
+    grid_bonds (each bond's spin-up X and Y strings, then its spin-down ones), so that the T-depth layout of
+    verify/certified.py, which follows file order, runs a colour's bonds side by side where their strings allow.
+    Then the identity, and for each site Z_up, Z_down and Z_up Z_down.
+    """
+    n_sites, n = rows * cols, 2 * rows * cols
+    bonds = grid_bonds(rows, cols)
+    coeffs = dict(fermi_hubbard_jw(n_sites, bonds, t_hop=t_hop, U=U))
+
+    def pauli(ops):
+        return "".join(ops.get(q, "I") for q in range(n))
+    order = []
+    for i, j in bonds:
+        for spin in (0, 1):
+            a, b = 2 * i + spin, 2 * j + spin
+            for op in ("X", "Y"):
+                order.append(pauli({a: op, b: op, **{q: "Z" for q in range(a + 1, b)}}))
+    order.append("I" * n)
+    for i in range(n_sites):
+        order += [pauli({2 * i: "Z"}), pauli({2 * i + 1: "Z"}), pauli({2 * i: "Z", 2 * i + 1: "Z"})]
+    if sorted(order) != sorted(coeffs):
+        raise RuntimeError("hubbard_grid: the reordered terms are not those of fermi_hubbard_jw")
+    return [(p, coeffs[p]) for p in order]
+
+
+# The truncated Schwinger model of Farrell, Illa, Ciavarella and Savage (arXiv:2401.08044v2, Phys. Rev. D 109, 114510):
+# m = 0.5 and g = 0.3 "throughout this work", and electric interactions truncated beyond lambda = 1 spatial sites.
+# Exact rationals, so that the terms are the same on every machine; spikes/schwinger_truncated.py checks this form
+# against the paper's Eqs. 1, 2 and 6, and tests/test_schwinger_truncated.py checks this builder against the spike.
+SCHWINGER_MASS, SCHWINGER_COUPLING, SCHWINGER_LAMBDA = Fraction(1, 2), Fraction(3, 10), 1
+
+
+def _diag_mul(a, b):
+    """The product of two diagonal operators, each {frozenset of the qubits carrying Z: coefficient}."""
+    out = {}
+    for sa, ca in a.items():
+        for sb, cb in b.items():
+            out[sa ^ sb] = out.get(sa ^ sb, 0) + ca * cb
+    return out
+
+
+def _diag_lin(*pairs):
+    out = {}
+    for c, op in pairs:
+        for k, v in op.items():
+            out[k] = out.get(k, 0) + c * v
+    return out
+
+
+def _charge(k):
+    """Q_k = -(1/2) [Z_k + (-1)^k]."""
+    return {frozenset([k]): Fraction(-1, 2), frozenset(): Fraction(-(-1) ** k, 2)}
+
+
+def _spatial_charge(n):
+    return _diag_lin((1, _charge(2 * n)), (1, _charge(2 * n + 1)))
+
+
+def _dipole(n):
+    return _diag_lin((1, _charge(2 * n)), (-1, _charge(2 * n + 1)))
+
+
+def schwinger_electric(L, lam, coupling=SCHWINGER_COUPLING):
+    """The CP-symmetric electric interaction of the zero-charge sector on L spatial sites, truncated beyond lam sites.
+
+    Eq. 5 of arXiv:2401.08044 for even L, the form of its appendix for odd L, times g^2 / 2, identity included.
+    """
+    q, d, terms = _spatial_charge, _dipole, []
+
+    def add(c, a, b):
+        terms.append((Fraction(c), a, b))
+    if L % 2 == 0:
+        h = L // 2
+        for n in range(h):
+            add(Fraction(L) - Fraction(5, 4) - 2 * n, q(n), q(n))
+            add(Fraction(1, 2), q(n), d(n))
+            add(Fraction(1, 4), d(n), d(n))
+            add(Fraction(3, 4) + 2 * n, q(h + n), q(h + n))
+            add(Fraction(-1, 2), q(h + n), d(h + n))
+            add(Fraction(1, 4), d(h + n), d(h + n))
+        for n in range(h - 1):
+            for m in range(n + 1, min(h - 1, n + lam) + 1):
+                add(2 * (L - 1 - 2 * m), q(n), q(m))
+                add(1, q(n), d(m))
+                add(2 * (1 + 2 * n), q(h + n), q(h + m))
+                add(-1, q(h + m), d(h + n))
+    else:
+        h, c = (L + 1) // 2, (L - 1) // 2
+        for n in range((L - 3) // 2 + 1):
+            add(Fraction(L) - Fraction(5, 4) - 2 * n, q(n), q(n))
+            add(Fraction(1, 2), q(n), d(n))
+            add(Fraction(1, 4), d(n), d(n))
+            add(Fraction(7, 4) + 2 * n, q(h + n), q(h + n))
+            add(Fraction(-1, 2), q(h + n), d(h + n))
+            add(Fraction(1, 4), d(h + n), d(h + n))
+        add(Fraction(1, 4), q(c), q(c))
+        add(Fraction(1, 4), d(c), d(c))
+        for n in range((L - 5) // 2 + 1):
+            for m in range(n + 1, min((L - 3) // 2, n + lam) + 1):
+                add(2 * (L - 1 - 2 * m), q(n), q(m))
+                add(1, q(n), d(m))
+                add(2 * (2 + 2 * n), q(h + n), q(h + m))
+                add(-1, q(h + m), d(h + n))
+        for n in range(1, min(c, lam) + 1):
+            add(Fraction(1, 2), q(c - n), q(c))
+            add(Fraction(1, 2), q(c - n), d(c))
+            add(Fraction(1, 2), q(c + n), q(c))
+            add(Fraction(-1, 2), q(c + n), d(c))
+    return _diag_lin(*((coupling ** 2 / 2 * k, _diag_mul(a, b)) for k, a, b in terms))
+
+
+def _disjoint_colours(pairs):
+    """Greedy colouring of supports into sets of disjoint ones, shortest first, so file order gives a shallow layout."""
+    layers = []
+    for p in sorted(pairs, key=lambda s: (max(s) - min(s), min(s))):
+        for layer in layers:
+            if not any(set(p) & set(o) for o in layer):
+                layer.append(p)
+                break
+        else:
+            layers.append([p])
+    return [p for layer in layers for p in layer]
+
+
+def schwinger_truncated(L, lam=SCHWINGER_LAMBDA, mass=SCHWINGER_MASS, coupling=SCHWINGER_COUPLING):
+    """The staggered Schwinger model on 2L qubits, open ends, no background field, Jordan-Wigner, identity dropped:
+
+        H = (m/2) sum_j (-1)^j Z_j + (1/4) sum_j (X_j X_{j+1} + Y_j Y_{j+1}) + H_el(lam).
+
+    The hops come first, those on a bond from an even qubit then those from an odd one, each bond's XX then YY;
+    then the single Z terms in qubit order; then the ZZ terms in greedy colours of disjoint supports.
+    """
+    n = 2 * L
+
+    def pauli(ops):
+        return "".join(ops.get(q, "I") for q in range(n))
+    out = []
+    for parity in (0, 1):
+        for j in range(parity, n - 1, 2):
+            out += [(pauli({j: "X", j + 1: "X"}), 0.25), (pauli({j: "Y", j + 1: "Y"}), 0.25)]
+    diag = _diag_lin((1, schwinger_electric(L, lam, coupling)),
+                     *((mass / 2 * (-1) ** j, {frozenset([j]): Fraction(1)}) for j in range(n)))
+    diag = {k: v for k, v in diag.items() if k and v}
+    if any(len(k) > 2 for k in diag):
+        raise RuntimeError("schwinger_truncated: a diagonal term on more than two qubits")
+    out += [(pauli({q: "Z"}), float(diag[frozenset([q])])) for q in range(n) if frozenset([q]) in diag]
+    pairs = [tuple(sorted(k)) for k in diag if len(k) == 2]
+    out += [(pauli({a: "Z", b: "Z"}), float(diag[frozenset((a, b))])) for a, b in _disjoint_colours(pairs)]
+    return out
+
+
 def molecular_data(model):
     """Pauli terms of a committed molecular Hamiltonian, plus the file's SHA-256."""
     path = SUITE / "hamiltonians" / f"{model}.json"
@@ -235,11 +391,28 @@ def _tfim_10x10(task):
     return tfim_grid(10, 10, J=1.0, g=3.0)
 
 
+HUBBARD_GRID_U = 4.0  # U / t_hop = 4, the lower edge of the hard range 4 < U/tau < 12 (arXiv:2012.09238)
+
+
+def _hubbard_10x5(task):
+    if task["system_qubits"] != 100:
+        raise ValueError("hubbard_grid is the 10 x 5 lattice")
+    return hubbard_grid(10, 5, t_hop=1.0, U=HUBBARD_GRID_U)
+
+
+def _schwinger_50(task):
+    if task["system_qubits"] != 100:
+        raise ValueError("schwinger_truncated is the 50-site lattice")
+    return schwinger_truncated(50)
+
+
 BOUND_BUILDERS = {
     "heisenberg_chain": lambda task: heisenberg_1d(task["system_qubits"], J=1.0, fields=task["field"]),
     "hubbard_chain": lambda task: FAMILY_BUILDERS["hubbard_chain"]({"size": task["system_qubits"]}),
     "heisenberg_ring": lambda task: heisenberg_ring(task["system_qubits"], J=1.0, fields=task["field"]),
     "tfim_grid": _tfim_10x10,
+    "hubbard_grid": _hubbard_10x5,
+    "schwinger_truncated": _schwinger_50,
 }
 
 
