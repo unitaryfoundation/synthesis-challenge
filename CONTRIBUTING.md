@@ -113,7 +113,7 @@ A test may read the committed entries, but it must not assume who wrote them, ho
 
 **A submission** is judged by the checks, not by the reviewer. What is left to read:
 
-- the warnings on the run: `would not move the frontier` means an existing entry matches or beats this one on every ranked figure, which is also what a padded or reordered copy of a known circuit looks like;
+- the comment `pr-diagnosis.yml` posts once the checks pass: the verified figures of each added entry on every ranked axis, and whether it would move the frontier, as of that run. "Would not move the frontier" means an existing entry matches or beats it on every ranked figure, which is also what a padded or reordered copy of a known circuit looks like; the run shows the same as a warning. The frontier line is provisional: levels are set on `main` in merge order;
 - the method, its tags and the note, which nobody verifies.
 
 **A trusted change** is judged by the reviewer. Start from the diff of `verify/validator_manifest.json`, which lists every trusted file that changed. Then ask whether the change could make an entry pass, fail or rank differently. If it can, the sweep over all committed entries (the `sweep` jobs behind the `tests` check) has to pass, and the pull request should say which entries move.

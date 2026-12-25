@@ -1,11 +1,15 @@
 name: pr-diagnosis
 
-# One diagnosis comment per pull request when pr-checks fails, edited in place
-# on every run and marked resolved once it passes. Runs from main under
-# workflow_run: it checks out main only (the one script it runs), never the
-# pull request's code. The failed job's log reaches it as data through the
-# API, and the script neutralises HTML, links and @mentions before quoting
-# it. Event fields reach it through the environment only.
+# One comment per pull request after each pr-checks run, edited in place: the
+# diagnosis when the run fails; when it passes, the verified figures of each
+# added entry and its provisional frontier position, or, with no entry added,
+# a note that earlier failures are resolved. Runs from main under
+# workflow_run: it checks out main only (the script it runs and the module it
+# imports), never the pull request's code. The failed job's log and the
+# passing run's `receipts` artifact reach it as data through the API: a pull
+# request can change what its run logs or uploads, so the script neutralises
+# the log before quoting it and reads only checked ids and integers from the
+# artifact. Event fields reach it through the environment only.
 on:
   workflow_run:
     workflows: [pr-checks]
@@ -27,13 +31,15 @@ jobs:
       contents: read
       pull-requests: write   # the diagnosis comment
       issues: write          # PR comments are issue comments
-      actions: read          # the failed job's log
+      actions: read          # the failed job's log, the passing run's receipts
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           persist-credentials: false
-          sparse-checkout: verify/pr_diagnosis_comment.py
+          sparse-checkout: |
+            verify/pr_diagnosis_comment.py
+            verify/frontier.py
           sparse-checkout-cone-mode: false
       - name: post or update the diagnosis comment
         env:

@@ -1,24 +1,38 @@
-"""Post or update one diagnosis comment on a pull request whose pr-checks run failed.
+"""Post or update one diagnosis comment on a pull request after each pr-checks run.
 
 Runs from .github/workflows/pr-diagnosis.yml on the default branch, under
 workflow_run: it never checks out or executes the pull request's code. Its
-only input from the pull request is the failed run's job log, read through
-the GitHub API, which is treated as data: the comment quotes the check
-summary and the error lines, with HTML, Markdown links and @mentions
-neutralised. One comment per pull request, marked with MARKER, is edited in
-place on every run; a later successful run marks it resolved.
+inputs from the pull request are read through the GitHub API and treated as
+data, since a pull request can change what its pr-checks run logs or uploads:
+
+- after a failed run, the job log: the comment quotes the check summary and
+  the error lines, with HTML, Markdown links and @mentions neutralised;
+- after a passing run, the summaries verify/verify_changed.py wrote next to
+  the receipts of the added entries, in the run's `receipts` artifact. Only
+  ids, task names, known axis names and integers are read from them, and the
+  comment gives each entry's figures on every ranked axis, the entries that
+  match or beat it, and whether it would move the frontier, as of that run and
+  marked provisional: levels are set on main in merge order.
+
+One comment per pull request, marked with MARKER, is edited in place on every
+run. A passing run with no summary to show (no entry added) marks an earlier
+comment resolved, and posts none.
 
 Environment (from the workflow, never interpolated into a shell command):
 GH_TOKEN, REPO, HEAD_SHA, HEAD_OWNER, HEAD_BRANCH, RUN_ID, CONCLUSION,
 PULL_REQUESTS_JSON.
 """
 
+import io
 import json
 import os
 import re
 import subprocess
 import sys
 import urllib.parse
+import zipfile
+
+import frontier
 
 MARKER = "<!-- synthesis-pr-diagnosis -->"
 MAX_LINES = 60
@@ -34,11 +48,24 @@ KEEP = re.compile(
     r"oversized submission file:|(submissions/|suite/|tree )exceeds budget:|"
     r"failing closed:|refused|error)"
 )
+ARTIFACT = "receipts"
+MAX_ARTIFACT_BYTES = 1 << 20
+MAX_SUMMARY_BYTES = 64 << 10
+MAX_ENTRIES = 20
+MAX_SIZES = 16
+MAX_SHOWN = 20
+_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,127}")
+_TARGET = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,127}")
+_SUMMARY_NAME = re.compile(r"([a-z0-9][a-z0-9-]{0,127})\.summary\.json")
 _PROSE_ITEM = re.compile(r"^  (PR body:|notes/|fieldnotes/|commit [0-9a-f]+ message:|.+ \(added line\):)")
 
 
 def gh(*args, input_text=None):
     return subprocess.run(["gh", *args], check=True, capture_output=True, text=True, input=input_text).stdout
+
+
+def gh_bytes(*args):
+    return subprocess.run(["gh", *args], check=True, capture_output=True).stdout
 
 
 def neutralise(line: str) -> str:
@@ -82,6 +109,108 @@ def render(lines, head_sha, run_url, resolved=False):
     return (f"{MARKER}\n**Pull-request checks failed** at `{head_sha[:7]}`. "
             f"[The run]({run_url}) has the full log.\n\n```text\n{body}\n```\n\n"
             "Run `make preflight AUTHOR=<your login>` locally to reproduce. SUBMIT.md lists what each check refuses.\n")
+
+
+def _count(x):
+    return isinstance(x, int) and not isinstance(x, bool) and 0 <= x < 10 ** 12
+
+
+def parse_summary(sid: str, data):
+    """One entry's summary, checked field by field, or None if anything in it is off.
+
+    Only an id, a task or family id, the axis names frontier.py knows and
+    integers get through, so nothing in it can format the comment.
+    """
+    if not isinstance(data, dict) or set(data) != {"submission_id", "target", "sizes", "matched_or_beaten_by"}:
+        return None
+    if data["submission_id"] != sid or not isinstance(data["target"], str) or not _TARGET.fullmatch(data["target"]):
+        return None
+    sizes, better = data["sizes"], data["matched_or_beaten_by"]
+    if not isinstance(sizes, list) or not 1 <= len(sizes) <= MAX_SIZES:
+        return None
+    for s in sizes:
+        if not isinstance(s, dict) or set(s) != {"size", "scored", "figures"}:
+            return None
+        if not (s["size"] is None or _count(s["size"])) or not isinstance(s["scored"], bool):
+            return None
+        figs = s["figures"]
+        if not isinstance(figs, dict) or not figs or set(figs) != set(frontier.objectives(figs)):
+            return None
+        if not all(_count(v) for v in figs.values()):
+            return None
+    if not isinstance(better, list) or not all(isinstance(b, str) and _ID.fullmatch(b) for b in better):
+        return None
+    return data
+
+
+def summaries_from_zip(data: bytes):
+    """The checked summaries in an artifact's zip, in id order: [] if there is none, or anything is off."""
+    if len(data) > MAX_ARTIFACT_BYTES:
+        return []
+    out = {}
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as zf:
+            for info in zf.infolist():
+                m = _SUMMARY_NAME.fullmatch(info.filename)
+                if not m:
+                    continue  # the receipts themselves, and anything else, are not read
+                if info.file_size > MAX_SUMMARY_BYTES or len(out) >= MAX_ENTRIES or m.group(1) in out:
+                    return []
+                with zf.open(info) as fh:
+                    raw = fh.read(MAX_SUMMARY_BYTES + 1)
+                item = None if len(raw) > MAX_SUMMARY_BYTES else parse_summary(m.group(1), json.loads(raw))
+                if item is None:
+                    print(f"{m.group(0)} in the {ARTIFACT} artifact is not a summary this script reads")
+                    return []
+                out[m.group(1)] = item
+    except (zipfile.BadZipFile, ValueError, OSError, RuntimeError, NotImplementedError, EOFError) as e:
+        print(f"the {ARTIFACT} artifact is not readable: {e}")
+        return []
+    return [out[k] for k in sorted(out)]
+
+
+def passing_summaries(repo: str, run_id: str):
+    """The summaries in the run's receipts artifact, or [] if there are none, or on any doubt."""
+    try:
+        listing = json.loads(gh("api", f"repos/{repo}/actions/runs/{run_id}/artifacts?name={ARTIFACT}"))
+        found = [a for a in (listing.get("artifacts") or []) if isinstance(a, dict)
+                 and a.get("name") == ARTIFACT and not a.get("expired") and _count(a.get("id"))]
+        if len(found) != 1:
+            return []
+        size = found[0].get("size_in_bytes")
+        if not _count(size) or size > MAX_ARTIFACT_BYTES:
+            print(f"the {ARTIFACT} artifact has no size, or more than {MAX_ARTIFACT_BYTES} bytes; not read")
+            return []
+        data = gh_bytes("api", f"repos/{repo}/actions/artifacts/{found[0]['id']}/zip")
+    except (subprocess.CalledProcessError, ValueError, AttributeError) as e:
+        print(f"could not read the {ARTIFACT} artifact: {e}")
+        return []
+    return summaries_from_zip(data)
+
+
+def _figures(size):
+    label = "" if size["size"] is None else f"{size['size']} qubits{'' if size['scored'] else ' (not scored)'}: "
+    figs = size["figures"]
+    return label + ", ".join(f"{frontier.AXIS_NAME[a]} {figs[a]}" for a in frontier.objectives(figs))
+
+
+def render_passing(items, head_sha, run_url):
+    lines = [MARKER, f"**Pull-request checks: passing** at `{head_sha[:7]}`.", ""]
+    for s in items:
+        lines.append(f"- **`{s['submission_id']}`** on `{s['target']}`: {'; '.join(map(_figures, s['sizes']))}.")
+        better = s["matched_or_beaten_by"]
+        if better:
+            named = ", ".join(f"`{b}`" for b in better[:MAX_SHOWN])
+            more = f" and {len(better) - MAX_SHOWN} more" if len(better) > MAX_SHOWN else ""
+            lines.append(f"  Provisional: would not move the frontier. {named}{more} on `main` already "
+                         "match or beat it on every ranked figure.")
+        else:
+            lines.append("  Provisional: would move the frontier. No entry on `main` matches or beats it "
+                         "on every ranked figure.")
+    lines += ["", f"As of [this run]({run_url}), from the verifier in its `checks` job. The frontier line is "
+              "provisional: levels are set on `main` in merge order, so an entry merged first can change it. "
+              "The board recomputes every figure on `main`.", ""]
+    return "\n".join(lines)
 
 
 def existing_comment(repo, pr):
@@ -145,14 +274,19 @@ def main():
     if prs and not is_current_pr_head(repo, pr, head):
         print(f"PR #{pr} has moved past {head[:7]}; skipping stale diagnosis")
         return 0
+    run_url = f"https://github.com/{repo}/actions/runs/{run_id}"
     cid = existing_comment(repo, pr)
     if conclusion == "success":
-        if cid:
-            gh("api", "-X", "PATCH", f"repos/{repo}/issues/comments/{cid}", "-F", "body=@-",
-               input_text=render([], head, "", resolved=True))
-        return 0
-    log = gh("run", "view", run_id, "--repo", repo, "--log-failed")
-    body = render(summary(log), head, f"https://github.com/{repo}/actions/runs/{run_id}")
+        items = passing_summaries(repo, run_id)
+        if not items:
+            if cid:
+                gh("api", "-X", "PATCH", f"repos/{repo}/issues/comments/{cid}", "-F", "body=@-",
+                   input_text=render([], head, "", resolved=True))
+            return 0
+        body = render_passing(items, head, run_url)
+    else:
+        log = gh("run", "view", run_id, "--repo", repo, "--log-failed")
+        body = render(summary(log), head, run_url)
     if cid:
         gh("api", "-X", "PATCH", f"repos/{repo}/issues/comments/{cid}", "-F", "body=@-", input_text=body)
     else:

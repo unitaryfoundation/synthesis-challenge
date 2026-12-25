@@ -191,3 +191,158 @@ def test_every_copied_file_in_this_tree_has_a_parsable_header():
             continue
         if p.read_text(errors="replace").startswith("# Provenance: copied from"):
             assert p.relative_to(root).as_posix() in found, p
+
+
+# --- the comment on a passing run (issue 312) ---
+
+SUMMARY = {"submission_id": "my-entry", "target": "h2-sto3g-t1.9-eps1e-3",
+           "sizes": [{"size": None, "scored": True, "figures": {"t_count": 12, "t_depth": 5, "ancillas": 0}}],
+           "matched_or_beaten_by": []}
+
+
+def _zip(files):
+    import io
+    import zipfile
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        for name, data in files.items():
+            zf.writestr(name, data)
+    return buf.getvalue()
+
+
+def _with(**changes):
+    import copy
+    s = copy.deepcopy(SUMMARY)
+    s.update(changes)
+    return s
+
+
+def test_a_summary_is_read_only_when_every_field_is_what_verify_changed_writes():
+    import copy
+    assert P.parse_summary("my-entry", copy.deepcopy(SUMMARY)) == SUMMARY
+    family = _with(target="heisenberg-chain-t1", sizes=[
+        {"size": 8, "scored": True, "figures": {"t_count": 1, "t_depth": 1, "ancillas": 0}},
+        {"size": 12, "scored": False, "figures": {"rotation_count": 3, "rotation_depth": 2, "ancillas": 1}}])
+    assert P.parse_summary("my-entry", family) == family
+    bad = [
+        "not a dict", _with(extra=1), _with(submission_id="other"),
+        _with(target="@someone"), _with(target="a`b"), _with(target="<b>x</b>"), _with(target="[a](http://e)"),
+        _with(sizes=[]), _with(sizes=[{"size": None, "scored": True, "figures": {}}] * 2),
+        _with(sizes=[{"size": "8", "scored": True, "figures": SUMMARY["sizes"][0]["figures"]}]),
+        _with(sizes=[{"size": None, "scored": 1, "figures": SUMMARY["sizes"][0]["figures"]}]),
+        _with(sizes=[{"size": None, "scored": True, "figures": {"t_count": 1, "t_depth": 1}}]),
+        _with(sizes=[{"size": None, "scored": True, "figures": {"t_count": 1, "t_depth": 1, "ancillas": 0,
+                                                               "rotation_count": 1}}]),
+        _with(sizes=[{"size": None, "scored": True, "figures": {"t_count": -1, "t_depth": 1, "ancillas": 0}}]),
+        _with(sizes=[{"size": None, "scored": True, "figures": {"t_count": True, "t_depth": 1, "ancillas": 0}}]),
+        _with(sizes=[{"size": None, "scored": True, "figures": {"t_count": "1", "t_depth": 1, "ancillas": 0}}]),
+        _with(sizes=[{"size": None, "scored": True, "figures": {"<x>": 1}}]),
+        _with(matched_or_beaten_by="baseline-a"), _with(matched_or_beaten_by=["@mallory"]),
+        _with(matched_or_beaten_by=["a`b"]), _with(matched_or_beaten_by=[7]),
+    ]
+    for item in bad:
+        assert P.parse_summary("my-entry", item) is None, item
+
+
+def test_the_artifact_zip_is_read_with_caps_and_only_for_its_summaries():
+    import json
+    receipt = json.dumps({"passed": True, "anything": "<script>"})
+    ok = _zip({"my-entry.receipt.json": receipt, "my-entry.summary.json": json.dumps(SUMMARY),
+               "b-entry.summary.json": json.dumps(_with(submission_id="b-entry")), "README": "ignored"})
+    assert [s["submission_id"] for s in P.summaries_from_zip(ok)] == ["b-entry", "my-entry"]
+    # Any summary that is off, too large, or one too many: no figures at all rather than some.
+    assert P.summaries_from_zip(_zip({"my-entry.summary.json": json.dumps(_with(target="@x"))})) == []
+    assert P.summaries_from_zip(_zip({"my-entry.summary.json": "not json"})) == []
+    assert P.summaries_from_zip(_zip({"my-entry.summary.json": " " * (P.MAX_SUMMARY_BYTES + 1)})) == []
+    many = {f"e-{i}.summary.json": json.dumps(_with(submission_id=f"e-{i}")) for i in range(P.MAX_ENTRIES + 1)}
+    assert P.summaries_from_zip(_zip(many)) == []
+    assert P.summaries_from_zip(b"not a zip") == []
+    assert P.summaries_from_zip(b"\0" * (P.MAX_ARTIFACT_BYTES + 1)) == []
+    # A path in the name is not a summary's name: skipped, never extracted.
+    assert P.summaries_from_zip(_zip({"../my-entry.summary.json": json.dumps(SUMMARY)})) == []
+
+
+def test_the_passing_comment_gives_figures_and_a_provisional_frontier_line():
+    import copy
+    beaten = _with(submission_id="b-entry", matched_or_beaten_by=[f"e-{i}" for i in range(P.MAX_SHOWN + 2)])
+    body = P.render_passing([copy.deepcopy(SUMMARY), beaten], "c" * 40, "https://example.org/run")
+    assert body.startswith(P.MARKER) and "passing** at `ccccccc`" in body
+    assert "**`my-entry`** on `h2-sto3g-t1.9-eps1e-3`: T-count 12, T-depth 5, ancillas 0." in body
+    assert "Provisional: would move the frontier." in body
+    assert "Provisional: would not move the frontier. `e-0`" in body and "and 2 more on `main`" in body
+    assert "merge order" in body and "(https://example.org/run)" in body
+    family = _with(sizes=[{"size": 8, "scored": True, "figures": {"t_count": 1, "t_depth": 2, "ancillas": 0}},
+                          {"size": 12, "scored": False, "figures": {"t_count": 3, "t_depth": 4, "ancillas": 0}}])
+    assert ("8 qubits: T-count 1, T-depth 2, ancillas 0; 12 qubits (not scored): T-count 3, T-depth 4, ancillas 0."
+            in P.render_passing([family], "c" * 40, "u"))
+
+
+def _passing_run(monkeypatch, comments, artifacts, zip_bytes=b""):
+    """Run main() on a passing same-repository run with a fake gh; return the calls that write."""
+    import json
+
+    monkeypatch.setenv("REPO", "o/r")
+    monkeypatch.setenv("HEAD_SHA", "abc1234def")
+    monkeypatch.setenv("RUN_ID", "123")
+    monkeypatch.setenv("CONCLUSION", "success")
+    monkeypatch.setenv("PULL_REQUESTS_JSON", json.dumps([{"number": 7}]))
+    writes, reads = [], []
+
+    def fake_gh(*args, input_text=None):
+        if "-X" in args:
+            writes.append((args, input_text))
+            return "{}"
+        reads.append(args)
+        if args == ("api", "repos/o/r/pulls/7"):
+            return json.dumps({"head": {"sha": "abc1234def"}})
+        if args[1] == "repos/o/r/issues/7/comments":
+            assert "--paginate" in args and "--slurp" in args
+            return json.dumps([comments])
+        if args[1] == "repos/o/r/actions/runs/123/artifacts?name=receipts":
+            return json.dumps({"total_count": len(artifacts), "artifacts": artifacts})
+        raise AssertionError(f"unexpected call {args}")
+
+    def fake_gh_bytes(*args):
+        assert args == ("api", "repos/o/r/actions/artifacts/55/zip"), args
+        return zip_bytes
+
+    monkeypatch.setattr(P, "gh", fake_gh)
+    monkeypatch.setattr(P, "gh_bytes", fake_gh_bytes)
+    assert P.main() == 0
+    assert not any(a[:2] == ("run", "view") for a in reads)  # a passing run's log is never read
+    return writes
+
+
+def test_a_passing_run_posts_one_comment_with_the_figures(monkeypatch):
+    import json
+    data = _zip({"my-entry.summary.json": json.dumps(SUMMARY)})
+    artifacts = [{"id": 55, "name": "receipts", "size_in_bytes": len(data), "expired": False}]
+    writes = _passing_run(monkeypatch, [{"id": 1, "body": "hi", "user": {"login": "alice"}}], artifacts, data)
+    assert len(writes) == 1
+    (args, body), = writes
+    assert args[:4] == ("api", "-X", "POST", "repos/o/r/issues/7/comments")
+    assert P.MARKER in body and "T-count 12" in body and "Provisional: would move the frontier." in body
+
+
+def test_a_passing_run_edits_the_existing_comment(monkeypatch):
+    import json
+    data = _zip({"my-entry.summary.json": json.dumps(SUMMARY)})
+    artifacts = [{"id": 55, "name": "receipts", "size_in_bytes": len(data)}]
+    old = [{"id": 99, "body": f"{P.MARKER}\nfailed", "user": {"login": "github-actions[bot]"}},
+           {"id": 98, "body": f"{P.MARKER}\nforged", "user": {"login": "mallory"}}]
+    (args, body), = _passing_run(monkeypatch, old, artifacts, data)
+    assert args[:4] == ("api", "-X", "PATCH", "repos/o/r/issues/comments/99") and "T-count 12" in body
+
+
+def test_a_passing_run_without_figures_only_resolves_an_earlier_comment(monkeypatch):
+    import json
+    old = [{"id": 99, "body": f"{P.MARKER}\nfailed", "user": {"login": "github-actions[bot]"}}]
+    (args, body), = _passing_run(monkeypatch, old, [])
+    assert args[:4] == ("api", "-X", "PATCH", "repos/o/r/issues/comments/99") and "resolved" in body
+    assert _passing_run(monkeypatch, [], []) == []
+    # Too large, two of them, or a summary that is off: the same as none.
+    data = _zip({"my-entry.summary.json": json.dumps(_with(target="@x"))})
+    for artifacts in ([{"id": 55, "name": "receipts", "size_in_bytes": P.MAX_ARTIFACT_BYTES + 1}],
+                      [{"id": 55, "name": "receipts", "size_in_bytes": 10}] * 2,
+                      [{"id": 55, "name": "receipts", "size_in_bytes": len(data)}]):
+        assert _passing_run(monkeypatch, [], artifacts, data) == [], artifacts
