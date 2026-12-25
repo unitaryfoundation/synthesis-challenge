@@ -185,7 +185,7 @@ def test_the_committed_baselines_name_their_recipes():
         env = json.loads((d / verify.ENVELOPE_FILE).read_text())
         task, _ = verify.load_task(env["task_ids"][0].partition("@")[0])
         assert task["check"] == "bound" and env["recipe"]["check"] == "bound"
-        assert d.name == baselines.certified_baseline_id(task, env["recipe"]["order"])
+        assert d.name == baselines.certified_baseline_id(task, env["recipe"]["order"], env["recipe"]["steps"])
         parsed = verify.parse_circuit_text((d / verify.CIRCUIT_FILE).read_bytes())
         assert parsed["formula"].steps == env["recipe"]["steps"]
 
@@ -229,6 +229,14 @@ def test_a_certified_baseline_is_named_after_its_formula():
     task, _ = verify.load_task(TASK_ID)
     assert baselines.certified_baseline_id(task, 4) == "baseline-heisenberg-chain-100q-suzuki4-certified"
     assert baselines.certified_baseline_id(task, baselines.O4) == "baseline-heisenberg-chain-100q-o4-certified"
+    assert baselines.certified_baseline_id(task, 4, 12) == "baseline-heisenberg-chain-100q-suzuki4-certified"
+    # A committed baseline keeps its id; one that a later tuner finds at other steps gets its own.
+    ring, _ = verify.load_task("lattice-evolution.heisenberg-ring-100q-t100-eps1e-3")
+    assert baselines.certified_baseline_id(ring, 4, 10996) == "baseline-heisenberg-ring-100q-suzuki4-certified"
+    assert baselines.certified_baseline_id(ring, 4, 11216) == "baseline-heisenberg-ring-100q-suzuki4-11216-steps-certified"
+    # a "-t" inside the task's name is not its time
+    schwinger = {"id": "lattice-evolution.schwinger-truncated-100q-t0.38-eps1e-3"}
+    assert baselines.certified_baseline_id(schwinger, 4) == "baseline-schwinger-truncated-100q-suzuki4-certified"
 
 
 def test_the_groupings_of_the_ring_and_the_ising_lattice():
@@ -243,6 +251,54 @@ def test_the_groupings_of_the_ring_and_the_ising_lattice():
     lattice, _ = verify.load_task("lattice-evolution.tfim-10x10-100q-t0.4-eps1e-3")
     groups = baselines.split_terms(lattice["terms"], baselines.CERTIFIED_GROUPING[lattice["model"]])
     assert [len(g) for g in groups] == [100, 180] and all(c == -3.0 for _, c in groups[0])
+
+
+HUBBARD_GRID = "lattice-evolution.hubbard-10x5-100q-t0.97-eps1e-3"
+SCHWINGER = "lattice-evolution.schwinger-truncated-100q-t0.38-eps1e-3"
+
+
+def test_the_groupings_of_the_hubbard_lattice_and_the_schwinger_model():
+    """Four colours of disjoint bonds and the on-site terms on the lattice; even hops, odd hops and the diagonal part."""
+    lattice, _ = verify.load_task(HUBBARD_GRID)
+    terms = [(p, c) for p, c in lattice["terms"] if set(p) != {"I"}]
+    colours = baselines.split_terms(terms, baselines.CERTIFIED_GROUPING[lattice["model"]])
+    assert [len(g) for g in colours] == [80, 80, 100, 80, 150]  # 20, 20, 25 and 20 bonds of 4 hops, 50 sites of 3
+    assert [p for g in colours for p, _ in g] == [p for p, _ in terms]  # the file lists the hops colour by colour
+    assert all(set(p) <= {"I", "Z"} for p, _ in colours[4]) and not any(set(p) <= {"I", "Z"} for g in colours[:4] for p, _ in g)
+    # on a single row, the colours are the even and odd bonds of the chain
+    chain, _ = verify.load_task("lattice-evolution.hubbard-chain-100q-t0.97-eps1e-3")
+    hops = [(p, c) for p, c in chain["terms"] if set(p) != {"I"}]
+    assert baselines.split_terms(hops, "hopping-colours") == baselines.split_terms(hops, "even-odd-hopping")
+    with pytest.raises(ValueError, match="nearest-neighbour"):
+        baselines.split_terms([("XZZZX" + "I" * 5, 1.0), ("XZZZZZZX" + "II", 1.0)], "hopping-colours")  # 2 and 3 sites
+    schwinger, _ = verify.load_task(SCHWINGER)
+    even, odd, diagonal = baselines.split_terms(schwinger["terms"], baselines.CERTIFIED_GROUPING[schwinger["model"]])
+    assert (len(even), len(odd), len(diagonal)) == (100, 98, 342)
+    assert {p.index("X") % 2 for p, _ in even if "X" in p} == {0} and {p.index("Y") % 2 for p, _ in odd if "Y" in p} == {1}
+
+
+def test_the_bound_is_expanded_to_order_four_only_where_six_does_not_fit():
+    """The two 0.5.0 models take expansion order 4; every other task keeps 6, so its committed baselines rebuild."""
+    four = {"hubbard_grid", "schwinger_truncated"}
+    for entry in verify.load_suite()["tasks"]:
+        if entry.get("check") == "bound":
+            task, _ = verify.load_task(entry["id"])
+            assert baselines.certified_expansion(task) == (4 if task["model"] in four else 6)
+    for d in baselines.baseline_dirs():
+        env = json.loads((d / verify.ENVELOPE_FILE).read_text())
+        if env["recipe"].get("check") == "bound":
+            task, _ = verify.load_task(env["task_ids"][0].partition("@")[0])
+            order = certified.parse((d / verify.CIRCUIT_FILE).read_text(), d.name)["formula"].order
+            assert order == baselines.certified_expansion(task), d.name
+    task = small_task()
+    assert small_formula(task).order == baselines.CERTIFIED_EXPANSION == 6
+    assert small_formula({**task, "model": "schwinger_truncated"}).order == 4
+
+
+def test_the_certified_tuning_skips_an_order_of_the_groups_over_the_work_cap():
+    logged = []
+    assert baselines.tune_certified({**small_task(), "max_work": 10}, 4, "even-odd", log=logged.append) is None
+    assert sum("over the work cap of 10" in m for m in logged) == 3
 
 
 def test_a_certified_baseline_declares_no_training_regime():
