@@ -12,6 +12,7 @@ import pathlib
 import re
 from fractions import Fraction
 
+import site_pictures
 import site_problems
 from datetime import datetime
 
@@ -459,6 +460,61 @@ PARTICIPATE = (
 )
 
 
+# The home page's headline (issue 246): one task, and one figure from outside the challenge to measure it by. The
+# paper's figures are constants, with their source; the board's side is read from its entries at build time, so a new
+# entry or baseline moves it.
+HEADLINE_TASK = "lattice-evolution.heisenberg-ring-100q-t100-eps1e-3"
+HEADLINE_REF = "childs2018toward"  # in refs.bib: Childs, Maslov, Nam, Ross and Su, arXiv:1711.10980
+# T-counts at n = 100 in the LaTeX source of arXiv:1711.10980 (postoptimcounts.tex, files dated 30 November 2017):
+# Clifford+T after their optimiser, averaged over random fields.
+CHILDS_EMPIRICAL_BEST = 970_090_617  # \postoptimctnormaltbestfitavg: the better of 4th and 6th order, empirical error
+CHILDS_EMPIRICAL_FOURTH = 1_352_640_988  # \postoptimctnormaltfrthfitavg: 4th order, empirical error
+CHILDS_PROVEN_FOURTH = 1_010_829_937_718  # \postoptimctnormaltfrthcomavg: 4th order, their proven commutator bound
+
+
+def _margin(best, target):
+    """How a certified count stands against a published one: "3.57 times that figure", "12.5% above it", "4.2% below it"."""
+    r = Fraction(best, target)
+    if r == 1:
+        return "exactly that figure"
+    if r >= 2:
+        return f"{float(r):.2f} times that figure"
+    pct = abs(float(r) - 1) * 100
+    return f"{f'{pct:.1f}' if pct >= 1 else f'{pct:.2g}'}% {'above' if r > 1 else 'below'} it"
+
+
+def headline(board, rel=""):
+    """One line for the top of the home page: the headline task, the paper's figure and the best entry's margin to it.
+
+    Empty when the board has no headline task. The best entry is the lowest T-count among the task's passed entries,
+    baselines included, as on its page.
+    """
+    tb = board["tasks"].get(HEADLINE_TASK)
+    if tb is None:
+        return ""
+    paper = f"<a href='{rel}references.html#{HEADLINE_REF}'>Childs et al.</a> (arXiv:1711.10980)"
+    text = (f"<b>The question to beat:</b> can a certified circuit for the <a href='{task_href(HEADLINE_TASK, rel)}'>"
+            f"{esc(task_title(tb['task']))}</a> take fewer T gates than {paper} could only estimate? Their best product "
+            f"formula needs about {num(CHILDS_EMPIRICAL_BEST)} T by an empirical error estimate, and their fourth-order "
+            f"one {num(CHILDS_EMPIRICAL_FOURTH)}. ")
+    passed = [e for e in tb["baselines"] + tb["submissions"] if e["receipt"].get("passed")]
+    times = [e["merged_at"] for e in board["entries"].values() if e.get("merged_at")]
+    when = f", as of {esc(max(times)[:10])}" if times else ""
+    t = None
+    if passed:  # a tie goes to a baseline, which an entry that only ties it did not beat
+        e = min(passed, key=lambda e: (e["receipt"]["resources"]["t_count"], not e["baseline"], e["id"]))
+        t = e["receipt"]["resources"]["t_count"]
+        text += (f"The best entry here, <a href='{entry_href(e['id'], rel)}'>{esc(e['id'])}</a>, is certified at "
+                 f"{num(t)} T, {_margin(t, CHILDS_EMPIRICAL_BEST)}{when}. ")
+    else:
+        text += f"No entry has passed yet{when}. "
+    text += ("Their estimate is not certified, and it averages over random fields where this task pins one: the board "
+             "proves a worst-case error bound for that one instance. "
+             f"Their proven count, {num(CHILDS_PROVEN_FOURTH)} T, is ")
+    text += (f"{round(CHILDS_PROVEN_FOURTH / t):,} times the best entry" if t else "a weaker target")
+    return f"<p class=note id=headline>{text}, mostly because the bound here is tighter.</p>"
+
+
 def participate_block():
     """What a good entry achieves, then three steps for a newcomer, each linking to its part of SUBMIT.md."""
     items = "".join(f"<li><b>{t}</b> {d} <a href='{REPO}/SUBMIT.md#{a}' aria-label='How to: {t}'>How</a></li>"
@@ -478,6 +534,7 @@ def home_page(board):
                "a Clifford+T circuit, checked by a static verifier to &epsilon; = 10<sup>&minus;3</sup> and ranked on "
                "its task's Pareto frontier of T-count, T-depth and ancillas.", status, "")
     P.append("<main class=wrap id=main tabindex=-1>")
+    P.append(headline(board))
     P.append(dataset_markup(board))
     P.append(participate_block())
     for track, desc in suite["tracks"].items():
@@ -488,7 +545,7 @@ def home_page(board):
             task = tb["task"]
             n_sig = sum(1 for e in tb["submissions"] if e["level"] == "significant_record")
             role = "smoke test, not ranked" if task["role"] != "scored" else "scored"
-            P.append("<div class=taskcard>"
+            P.append("<div class=taskcard>" + site_pictures.thumbnail(task) +
                      f"<h3><a href='{task_href(tid)}'>{esc(task_title(task))}</a></h3>"
                      f"<p class=taskid><code>{esc(tid)}</code></p>"
                      f"<p>{problem_lead([task]) or prose(task['description'])}</p>"
@@ -819,7 +876,8 @@ def task_page(board, tid):
     worked = cheapest_reference({"baselines": tb["baselines"], "submissions": []}, axes)
     P.append(site_problems.block([task], max_total_qubits=suite["max_total_qubits"], best=best_so_far(tb, axes, rel),
                                  related=related_boards(board, tid, rel),
-                                 worked_entry=worked[axes[0]]["id"] if worked else None, rel=rel))
+                                 worked_entry=worked[axes[0]]["id"] if worked else None, rel=rel,
+                                 picture=site_pictures.figure(task)))
     energy = site_problems.lowest_energy(task)
     P.append("<details class=more><summary>Qubit order, scenario, every Pauli term and the task file</summary><dl class=facts>"
              + f"<dt>Qubit order</dt><dd>{site_problems.qubit_order(task)}</dd>" + _pauli_rule_fact(task)
