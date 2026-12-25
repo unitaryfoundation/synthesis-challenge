@@ -1,0 +1,41 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.4.0",
+ "track_id": "lattice-evolution",
+ "task_ids": [
+  "lattice-evolution.heisenberg-ring-100q-t100-eps1e-3@0.4.0"
+ ],
+ "submission_id": "baseline-heisenberg-ring-100q-suzuki4-11216-steps-certified",
+ "authors": [
+  "@mathysrennela"
+ ],
+ "baseline": true,
+ "method": {
+  "name": "fourth-order Suzuki + gridsynth (Ross-Selinger), certified by a commutator bound",
+  "tags": [
+   "commuting-groups",
+   "higher-order-product"
+  ]
+ },
+ "recipe": {
+  "script": "baselines/baselines.py",
+  "check": "bound",
+  "order": 4,
+  "grouping": "even-odd-ring",
+  "middle": 2,
+  "steps": 11216,
+  "rotation_precision": 1.1689425002723212e-11,
+  "pygridsynth": "2.0.0",
+  "max_error_over_epsilon": 0.98
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "sha256": "45afee441e85b66c31a2a7fa892f993764fb662da56d16b9c4e441d7183b6604"
+ },
+ "provenance": {
+  "source_repository": "https://github.com/unitaryfoundation/synthesis-challenge",
+  "source_revision": "5d4f5bece85e3e8aa770f08c8d96769f158beadb"
+ }
+}

@@ -185,7 +185,7 @@ def test_the_committed_baselines_name_their_recipes():
         env = json.loads((d / verify.ENVELOPE_FILE).read_text())
         task, _ = verify.load_task(env["task_ids"][0].partition("@")[0])
         assert task["check"] == "bound" and env["recipe"]["check"] == "bound"
-        assert d.name == baselines.certified_baseline_id(task, env["recipe"]["order"])
+        assert d.name == baselines.certified_baseline_id(task, env["recipe"]["order"], env["recipe"]["steps"])
         parsed = verify.parse_circuit_text((d / verify.CIRCUIT_FILE).read_bytes())
         assert parsed["formula"].steps == env["recipe"]["steps"]
 
@@ -229,6 +229,11 @@ def test_a_certified_baseline_is_named_after_its_formula():
     task, _ = verify.load_task(TASK_ID)
     assert baselines.certified_baseline_id(task, 4) == "baseline-heisenberg-chain-100q-suzuki4-certified"
     assert baselines.certified_baseline_id(task, baselines.O4) == "baseline-heisenberg-chain-100q-o4-certified"
+    assert baselines.certified_baseline_id(task, 4, 12) == "baseline-heisenberg-chain-100q-suzuki4-certified"
+    # A committed baseline keeps its id; one that a later tuner finds at other steps gets its own.
+    ring, _ = verify.load_task("lattice-evolution.heisenberg-ring-100q-t100-eps1e-3")
+    assert baselines.certified_baseline_id(ring, 4, 10996) == "baseline-heisenberg-ring-100q-suzuki4-certified"
+    assert baselines.certified_baseline_id(ring, 4, 11216) == "baseline-heisenberg-ring-100q-suzuki4-11216-steps-certified"
     # a "-t" inside the task's name is not its time
     schwinger = {"id": "lattice-evolution.schwinger-truncated-100q-t0.38-eps1e-3"}
     assert baselines.certified_baseline_id(schwinger, 4) == "baseline-schwinger-truncated-100q-suzuki4-certified"

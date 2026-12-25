@@ -996,7 +996,7 @@ def test_baseline_submissions_verify_and_fit_their_caps(baseline_receipts):
         assert r["artifact_sha256"] == env["artifact"]["sha256"]
         task, _ = verify.load_task(r["task_id"])
         if task["id"] in BOUND:
-            assert d.name == baselines.certified_baseline_id(task, env["recipe"]["order"])
+            assert d.name == baselines.certified_baseline_id(task, env["recipe"]["order"], env["recipe"]["steps"])
             assert r["error"]["achieved_error"] <= baselines.MAX_ERROR_OVER_EPSILON * task["epsilon"], d.name
             continue
         assert r["dense_ops"] <= verify.dense_op_cap(task, r["resources"]["ancillas"]), d.name
