@@ -2,7 +2,8 @@
 
     OMP_NUM_THREADS=1 uv run --frozen python spikes/issue317_pilots.py formula <task id> [--max-steps 12]
     OMP_NUM_THREADS=1 uv run --frozen python spikes/issue317_pilots.py build <task id> <method> --steps R \
-        [--precision P | --tune LO HI] [--out gates.json]
+        [--formula S2|O4|...] [--precision P | --tune LO HI] [--out gates.json]
+    OMP_NUM_THREADS=1 uv run --frozen python spikes/issue317_pilots.py rows [--only TEXT] [--out-dir DIR]
 
 For fieldnotes/2026-12-25-ncf-and-controlled-halving-pilots.md. Not trusted code: nothing in verify/ imports it.
 Only the verifier's receipt (cli/synth.py new ... --dry-run on the gates written by --out) counts as a result.
@@ -16,7 +17,9 @@ On a controlled task:
 - `halving` and `halving-step`: research/kit/halving.py on the whole circuit or per step, the middle split;
 - `halving-ctl`: the same on the whole circuit with the middle factor controlled;
 - `kit-controlled`: the kit's controlled construction, two axis words per controlled rotation.
-Every method uses the second-order formula S2, fixed in advance, and one rotation precision for every word.
+Every method uses one rotation precision for every word, and the second-order formula S2 unless --formula says
+otherwise. `rows` rebuilds every row of the fieldnote's tables at its recorded precision, printed in full, and writes
+each gate list for `cli/synth.py new ... --dry-run` when --out-dir is given.
 """
 
 import argparse
@@ -34,6 +37,34 @@ import verify  # noqa: E402
 
 FORMULA = "S2"
 EXACT = rotations.ExactRz()
+# The tightest shared precision a method can reach: axis words (baselines/axis_words.py) stop at 38 T gates, about
+# 2e-6 of the axis. ncf-rzaxis spends half its precision on the axis word, the controlled methods all of it.
+FLOOR = {"ncf-rzaxis": 8e-6, "kit-controlled": 4e-6, "halving-ctl": 4e-6}
+
+# The rows of the fieldnote's tables: (task, method, formula, steps, precision). Each precision is the repr of the
+# value the tuning kept; `rows` rebuilds them.
+HUBBARD_2X2 = "lattice-evolution.hubbard-2x2-8q-uncontrolled-t0.26-eps1e-3"
+HEISENBERG = "lattice-evolution.heisenberg-10q-uncontrolled-t0.11-eps1e-3"
+LIH = "molecular-evolution.lih-8q-controlled-t0.63-eps1e-3"
+HUBBARD_1X4 = "lattice-evolution.hubbard-1x4-8q-controlled-t0.28-eps1e-3"
+ROWS = [
+    (HUBBARD_2X2, "ncf-rzaxis", "S2", 8, 3.223709795470626e-05),
+    (HUBBARD_2X2, "per-term", "S2", 8, None),
+    (HUBBARD_2X2, "per-term", "S2", 7, 1.0954451150103323e-05),
+    (HUBBARD_2X2, "kit-groups", "S2", 7, 7.963619574048692e-06),
+    (HEISENBERG, "ncf-rzaxis", "S2", 7, 2.0837551199977558e-05),
+    (HEISENBERG, "per-term", "S2", 7, None),
+    (HEISENBERG, "per-term", "S2", 6, 6.368293530756276e-06),
+    (HEISENBERG, "kit-groups", "S2", 6, 6.368293530756276e-06),
+    (LIH, "halving", "S2", 1, 5.8694712036306616e-05),
+    (LIH, "kit-controlled", "S2", 1, 2.7749581703372582e-05),
+    (LIH, "halving", "O4", 1, None),
+    (HUBBARD_1X4, "halving", "S2", 8, 1.927083462646653e-05),
+    (HUBBARD_1X4, "halving-step", "S2", 8, 9.073635225472181e-06),
+    (HUBBARD_1X4, "kit-controlled", "S2", 8, 1.3239003678587493e-05),
+    (HUBBARD_1X4, "halving", "O4", 1, 5.509619725490644e-05),
+    (HUBBARD_1X4, "halving", "S4", 1, None),
+]
 
 
 def per_term_plan(task):
@@ -68,20 +99,20 @@ def trasyn_fuse(budgets=((13, 13, 13), (13, 13, 13, 13)), samples=2000):
     return make
 
 
-def build(task, method, steps, precision, synth=None):
+def build(task, method, steps, precision, synth=None, formula=FORMULA):
     synth = synth or (EXACT if precision is None else rotations.GridSynth())
     fuse = ncf.exact if precision is None else None
     if method in ("ncf-rzaxis", "ncf-trasyn"):
         if fuse is None:
             fuse = ncf.rz_axis(synth) if method == "ncf-rzaxis" else trasyn_fuse()
-        return ncf.circuit(task, fuse, synth, formula=FORMULA, steps=steps, precision=precision)
+        return ncf.circuit(task, fuse, synth, formula=formula, steps=steps, precision=precision)
     if method == "per-term":
-        return ncf.circuit(task, ncf.exact, synth, formula=FORMULA, steps=steps, precision=precision,
+        return ncf.circuit(task, ncf.exact, synth, formula=formula, steps=steps, precision=precision,
                            plan=per_term_plan(task))
     if method in ("kit-groups", "kit-controlled"):
-        return formulas.circuit(task, synth, formula=FORMULA, steps=steps, precision=precision)
+        return formulas.circuit(task, synth, formula=formula, steps=steps, precision=precision)
     if method.startswith("halving"):
-        return halving.circuit(task, synth, formula=FORMULA, steps=steps, precision=precision,
+        return halving.circuit(task, synth, formula=formula, steps=steps, precision=precision,
                                per_step=method == "halving-step", middle="controlled" if method == "halving-ctl" else "split")
     raise ValueError(method)
 
@@ -119,48 +150,95 @@ def cmd_formula(args):
                 break
 
 
+def default_range(task, method, steps, formula=FORMULA):
+    """(lo, hi, info): where the bisection starts, from the formula's own error and its number of words.
+
+    The word errors are added in the worst case, so lo passes unless it lies below what the method can synthesise;
+    it is then raised to FLOOR, and info says so.
+    """
+    c = build(task, method, steps, None, formula=formula)
+    words = sum(g[0] in ("RZ", "U2") for g in c["gates"])
+    budget = 0.98 * task["epsilon"] - error(task, c)
+    if budget <= 0:
+        raise SystemExit(f"the formula alone misses epsilon: {0.98 * task['epsilon'] - budget!r}")
+    raw = 0.9 * budget / words
+    lo = max(raw, FLOOR.get(method, 0.0))
+    return lo, max(40 * raw, 4 * lo), {"words": words, "budget": budget, "raw_lo": raw, "lo": lo, "clamped": lo > raw}
+
+
+def attempt(task, method, steps, p, synth, formula=FORMULA):
+    t0 = time.time()
+    c = build(task, method, steps, p, synth, formula=formula)
+    r = errors.check(task, c)
+    r.update(precision=p, seconds=round(time.time() - t0, 1), gates=len(c["gates"]))
+    print(json.dumps(r), flush=True)  # json writes a float as its repr, so every precision is printed in full
+    return c, r
+
+
+def tune(task, method, steps, synth, formula=FORMULA, bounds=None, rounds=7):
+    """The circuit at the loosest shared precision that passes: a log-scale bisection, then a few points past it."""
+    if bounds:
+        lo, hi = bounds  # lo passes, hi need not
+    else:
+        lo, hi, info = default_range(task, method, steps, formula)
+        print(json.dumps(info), flush=True)
+    for _ in range(6):  # an axis word may still be out of reach near the floor: loosen until every word exists
+        try:
+            best = attempt(task, method, steps, lo, synth, formula)
+            break
+        except ValueError as exc:
+            print(json.dumps({"precision": lo, "skipped": str(exc)}), flush=True)
+            lo *= 1.5
+    else:
+        raise SystemExit("no precision near the floor has every word")
+    if not best[1]["ok"]:
+        raise SystemExit(f"the tight end {lo!r} does not pass")
+    for _ in range(rounds):
+        mid = math.sqrt(lo * hi)
+        c, r = attempt(task, method, steps, mid, synth, formula)
+        if r["ok"]:
+            lo, best = mid, (c, r)
+        else:
+            hi = mid
+    for f in (1.03, 1.06, 1.1):
+        c, r = attempt(task, method, steps, lo * f, synth, formula)
+        if r["ok"] and r["t_count"] < best[1]["t_count"]:
+            best = (c, r)
+    return best
+
+
+def write(path, circuit):
+    pathlib.Path(path).write_text(json.dumps(circuit["gates"]) + "\n")
+
+
 def cmd_build(args):
     task, _ = verify.load_task(args.task)
     synth = rotations.GridSynth()
-
-    def attempt(p):
-        t0 = time.time()
-        c = build(task, args.method, args.steps, p, synth)
-        r = errors.check(task, c)
-        r.update(precision=p, seconds=round(time.time() - t0, 1), gates=len(c["gates"]))
-        print(json.dumps(r), flush=True)
-        return c, r
-
     if args.precision:
-        best = attempt(args.precision)
-    else:  # bisect on a log scale for the loosest shared precision that passes, then a few points past it
-        if args.tune:
-            lo, hi = args.tune  # lo passes, hi need not
-        else:  # from the formula's own error and the number of words, adding word errors in the worst case
-            c = build(task, args.method, args.steps, None)
-            words = sum(g[0] in ("RZ", "U2") for g in c["gates"])
-            budget = 0.98 * task["epsilon"] - error(task, c)
-            lo = 0.9 * budget / words
-            hi = 40 * lo
-            print(json.dumps({"words": words, "budget": budget, "lo": lo, "hi": hi}), flush=True)
-        best = attempt(lo)
-        if not best[1]["ok"]:
-            raise SystemExit("the tight end does not pass")
-        for _ in range(args.rounds):
-            mid = math.sqrt(lo * hi)
-            c, r = attempt(mid)
-            if r["ok"]:
-                lo, best = mid, (c, r)
-            else:
-                hi = mid
-        for f in (1.03, 1.06, 1.1):
-            c, r = attempt(lo * f)
-            if r["ok"] and r["t_count"] < best[1]["t_count"]:
-                best = (c, r)
-    c, r = best
+        c, r = attempt(task, args.method, args.steps, args.precision, synth, args.formula)
+    else:
+        c, r = tune(task, args.method, args.steps, synth, args.formula, args.tune, args.rounds)
     print(json.dumps({"best": r}))
     if args.out:
-        pathlib.Path(args.out).write_text(json.dumps([g for g in c["gates"]]) + "\n")
+        write(args.out, c)
+
+
+def cmd_rows(args):
+    synth = rotations.GridSynth()
+    for task_id, method, formula, steps, precision in ROWS:
+        label = f"{task_id} {method} {formula} {steps}"
+        if args.only and args.only not in label:
+            continue
+        task, _ = verify.load_task(task_id)
+        print(f"== {label} at {precision!r}" if precision else f"== {label}, tuned", flush=True)
+        if precision:
+            c, r = attempt(task, method, steps, precision, synth, formula)
+        else:
+            c, r = tune(task, method, steps, synth, formula, rounds=args.rounds)
+        print(json.dumps({"row": label, **r}), flush=True)
+        if args.out_dir:
+            name = f"{task_id.split('.', 1)[1]}-{method}-{formula}-r{steps}.json"
+            write(pathlib.Path(args.out_dir) / name, c)
 
 
 def main(argv=None):
@@ -173,12 +251,17 @@ def main(argv=None):
     bp.add_argument("task")
     bp.add_argument("method")
     bp.add_argument("--steps", type=int, required=True)
+    bp.add_argument("--formula", default=FORMULA)
     bp.add_argument("--precision", type=float)
     bp.add_argument("--tune", type=float, nargs=2)
     bp.add_argument("--rounds", type=int, default=7)
     bp.add_argument("--out")
+    rp = sub.add_parser("rows")
+    rp.add_argument("--only")
+    rp.add_argument("--out-dir")
+    rp.add_argument("--rounds", type=int, default=7)
     args = ap.parse_args(argv)
-    {"formula": cmd_formula, "build": cmd_build}[args.cmd](args)
+    {"formula": cmd_formula, "build": cmd_build, "rows": cmd_rows}[args.cmd](args)
 
 
 if __name__ == "__main__":
