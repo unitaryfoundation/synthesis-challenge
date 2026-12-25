@@ -432,6 +432,69 @@ def test_the_best_figures_come_from_the_board():
     assert "T-count 150" in best(tuned, general, base=[entry("c", 150, 99, baseline=True)])
 
 
+def _with_ring_entries(board, *entries):
+    """The empty board, with these entries on the headline task. A baseline goes in baselines, the rest in submissions."""
+    tid = site_pages.HEADLINE_TASK
+    tb = {**board["tasks"][tid], "baselines": [e for e in entries if e["baseline"]],
+          "submissions": [e for e in entries if not e["baseline"]]}
+    return {**board, "tasks": {**board["tasks"], tid: tb}, "entries": {e["id"]: e for e in entries}}
+
+
+def _ring_entry(i, t_count, *, baseline=False, passed=True, merged_at="2026-12-25T12:21:23Z"):
+    return {"id": i, "baseline": baseline, "envelope": {}, "merged_at": merged_at,
+            "receipt": {"passed": passed, "resources": {"t_count": t_count, "t_depth": 1, "ancillas": 0}}}
+
+
+def _headline(page):
+    return _text(re.search(r"<p class=note id=headline>(.*?)</p>", page, re.S)[1])
+
+
+def test_the_headline_is_the_heisenberg_ring_against_its_paper(board):
+    """The task is the suite's, the paper is in refs.bib, and the figures are those its task description quotes."""
+    assert site_pages.HEADLINE_TASK in TASKS and TASKS[site_pages.HEADLINE_TASK]["model"] == "heisenberg_ring"
+    ref = next(r for r in site_refs.REFS if r["key"] == site_pages.HEADLINE_REF)
+    assert ref["eprint"] == "1711.10980"
+    description = TASKS[site_pages.HEADLINE_TASK]["description"]
+    assert f"{site_pages.CHILDS_PROVEN_FOURTH:,} T" in description
+    assert "1.35 x 10^9 T for the fourth-order formula and 9.7 x 10^8 T for its best" in description
+    assert round(site_pages.CHILDS_EMPIRICAL_FOURTH, -7) == 1.35e9 and round(site_pages.CHILDS_EMPIRICAL_BEST, -7) == 9.7e8
+    line = site_pages.headline(_with_ring_entries(board, _ring_entry("b", 3_464_707_648, baseline=True)))
+    assert f"href='references.html#{site_pages.HEADLINE_REF}'" in line and "arXiv:1711.10980" in line
+    assert f"href='tasks/{site_pages.HEADLINE_TASK}.html'" in line
+
+
+def test_the_headline_is_computed_from_the_board(board):
+    base = _ring_entry("baseline-ring", 3_464_707_648, baseline=True)
+    page = site_pages.home_page(_with_ring_entries(board, base))
+    assert page.index("id=headline") < page.index("class=participate")  # near the top
+    text = _headline(page)
+    assert "The best entry here, baseline-ring, is certified at 3,464,707,648 T, 3.57 times that figure, as of 2026-12-25." in text
+    assert "970,090,617 T" in text and "1,352,640,988" in text and "292 times the best entry" in text
+    assert "not certified" in text and "averages over random fields" in text  # the caveat
+    # A re-tuned baseline about 3% lower, a failed entry far lower and a later entry below the paper: each moves it right.
+    retuned = _ring_entry("baseline-ring-retuned", 3_360_000_000, baseline=True)
+    assert "baseline-ring-retuned, is certified at 3,360,000,000 T, 3.46 times" in _headline(
+        site_pages.headline(_with_ring_entries(board, base, retuned)))
+    failed = _ring_entry("broken", 1, passed=False)
+    assert "baseline-ring, is certified" in _headline(site_pages.headline(_with_ring_entries(board, base, failed)))
+    below = _ring_entry("below", 900_000_000, merged_at="2027-01-02T00:00:00Z")
+    assert "below, is certified at 900,000,000 T, 7.2% below it, as of 2027-01-02." in _headline(
+        site_pages.headline(_with_ring_entries(board, base, below)))
+    close = _ring_entry("close", 1_000_000_000)
+    assert "3.1% above it" in _headline(site_pages.headline(_with_ring_entries(board, base, close)))
+    tie = _ring_entry("tie", 3_464_707_648)
+    assert "baseline-ring, is certified" in _headline(site_pages.headline(_with_ring_entries(board, base, tie)))
+
+
+def test_the_headline_survives_a_board_without_its_entries_or_its_task(board):
+    text = _headline(site_pages.home_page(board))  # no entries at all, and no merge times
+    assert "No entry has passed yet." in text and "is a weaker target" in text and "best entry" not in text
+    only_failed = _headline(site_pages.headline(_with_ring_entries(board, _ring_entry("broken", 1, passed=False))))
+    assert "No entry has passed yet, as of 2026-12-25." in only_failed
+    without = {**board, "tasks": {i: tb for i, tb in board["tasks"].items() if i != site_pages.HEADLINE_TASK}}
+    assert site_pages.headline(without) == "" and "id=headline" not in site_pages.home_page(without)
+
+
 def test_the_home_cards_lead_with_the_plain_sentence(board):
     home = site_pages.home_page(board)
     for tasks, family in PAGES.values():

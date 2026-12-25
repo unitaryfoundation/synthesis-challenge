@@ -64,7 +64,7 @@
     "site/site_fonts.py": "afe9b55519f461ec698e9ca15818a56fc3c8c748fc7cc77348b1d9edf5d50216",
     "site/site_ledger.py": "391eacdfbd1b6ac7a26c6db373d009997a6cc5618e2421802dbaf27e6e2de539",
     "site/site_og_image.py": "b7e0a607d4c6207779876acb4f380ed54eaf497d3fdd0492068b11ad61956d08",
-    "site/site_pages.py": "5acdc2f3cbfc79c9976213cc24e06c3c0fa1a704c7fbffc90c1556ab7a0f38c4",
+    "site/site_pages.py": "65d72f41f5da9f29d13e801e98449524ca70fc7633d66edd713229d3a94a76c6",
     "site/site_problems.py": "e18401e4d57f65112b71471706e40bbc067b48003a3f08c60c6c4f0b11ebc369",
     "site/site_refs.py": "faa19f9ff9144dbf0e042ed96c1a53b8afd5f0cbfc9a2e29725927ad7b0aca80",
     "site/site_render.py": "9e6383721258bd8836242703e19b7936658dba71540d238f3d702256ee7b8eb3"
