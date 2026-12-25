@@ -1302,8 +1302,11 @@ def changes_page(board):
     recs, merged = changes(board), len(board["merged_order"])
     P.append(f"<p>{count(len(recs), 'merge', 'merges')} of {merged} moved the Pareto frontier of a task or a family: "
              "when each merged, no entry listed then was at least as good on every ranked axis. Each figure is followed "
-             "by its change against the best earlier value on that axis alone, among the baselines and the entries merged "
-             "before it, which may be a different entry on each axis. A merge that pushes nothing off the frontier adds "
+             "by its change against an earlier value and the entry that value is from. A significant record is compared "
+             "with its <a href='rules.html#significant-record'>significance witness</a>, the entry the significance rule "
+             "measured it against. Any other entry is compared, on each axis alone, with the lowest value among the "
+             "baselines and the entries merged before it that use no more ancillas, as the board's ancilla cells group "
+             "them, so it may be a different entry on each axis. A merge that pushes nothing off the frontier adds "
              "a new trade-off to it. The level is today's: a record can since have been beaten.</p>"
              "<p><a href='ledger.json'>ledger.json</a> has the same records for every merge, in merge order, and "
              "<a href='feed.xml'>feed.xml</a> the latest 50 merges. Times are when the entry first appeared on "
