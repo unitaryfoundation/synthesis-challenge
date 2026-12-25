@@ -169,8 +169,16 @@ def block_error(blk):
     """(distance of the block's clean-ancilla isometry from e^{-i H_b} tensor |0^m>, up to a phase; its leakage)."""
     gates = [(g[0], tuple(g[1:])) for g in blk.gates]
     S, idx, _ = verify.simulate_isometry(blk.n + blk.m, blk.n, gates)
-    e = verify.phase_invariant_isometry_error(S, idx, local_unitary(blk))
-    return e["achieved_error"], e["ancilla_leakage"]
+    U = local_unitary(blk)
+    e = verify.phase_invariant_isometry_error(S, idx, U)
+    # Any phase gives an upper bound. The verifier's search works on a Gram form that loses digits when the error is
+    # near 1e-8, so the phase of the overlap's trace, with the norm taken directly, is tried as well.
+    W = np.zeros_like(S)
+    W[idx, :] = U
+    phase = np.trace(U.conj().T @ S[idx, :])
+    phase = phase / abs(phase) if abs(phase) > 0 else 1.0
+    direct = float(np.linalg.norm(S - phase * W, ord=2))
+    return min(e["achieved_error"], direct), e["ancilla_leakage"]
 
 
 def masks(p, qubits):
@@ -203,7 +211,8 @@ def certify(entry, task, max_ancillas=10 ** 6):
     blocks = math.fsum(errors[blk][0] + block_slack(blk) for blk, _, _ in entry.placements())
     t1 = time.perf_counter()
     work = certified._Work(task["max_work"])
-    H = {k: c / entry.steps for k, c in certified.hamiltonian(task).items()}
+    scale = 1.0 / entry.steps  # as certify() in verify/certified.py, so that the bound is the same to the last bit
+    H = {k: c * scale for k, c in certified.hamiltonian(task).items()}
     try:
         bound = certified.formula_bound(factor_operators(entry), H, entry.order, work,
                                         certified.hamiltonian_error(task, entry.steps))
@@ -636,8 +645,11 @@ def upgraded(sid, log=print):
     sub = ROOT / "submissions" / sid
     parsed = certified.parse((sub / "circuit.txt").read_text(), sid)
     task, _ = verify.load_task(parsed["task_id"])
-    recipe = json.loads((sub / "submission.json").read_text())["recipe"]
-    entry = upgrade(parsed["formula"], task["model"], b.GridSynth(), recipe["rotation_precision"], task["target_qubits"])
+    recipe = json.loads((sub / "submission.json").read_text()).get("recipe", {})
+    # The entry's own rotation precision, or for an entry without a recipe the largest error of its words.
+    precision = recipe.get("rotation_precision") or max(certified.word_error(w, c) for f in parsed["formula"].factors
+                                                        for _, _, c, w in f)
+    entry = upgrade(parsed["formula"], task["model"], b.GridSynth(), precision, task["target_qubits"])
     cert = certify(entry, task)
     out = {"submission": sid, "spike": cert, "resources": resources(entry), "bytes": len(dumps(task["id"], entry)),
            "committed_resources": certified.resources(parsed["formula"], task["target_qubits"]),
