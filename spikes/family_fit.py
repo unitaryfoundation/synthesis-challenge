@@ -4,7 +4,7 @@
     python spikes/family_fit.py choose <rows> [--freeze]                     the R the criteria pick, frozen in family_fit_weights.json
     python spikes/family_fit.py check <key> [--scored]                       exact errors of a frozen fit, such as heisenberg-B8
     python spikes/family_fit.py tune <key> <model> <member> [...]            RECIPE lines, as paired_rotations.py prints them
-    python spikes/family_fit.py build <key> <model> <out dir> <recipe> ...   one gate list per member
+    python spikes/family_fit.py build <key>[,<key>] <model> <out dir> <recipe> ...   one gate list per member
 
 <model> is heisenberg or hubbard and <variant> is A (one formula for the family, both sizes) or B8, B10 (one per
 scored size). A formula is a palindromic list of R ramps, R even, run as one step over the member's time, on the
@@ -390,8 +390,10 @@ def tune(key, model, labels, log=print):
         paired.tune(FAMILY[model], labels, formula=name)
 
 
-def build(key, model, out, recipe_files):
-    register(key)
+def build(keys, model, out, recipe_files):
+    """The gate list of every member from RECIPE lines; `keys` names the frozen fits they use, comma-separated."""
+    for key in keys.split(","):
+        register(key)
     paired.build(FAMILY[model], out, recipe_files)
 
 
