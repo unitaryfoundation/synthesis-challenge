@@ -1,5 +1,5 @@
 ---
-title: "Issue 317, pilots 1 and 2: Non-Clifford Fusion and halved controlled Trotter steps both verify and both lose to the frontier, by 6 to 8 times and by 25% to 73% in T-count"
+title: "Issue 317, pilots 1 and 2: Non-Clifford Fusion and halved controlled Trotter steps both verify and both lose to the frontier, by 6 to 8 times and by 25% to 57% in T-count"
 date: 2026-12-25
 author: "@MathysRennela"
 task: "lattice-evolution.heisenberg-10q-uncontrolled-t0.11-eps1e-3, lattice-evolution.hubbard-2x2-8q-uncontrolled-t0.26-eps1e-3, molecular-evolution.lih-8q-controlled-t0.63-eps1e-3, lattice-evolution.hubbard-1x4-8q-controlled-t0.28-eps1e-3"
@@ -49,7 +49,8 @@ These criteria were committed on their own, in the first commit of this note, be
 
 - **Code.** `research/kit/ncf.py` and `research/kit/halving.py` build the circuits; `spikes/issue317_pilots.py` scans step counts and tunes the precision; `tests/test_issue317_pilots.py` checks on small systems that each circuit is the product formula it claims (NCF against a direct product of exponentials in its reordered order, the halved circuit against the kit's controlled formula, with its control-0 block the identity to 1e-12).
 - **Read at** `main` commit f568c2d on 2026-12-25. The figures to beat are from `cli/synth.py targets` that day; the best `general` figures are those of `research/OPEN_PROBLEMS.md` (read 2026-12-24).
-- **Formula and regime.** S2 everywhere, fixed before any run. For each circuit only the number of steps and one precision shared by every word were chosen against the task: a few step counts around the least that leaves room, then a log-scale bisection for the loosest precision that passes at 0.98 ε, as the baselines do. Every circuit below is therefore `general`.
+- **Formula and regime.** S2, fixed before any run, except the fourth-order rows of pilot 2, added after review (below). For each circuit only the number of steps and one precision shared by every word were chosen against the task: a few step counts around the least that leaves room, then a log-scale bisection for the loosest precision that passes at 0.98 ε, as the baselines do. Every S2 circuit below is therefore `general`.
+- **Rebuilding a row.** `uv run --frozen python spikes/issue317_pilots.py rows --out-dir DIR` rebuilds every row of the two tables at the precision the tuning kept, held in full in the spike's `ROWS`, and writes each gate list for `cli/synth.py new ... --dry-run`; `--only` picks rows by task, method, formula and steps, such as `--only "hubbard-2x2-8q-uncontrolled-t0.26-eps1e-3 ncf-rzaxis S2 8"`. The precisions in the tables are rounded for reading; a rounded one can give another circuit (3.2e-5 gives 11,972 T on Hubbard 2×2, where the kept 3.223709795470626e-05 gives 11,956).
 - **Receipts.** Every figure in the tables was printed by `cli/synth.py new ... --dry-run --json` on the gate list the spike wrote (`"passed": true` in each), except where a row says otherwise.
 - **Machine.** One process under a 6 GB cap, on a shared machine with a load average near 40.
 
@@ -66,13 +67,15 @@ The grouping, run on the terms in task-file order with w = 4 after the terms the
 | Task | Circuit | Steps | Precision | T-count | T-depth | Ancillas | Error |
 |---|---|---:|---:|---:|---:|---:|---:|
 | Hubbard 2×2 | NCF, axis word + gridsynth per fused unitary | 8 | 3.2e-5 | 11,956 | 11,620 | 0 | 7.29e-4 |
-| Hubbard 2×2 | one gridsynth word per Pauli rotation (the paper's gridsynth baseline) | 7 | 1.1e-5 | 14,834 | 14,470 | 0 | 9.31e-4 |
+| Hubbard 2×2 | one gridsynth word per Pauli rotation (the paper's gridsynth baseline), at NCF's steps | 8 | 1.2e-5 | 15,726 | 15,362 | 0 | 8.00e-4 |
+| Hubbard 2×2 | the same, at its own least passing steps | 7 | 1.1e-5 | 14,834 | 14,470 | 0 | 9.31e-4 |
 | Hubbard 2×2 | the kit's diagonalised commuting groups | 7 | 8.0e-6 | 10,080 | 1,652 | 0 | 9.30e-4 |
 | Hubbard 2×2 | frontier, `submissions/hubbard-2x2-8q-ffft-splitting-word-choice/` | | | 1,568 | 314 | 0 | |
 | Hubbard 2×2 | frontier, `submissions/hubbard-2x2-8q-ffft-hamming-weight/` | | | 1,144 | 313 | 2 | |
 | Hubbard 2×2 | best `general`, `submissions/hubbard-2x2-8q-qiskit-default/` | | | 23,023 | 13,341 | 0 | |
 | Heisenberg 10q | NCF, axis word + gridsynth per fused unitary | 7 | 2.1e-5 | 18,705 | 6,349 | 0 | 8.96e-4 |
-| Heisenberg 10q | one gridsynth word per Pauli rotation | 6 | 6.4e-6 | 24,186 | 18,546 | 0 | 8.40e-4 |
+| Heisenberg 10q | one gridsynth word per Pauli rotation, at NCF's steps | 7 | 1.3e-5 | 26,978 | 20,776 | 0 | 9.26e-4 |
+| Heisenberg 10q | the same, at its own least passing steps | 6 | 6.4e-6 | 24,186 | 18,546 | 0 | 8.40e-4 |
 | Heisenberg 10q | the kit's diagonalised commuting groups | 6 | 6.4e-6 | 16,170 | 2,196 | 0 | 9.27e-4 |
 | Heisenberg 10q | frontier, `submissions/heisenberg-10q-parity-blocks-word-choice/` | | | 2,952 | 507 | 0 | |
 | Heisenberg 10q | best `general`, `submissions/heisenberg-10q-tket-default/` | | | 17,558 | 12,262 | 0 | |
@@ -81,14 +84,15 @@ The grouping, run on the terms in task-file order with w = 4 after the terms the
 
 - **G1** holds: both NCF circuits pass, under every cap (798 and 701 dense ops against caps of 5,500 and 3,500).
 - **G2** fails: the frontier point at 0 ancillas has 7.6 times fewer T gates and 37 times less T-depth on Hubbard 2×2, and 6.3 and 12.5 times on Heisenberg. The dry runs name 5 and 4 dominating entries.
-- **C1** fails: against one gridsynth word per rotation, NCF cuts the T-count by 19.4% on Hubbard 2×2 and 22.7% on Heisenberg, below the 28.5% set in advance; the T-depth falls by 19.7% and 65.8%. The paper reports 57.0% and 65.4% against gridsynth.
+- **C1** holds on Heisenberg and fails on Hubbard 2×2. At the same formula and steps, as the criterion says, NCF cuts the T-count by 24.0% on Hubbard 2×2 (11,956 against 15,726, both 8 steps) and by 30.7% on Heisenberg (18,705 against 26,978, both 7 steps), against the 28.5% set in advance; the T-depth falls by 24.4% and 69.4%. The paper reports 57.0% and 65.4% against gridsynth. The first version of this note judged C1 at different step counts, pairing NCF with the per-term circuit at its own least passing steps (7 and 6), and gave 19.4% and 22.7%; that compared the wrong circuits. Against those circuits NCF still saves 19.4% and 22.7%.
+- **The verdict stays no-go,** and it rests on G2: C1 only measures the paper's claim, and the go needs G2.
 - **Against `general`:** NCF beats the best `general` Hubbard 2×2 entry on both axes (48% fewer T gates). On Heisenberg it has 6.5% more T gates than the TKET entry and half its T-depth, so neither dominates the other. The kit's own commuting groups beat NCF on both tasks on both axes.
 
 **Why it falls short, in order of size.**
 
 - **The board already fuses more.** The Heisenberg frontier applies XX + YY and the field difference of a bond as one controlled single-qubit gate from axis words (`notes/heisenberg-10q-parity-blocks-word-choice.md`), with 73 non-Clifford gates in all where NCF has 253 words. The Hubbard 2×2 frontier diagonalises the hopping with a fermionic Fourier transform. NCF's anticommuting pairs are a weaker form of what these entries already do.
 - **The stand-in synthesiser.** A fused word costs about 78 T gates on Hubbard 2×2 (11,956 T over 145 fused unitaries and 8 rotations), where a gridsynth rotation in the per-term circuit costs 54 at a tighter precision. A synthesiser at 3 log2(1/ε) would make a fused word cost about one rotation word; that would put the Hubbard 2×2 circuit near 7,000 to 7,500 T gates. This is an estimate from the word counts, not a verified figure; it is still 4.5 to 5 times the frontier.
-- **Reordering costs a step.** The grouping pulls together strings that are not neighbours, which changes the product. Its formula error is larger than the task-order product's at the same step count (8.5e-4 against 6.5e-4 at 7 steps on Hubbard 2×2, 6.1e-4 against 4.8e-4 on Heisenberg), so NCF needs one more step on both tasks: 8 against 7, and 7 against 6.
+- **Reordering costs a step.** The grouping pulls together strings that are not neighbours, which changes the product. Its formula error is larger than the task-order product's at the same step count (8.5e-4 against 6.5e-4 at 7 steps on Hubbard 2×2, 6.1e-4 against 4.8e-4 on Heisenberg), so NCF needs one more step on both tasks: 8 against 7, and 7 against 6. That step is why NCF saves 24.0% and 30.7% at equal steps but 19.4% and 22.7% against each circuit at its own least steps.
 - **Depth.** A fused group's Clifford frame spans the qubits of both strings, and the paper's reordering only pulls up groups on disjoint qubits, so on Hubbard 2×2 the T-depth is 97% of the T-count. The kit's diagonalised groups run a whole set of rotations in parallel.
 - **Sizes.** The paper's benchmarks have 12 to 60 qubits and 79 to 16,121 strings, and count error as a per-unitary budget; here a whole 8- or 10-qubit task is checked in the exact norm.
 
@@ -105,6 +109,9 @@ Three variants, all S2 over the kit's greedy commuting groups with gridsynth wor
 | Hubbard 1×4, controlled | halving, whole circuit | 8 | 1.9e-5 | 9,492 | 1,780 | 0 | 8.98e-4 |
 | Hubbard 1×4, controlled | halving, each step on its own | 8 | 9.1e-6 | 14,646 | 2,688 | 0 | 7.27e-4 |
 | Hubbard 1×4, controlled | the kit's controlled rotations | 8 | 1.3e-5 | 11,654 | 2,257 | 0 | 9.61e-4 |
+| Hubbard 1×4, controlled | halving, whole circuit, O4 (added after review) | 1 | 5.5e-5 | 5,854 | 1,092 | 0 | 7.49e-4 |
+| Hubbard 1×4, controlled | halving, whole circuit, S4 (added after review) | 1 | 5.8e-5 | 5,862 | 1,096 | 0 | 9.12e-4 |
+| Hubbard 1×4, controlled | the kit's O4 recipe, controlled rotations (`fieldnotes/2026-12-24-baseline-headroom.md`, not filed) | 1 | 3.2e-5 | 7,108 | 1,349 | 0 | 6.51e-4 |
 | Hubbard 1×4, controlled | frontier, `submissions/hubbard-1x4-8q-dst-splitting-mitm/` | | | 2,520 | 566 | 0 | |
 | Hubbard 1×4, controlled | frontier, `submissions/hubbard-1x4-8q-dst-hamming-weight/` | | | 2,324 | 550 | 1 | |
 | Hubbard 1×4, controlled | best `general`, `submissions/hubbard-1x4-8q-tket-default/` | | | 19,572 | 11,550 | 0 | |
@@ -114,10 +121,17 @@ With exact rotations each variant has exactly the error of the kit's controlled 
 **Verdict: no-go on both tasks; the paper's claim holds.**
 
 - **G1** holds: all circuits pass, under every cap (449 and 491 dense ops for the two `halving` circuits, against caps of 1,500 and 2,500).
-- **G2** fails: the frontier at 0 ancillas has 25% fewer T gates and 64% less T-depth on LiH, and 73% fewer T gates and 68% less T-depth on Hubbard 1×4.
+- **G2** fails: the frontier at 0 ancillas has 25% fewer T gates and 64% less T-depth on LiH, and 73% fewer T gates and 68% less T-depth than the S2 circuit on Hubbard 1×4 (57% and 48% than the fourth-order ones below).
 - **C2** holds: the whole-circuit variant has 209 rotation words on LiH against 204 for the uncontrolled S2 of the same groups and step, and 193 against 176 on Hubbard 1×4. The extra words are the control's phase, the middle factor applied in two halves and the terms applied once, also in two halves. The kit's controlled construction needs two axis words per rotation; against it, the halved circuit has 22.2% (LiH) and 18.6% (Hubbard 1×4) fewer T gates, and 21.4% and 21.1% less T-depth.
 - **Per step or whole circuit:** controlling each step on its own, as the paper's figure draws it, leaves the boundary between steps unmerged (273 words against 193) and costs 54% more T gates on Hubbard 1×4. On LiH, at one step, the two are the same circuit.
 - **Against `general`:** both whole-circuit circuits have about half the T gates of the best `general` entry of their task (9,438 against 19,274, and 9,492 against 19,572), with far less T-depth; the dry runs list 9 and 10 entries each beats. They are still dominated, so by `AGENTS.md` they are not worth filing.
+
+**Added after the review of PR 329.**
+
+- **Fourth order on Hubbard 1×4.** The criteria allow fourth order when S2 needs too many steps, and S2 needs 8 here. The whole-circuit construction on O4 at one step gives 5,854 T gates and T-depth 1,092. That is still dominated: the frontier at 0 ancillas has 57% fewer T gates and 48% less T-depth, so G2 fails again. It has 70% fewer T gates than the best filed `general` entry. It also has 17.6% fewer T gates and 19.0% less T-depth than the kit's unfiled O4 run with controlled rotations (7,108 / 1,349 in `fieldnotes/2026-12-24-baseline-headroom.md`), the same gain as at S2. The S2 row alone understated the method: the halved S2 circuit (9,492 / 1,780) is dominated by that kit O4 run. S4, the fourth order the criteria named ("through its second-order parts"), gives 5,862 T gates and T-depth 1,096 at one step, almost the same circuit cost, and is `general` by the criteria as committed.
+- **Their regime.** O4 at one step is the kit's `general` recipe of `fieldnotes/2026-12-24-baseline-headroom.md`. That note fixed it in advance from held-out chains, and it is applied unchanged here, with only the precision tuned, so the circuit is `general`; it was added after the first measurements, at the review's suggestion. S4 at one step is what the criteria named, so it is `general` without that argument.
+- **The general share on Hubbard 1×4** goes from that note's 46% / 73% to 56% / 81% of the log-factor between the best baseline (17,166 / 16,728) and the frontier.
+- **LiH.** The halved S2 circuit (9,438 / 3,028 / 0) dominates every `general` entry on LiH (the Qiskit, TKET and PyZX defaults) and both baselines, as its dry run lists. On the headroom note's log scale, with the best baseline at 19,688 / 14,998 and the frontier at 7,082 / 1,090, the general share on LiH goes from 2% / 10% to 72% / 61%. For LiH, this supersedes that note's sentence "On the molecular tasks, general methods have not moved at all"; the older note itself is unchanged. On LiH the same O4 recipe is no help: at one step it needs 43,622 T gates by the kit's check, and its receipt fails the task's cap of 1,500 dense ops (2,069). It is still not filed: `submissions/lih-8q-orbrot-duhamel-mitm/` dominates it.
 
 **Why it falls short.**
 
