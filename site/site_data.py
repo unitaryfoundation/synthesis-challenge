@@ -303,6 +303,12 @@ def _read_cached_receipt(cache_path: pathlib.Path, *, circuit_sha: str, vhashes:
 
 
 def _write_cached_receipt(cache_path: pathlib.Path, receipt: dict):
+    """Write one memo file whole or not at all: a temporary file, renamed into place once complete.
+
+    The board job saves the memo even after a failed or timed-out build, so a write cut off midway
+    (the runner's interrupt included) must leave neither a truncated receipt nor its temporary file.
+    A failure to write is not an error: the receipt is just not memoized.
+    """
     cache_path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(dir=str(cache_path.parent), prefix=".tmp-", suffix=".json")
     try:
@@ -310,11 +316,13 @@ def _write_cached_receipt(cache_path: pathlib.Path, receipt: dict):
             json.dump(receipt, fh, indent=1)  # key order is what the pages render
             fh.write("\n")
         os.replace(tmp_name, cache_path)
-    except OSError:
+    except BaseException as exc:
         try:
             os.unlink(tmp_name)
         except OSError:
             pass
+        if not isinstance(exc, OSError):
+            raise
 
 
 def _verify_dir_worker(path_str: str):
