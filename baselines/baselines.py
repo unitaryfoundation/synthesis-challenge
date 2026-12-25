@@ -1400,13 +1400,23 @@ def _formula_slug(order):
     return order if order in SPLITTINGS else f"suzuki{order}"
 
 
-def certified_baseline_id(task, order):
-    return f"baseline-{task['id'].split('.', 1)[1].split('-t')[0]}-{_formula_slug(order)}-certified"
+# Merged entries are immutable, so a certified baseline that a later tuner beats keeps its id and its recipe, and the
+# better one becomes a baseline of its own, with its step count in its id. Each id here maps to the steps it was
+# committed with. The ring's was tuned before PR 327 widened the step window.
+SUPERSEDED_CERTIFIED = {"baseline-heisenberg-ring-100q-suzuki4-certified": 10996}
+
+
+def certified_baseline_id(task, order, steps=None):
+    """The baseline's id; given its steps, a baseline that supersedes a committed one gets its own id."""
+    sid = f"baseline-{task['id'].split('.', 1)[1].split('-t')[0]}-{_formula_slug(order)}-certified"
+    if steps is None or SUPERSEDED_CERTIFIED.get(sid, steps) == steps:
+        return sid
+    return f"{sid.removesuffix('-certified')}-{steps}-steps-certified"
 
 
 def certified_submission(task, suite, formula, recipe, *, source_repository, source_revision):
     """(id, {file name: text}) of a baseline for a task that is checked by a bound."""
-    sid = certified_baseline_id(task, recipe["order"])
+    sid = certified_baseline_id(task, recipe["order"], recipe.get("steps"))
     text = certified.dumps(task["id"], formula)
     env = {
         "schema_version": "0.1.0", "challenge_id": verify.CHALLENGE_ID, "challenge_version": suite["version"],
