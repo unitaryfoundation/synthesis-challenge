@@ -5,6 +5,7 @@
     python spikes/bosonic_task.py tune --name P1 --family split --formula S2 [--merge] [--layer plain]
     python spikes/bosonic_task.py steps --name P1 --family split --formula S4   # the formula's own error by steps
     python spikes/bosonic_task.py report                        # the saved figures, cheapest first
+    python spikes/bosonic_task.py recheck                       # rebuild every saved circuit and verify it again
 
 For fieldnotes/2026-12-25-bosonic-task-pilot.md, whose criteria were fixed before this file was written.
 
@@ -451,6 +452,20 @@ def summary(res, steps, precision, **extra):
             **extra}
 
 
+def rebuild(task, name, e):
+    """The circuit of a saved entry, from its method, steps and precision."""
+    synth, words = b.GridSynth(), e["method"].split()
+    if words[0] == "baselines.tune":
+        return b.build_trotter_circuit(task, synth, steps=e["steps"], precision=e["precision"], variant=words[1],
+                                       small_term_threshold=e.get("small_term_threshold"))
+    layer, ancillas = LAYERS[words[-2]], int(words[-1][3:])
+    if words[0] == "pauli":
+        return pauli_circuit(task, synth, formula=words[2], steps=e["steps"], precision=e["precision"],
+                             layer=layer, ancillas=ancillas)
+    return split_operator_circuit(task, name, synth, formula=words[1], steps=e["steps"], precision=e["precision"],
+                                  merge=words[2] == "merged", layer=layer, ancillas=ancillas)
+
+
 RESULTS = ROOT / "spikes" / "bosonic_results"
 
 
@@ -467,7 +482,7 @@ LAYERS = {"plain": rotations.plain, "paired": rotations.paired, "hamming-weight"
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("command", choices=("instance", "baselines", "tune", "steps", "report"))
+    ap.add_argument("command", choices=("instance", "baselines", "tune", "steps", "report", "recheck"))
     ap.add_argument("--name", default=None, choices=sorted(INSTANCES))
     ap.add_argument("--family", choices=("pauli", "split"), default="split")
     ap.add_argument("--formula", default="S2")
@@ -496,6 +511,21 @@ def main():
                 print(f"  {key:45s} steps={e['steps']:2d} T={e['t_count']:7d} T-depth={e['t_depth']:6d} "
                       f"anc={e['ancillas']} err/eps={e['error'] / EPS:.3f} dense={e['dense_ops']} "
                       f"gates={e['total_gates']} verify={e['verify_seconds']:.1f}s")
+        return
+
+    if args.command == "recheck":
+        for name in names:
+            path = RESULTS / f"{name}.json"
+            if not path.exists():
+                continue
+            task, _, _ = make_task(name)
+            U = verify.target_unitary(task)
+            for key, e in sorted(json.loads(path.read_text()).items()):
+                res = verify_receipt(task, U, rebuild(task, name, e))
+                same = (res["resources"]["t_count"], res["resources"]["t_depth"]) == (e["t_count"], e["t_depth"])
+                print(f"{name} {key:45s} passed={res['passed']} err/eps={res['error']['achieved_error'] / EPS:.3f} "
+                      f"T={res['resources']['t_count']} T-depth={res['resources']['t_depth']} "
+                      f"{'as saved' if same else 'DIFFERS from the saved ' + str((e['t_count'], e['t_depth']))}")
         return
 
     for name in names:
