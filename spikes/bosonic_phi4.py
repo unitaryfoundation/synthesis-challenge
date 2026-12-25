@@ -2,7 +2,7 @@
 
     python spikes/bosonic_phi4.py census [<name> ...]                  terms, spectrum, t by the spectral rule
     python spikes/bosonic_phi4.py steps <name> [--time T]              fewest steps of each formula, exact rotations
-    python spikes/bosonic_phi4.py pauli <name> --order 2|4 [--time T] [--grouping v-first|v-last]
+    python spikes/bosonic_phi4.py pauli <name> --order 2|4 [--time T] [--grouping v-first|v-last] [--paired]
     python spikes/bosonic_phi4.py split <name> --variant plain|fold|lean|paired [--formula S2] [--time T]
                                                 [--limit E] [--out gates.json]
 
@@ -18,7 +18,8 @@ phi = d_phi (j - (N - 1)/2) for j = 0, ..., N - 1 is diagonal, and pi = FT diag(
 d_pi = 2 pi / (N d_phi) and the symmetric Fourier transform FT_jk = exp(2 pi i j (k - (N - 1)/2) / N) / sqrt(N) of
 Klco and Savage (arXiv:1808.10378). Site i is on qubits i nq, ..., i nq + nq - 1, most significant bit first.
 
-`pauli` tunes a Suzuki formula over commuting groups of the Pauli strings of H, as spikes/v03_candidates.py does.
+`pauli` tunes a Suzuki formula over commuting groups of the Pauli strings of H, as spikes/v03_candidates.py does,
+or with `--paired` the same formula with equal rotations paired, so that pairing can be told from the transform.
 `split` tunes a split-operator formula: the potential as Z-string rotations, and each kinetic exponential as a
 Fourier transform, one ZZ rotation per pair of qubits of a site, and the transform back. Its variants:
 
@@ -194,6 +195,44 @@ def model(name, t=None, grouping="v-first"):
     return task, parts
 
 
+def ladder(qubits):
+    return [["CNOT", a, b] for a, b in zip(qubits, qubits[1:])]
+
+
+# --- the Pauli-gadget formula with equal rotations paired ---
+
+def pauli_paired_circuit(task, parts, synth, *, order, steps, precision=None, submission_id="pilot"):
+    """The Suzuki formula of v03_candidates.build over the same groups, with equal rotations of a layer paired.
+
+    Each group is cut into layers of disjoint strings, the strings of equal size first so that they meet in a
+    layer: the kinetic strings of two sites, and the mirrored strings of a link.
+    """
+    n = task["target_qubits"]
+    kept = [[(p, c) for p, c in g if set(p) != {"I"}] for g in parts]
+    layers = [baselines.disjoint_layers(sorted(g, key=lambda term: (-round(abs(term[1]), 9), term[0]))) for g in kept]
+    gates = []
+    for k, dt in baselines.suzuki_schedule(len(kept), task["t"], steps, order):
+        for layer in layers[k]:
+            frame, rotations = [], []
+            for p, c in layer:
+                qubits = [q for q, ch in enumerate(p) if ch != "I"]
+                frame += [g for q in qubits for g in baselines._basis_in(p[q], q)] + ladder(qubits)
+                rotations.append((qubits[-1], 2.0 * c * dt))
+            gates += frame + paired_rotations.rotation_layer(rotations, synth, precision) + baselines._inverse(frame)
+    gates = baselines.peephole_circuit(n, gates)
+    gates = [["RZ", g[1], g[0][1]] if isinstance(g[0], tuple) else g for g in gates]
+    return {"submission_id": submission_id, "task_id": task["id"], "n_qubits": n, "gates": gates}
+
+
+def tune_pauli_paired(task, parts, order, log=print, synth=None):
+    def circuit(task, synth, *, order, grouping, ancillas=None, steps, precision=None, submission_id="pilot"):
+        return pauli_paired_circuit(task, parts, synth, order=order, steps=steps, precision=precision,
+                                    submission_id=submission_id)
+
+    with mock.patch.object(baselines, "suzuki_circuit", circuit):
+        return baselines.tune_suzuki(task, synth or baselines.GridSynth(), order, "paired", log=log)
+
+
 # --- the split-operator circuit ---
 #
 # A circuit is first a list of gates and of layers ("L", [(qubit, angle), ...]) of Rz(angle) = exp(-i angle Z / 2)
@@ -270,10 +309,6 @@ def kinetic_lean(sites, nq, d_phi, tau):
             out += zz(b, c, -qft_angle(b, c) / 2)
         out += [["H", o + b] for o in offsets]
     return out
-
-
-def ladder(qubits):
-    return [["CNOT", a, b] for a, b in zip(qubits, qubits[1:])]
 
 
 def potential_plain(v, tau):
@@ -449,6 +484,7 @@ def main():
     parser.add_argument("--grouping", choices=("v-first", "v-last"), default="v-first")
     parser.add_argument("--formula", default="S2", choices=("S2", "S4", "O4", "BM4"))
     parser.add_argument("--variant", choices=VARIANTS, default="plain")
+    parser.add_argument("--paired", action="store_true", help="for pauli: pair the equal rotations of a layer")
     parser.add_argument("--limit", type=float, help="the largest error allowed, over epsilon (default 0.98)")
     parser.add_argument("--out", help="write the gate list of the tuned circuit here, as JSON")
     args = parser.parse_args()
@@ -465,10 +501,10 @@ def main():
             print(s, flush=True)
         if args.command == "pauli":
             task, parts = model(name, args.time, args.grouping)
-            label = f"{name} pauli {args.grouping} S{args.order}"
+            label = f"{name} pauli {args.grouping} S{args.order}{' paired' if args.paired else ''}"
             print(label + ":", flush=True)
             with mock.patch.object(baselines, "MAX_ERROR_OVER_EPSILON", args.limit or baselines.MAX_ERROR_OVER_EPSILON):
-                best = v03.tune(task, parts, args.order, log=log)
+                best = (tune_pauli_paired if args.paired else v03.tune)(task, parts, args.order, log=log)
         else:
             task, _ = model(name, args.time)
             label = f"{name} split {args.variant} {args.formula}"

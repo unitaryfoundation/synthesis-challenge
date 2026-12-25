@@ -145,3 +145,12 @@ def test_a_synthesised_circuit_passes_the_verifier(variant):
     receipt = verify.verify_circuit(circuit, task=task, U_tgt=verify.target_unitary(task))
     assert receipt["passed"], receipt.get("reason")
     assert receipt["resources"]["ancillas"] == 0
+
+
+def test_the_paired_pauli_formula_is_the_formula_of_the_candidates_spike():
+    name = "phi4-2x2"
+    task, parts = pilot.model(name, t=0.02)
+    exact = pilot.pauli_paired_circuit(task, parts, baselines.ExactRz(), order=2, steps=2)
+    assert pilot.exact_error(task, exact) == pytest.approx(pilot.v03.formula_error(task, parts, 2, 2), rel=1e-6)
+    circuit = pilot.pauli_paired_circuit(task, parts, baselines.GridSynth(), order=2, steps=2, precision=1e-4)
+    assert verify.verify_circuit(circuit, task=task, U_tgt=verify.target_unitary(task))["passed"]
