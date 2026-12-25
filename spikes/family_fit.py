@@ -278,8 +278,8 @@ def fit(model, variant, out, ramps=RAMPS, seconds=math.inf, seed_rows=None, log=
         nested = {f"R-2 fit from {below['start']}": below["ramps"][:R // 2 - 1]} if below else {}
         seed = seeds.get(R)  # the 8-qubit fit at this R, None where it was pruned
         if 10 in sizes and seed and max(seed["worst_error"].values()) > LIMIT:
-            # Nowhere did a 10-qubit draw have a smaller error than the 8-qubit ones, and the safety margin needs
-            # 0.9 of the limit: an R that fails at 8 qubits is not tried at 10.
+            # To save time, an R that fails at 8 qubits is not tried at 10. This assumes 10-qubit errors are the
+            # larger: true on Hubbard, not quite on Heisenberg (see the fieldnote).
             log(f"R={R} skipped: the 8-qubit fit fails, with {max(seed['worst_error'].values()) / LIMIT:.2f} of the limit")
             continue
         if 10 in sizes:
