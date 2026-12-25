@@ -19,7 +19,7 @@
     ".github/workflows/first-commands.yml": "bab6252112c43bc16b9ec581c7bdf8e3f5481a47c5980d0eaf7148bc3ab14d71",
     ".github/workflows/hygiene.yml": "b890c17fa1b9dc04c5aadd2de397643c81e8ae322da031a8239aec6ed27f86aa",
     ".github/workflows/main-health.yml": "725d2d84ac3b3461e8d6c83f4a17d53f784e9b5cdd92cac3815831f1e7354b9b",
-    ".github/workflows/pr-checks.yml": "4cb18a3c5856e26b0e9b0f8daebc941bb3d2a1892475c3f6fcd57d7c3969f46f",
+    ".github/workflows/pr-checks.yml": "4b6ef5747fcddb0cceb0716dc4f3083eb11584a1e17f44c1583012d89c310e50",
     ".github/workflows/pr-diagnosis.yml": "9e16c0030dffd25829fe128d72c8a1c2dd603e68f71f8d49dfb81634bf798b43",
     ".github/workflows/reverify.yml": "be614d6955c1e29fbea6242643a80a2dd00155ea513fbf7b4c83d8359d43df55",
     ".github/workflows/site.yml": "d7f5df60eae623d31ade589f9b74f24534e16281033f34bb8809a88a4a034360",
