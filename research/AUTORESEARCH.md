@@ -42,6 +42,8 @@ uv run --frozen --group dev python research/example.py lattice-evolution.hubbard
 | [`formulas`](kit/formulas.py) | S2, S4, O4, BM4 and orders 6 and 8, your own splitting (`splitting`), and `circuit`, for uncontrolled and controlled tasks |
 | [`rotations`](kit/rotations.py) | gridsynth words, axis words, controlled Rz from two axis words, and layers: `plain`, `paired`, `hamming_weight` |
 | [`errors`](kit/errors.py) | the verifier's error without the receipt, with exact or synthesized rotations |
+| [`ncf`](kit/ncf.py) | Non-Clifford Fusion (arXiv:2510.13573): two or three anticommuting strings conjugated onto one qubit, their rotations merged into one word |
+| [`halving`](kit/halving.py) | a controlled symmetric formula whose second half is directionally controlled, so it needs the rotations of the uncontrolled one (arXiv:2511.13855) |
 
 ```python
 import sys; sys.path.insert(0, "research")
