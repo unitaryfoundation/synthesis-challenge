@@ -568,7 +568,9 @@ def split_terms(terms, grouping):
     couplings. "even-odd": the bonds of a spin chain that start on an even site,
     those that start on an odd site, then the single-qubit terms.
     "even-odd-hopping": the same split of the hopping terms of a Hubbard chain
-    with two qubits per site, then the on-site terms.
+    with two qubits per site, then the on-site terms. "even-odd-ring": "even-odd"
+    for a ring of an even number of sites, with the closing bond between the last
+    site and site 0 among the odd bonds, since it shares site 0 with bond (0, 1).
     """
     def key(p):
         support = [q for q, ch in enumerate(p) if ch != "I"]
@@ -579,6 +581,10 @@ def split_terms(terms, grouping):
             return "XYZ".index(letters.pop())
         if grouping == "even-odd":
             return 2 if len(support) == 1 else support[0] % 2
+        if grouping == "even-odd-ring":
+            if len(p) % 2:
+                raise ValueError("even-odd-ring grouping needs an even number of sites")
+            return 2 if len(support) == 1 else 1 if support == [0, len(p) - 1] else support[0] % 2
         if grouping == "even-odd-hopping":
             return 2 if support[0] // 2 == support[-1] // 2 else (support[0] // 2) % 2
         raise ValueError(f"unknown grouping {grouping!r}")
@@ -1298,7 +1304,8 @@ def run_layered(task_id, groupings, source_revision, out=SUBMISSIONS):
 
 # --- tasks checked by a bound ---
 
-CERTIFIED_GROUPING = {"heisenberg_chain": "even-odd", "hubbard_chain": "even-odd-hopping"}
+CERTIFIED_GROUPING = {"heisenberg_chain": "even-odd", "hubbard_chain": "even-odd-hopping", "heisenberg_ring": "even-odd-ring",
+                      "tfim_grid": "pauli-type"}
 CERTIFIED_EXPANSION = 6  # the order the bound is expanded to; one above the formula's own order is the least useful
 
 
@@ -1348,20 +1355,33 @@ def tune_certified(task, order, grouping, log=print):
             first = first or steps
             estimate = steps * unit.terms() * (3.0 * math.log2(unit.terms() / room) + 4.0)
             candidates.append((estimate, middle, steps, room, unit.terms()))
-            if steps >= first + 8:
+            # The window grows with the step count: at thousands of steps, 8 more leave the words almost no more
+            # room. Below 225 steps it is first + 8, as it has always been.
+            if steps >= first + max(8, first // 25):
                 break
         log(f"    middle={middle}: fewest steps {first}")
     best = None
     for _, middle, steps, room, terms in sorted(candidates)[:2]:
-        lo = math.log10(room / terms)  # every word is within its precision, so this one fits
-        hi, found = lo + 0.6, None
-        for mid in [lo] + [None] * (PRECISION_ROUNDS - 2):
-            mid = 0.5 * (lo + hi) if mid is None else mid
+        def fits(exponent):
             f = certified_formula(task, synth, order=order, grouping=grouping, middle=middle, steps=steps,
-                                  precision=10.0 ** mid)
-            words = math.fsum(certified.word_error(w, c) + certified.WORD_SLACK for fac in f.factors
+                                  precision=10.0 ** exponent)
+            words = math.fsum(certified.word_error(w, c) + certified.word_slack(w) for fac in f.factors
                               for _, _, c, w in fac)
-            if words <= room:
+            return f if words <= room else None
+
+        # Every word is within its precision, so room / terms fits but for the verifier's allowance on each word,
+        # certified.word_slack, which grows with the word. Where that allowance matters (many steps, precise words),
+        # step down until a precision fits, then bisect above it.
+        lo, found = math.log10(room / terms), None
+        for _ in range(PRECISION_ROUNDS * 4):
+            if (f := fits(lo)) is not None:
+                found = (f, 10.0 ** lo)
+                break
+            lo -= 0.02
+        hi = lo + 0.6
+        for _ in range(PRECISION_ROUNDS - 2 if found else 0):
+            mid = 0.5 * (lo + hi)
+            if (f := fits(mid)) is not None:
                 lo, found = mid, (f, 10.0 ** mid)
             else:
                 hi = mid

@@ -45,6 +45,8 @@ uv run --frozen --group dev python research/example.py lattice-evolution.hubbard
 | [`randomised`](kit/randomised.py) | one fixed sample of qDRIFT, or of a formula whose small terms are dropped at random each step |
 | [`swaps`](kit/swaps.py) | a fermionic swap network, for Hamiltonians of Jordan-Wigner hopping, density and number terms |
 | [`phases`](kit/phases.py) | phase folding: the rotations on one parity merged before synthesis, then `synthesize` |
+| [`ncf`](kit/ncf.py) | Non-Clifford Fusion (arXiv:2510.13573): two or three anticommuting strings conjugated onto one qubit, their rotations merged into one word |
+| [`halving`](kit/halving.py) | a controlled symmetric formula whose second half is directionally controlled, so it needs the rotations of the uncontrolled one (arXiv:2511.13855) |
 
 ```python
 import sys; sys.path.insert(0, "research")

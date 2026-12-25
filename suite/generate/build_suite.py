@@ -149,6 +149,57 @@ def heisenberg_1d(n_qubits, J=1.0, fields=HEISENBERG_FIELD):
     return terms
 
 
+def heisenberg_ring(n_qubits, J=1.0, fields=None):
+    """The chain of heisenberg_1d closed into a ring: its terms, then the closing bond between qubits 0 and n - 1.
+
+    The ring of Childs, Maslov, Nam, Ross and Su (PNAS 2018): periodic boundaries, Pauli couplings J and a Z field.
+    The closing bond comes after the chain's 3 (n - 1) bonds and n fields, so the chain's terms keep their order.
+    """
+    terms = heisenberg_1d(n_qubits, J=J, fields=fields)
+    for op in ("X", "Y", "Z"):
+        chars = ["I"] * n_qubits
+        chars[0] = op
+        chars[n_qubits - 1] = op
+        terms.append(("".join(chars), J))
+    return terms
+
+
+def grid_bonds(rows, cols):
+    """Nearest-neighbour bonds (a, b) of an open rows x cols lattice, site (r, c) on qubit r * cols + c.
+
+    Listed in four colours of disjoint bonds: horizontal bonds from an even column, from an odd column, then vertical
+    bonds from an even row, from an odd row. verify/certified.py lays out a factor's rotations in file order, so each
+    colour fills one layer, and a baseline's T-depth is about 7 times less than with the bonds listed site by site.
+    """
+    colours = [[], [], [], []]
+    for r in range(rows):
+        for c in range(cols):
+            q = r * cols + c
+            if c + 1 < cols:
+                colours[c % 2].append((q, q + 1))
+            if r + 1 < rows:
+                colours[2 + r % 2].append((q, q + cols))
+    return [b for colour in colours for b in colour]
+
+
+def tfim_grid(rows, cols, J=1.0, g=3.0):
+    """Transverse-field Ising model on an open rows x cols lattice: H = -J sum_<ab> Z_a Z_b - g sum_a X_a.
+
+    The ZZ couplings come first, in the colours of grid_bonds, then the field in qubit order.
+    """
+    n = rows * cols
+    terms = []
+    for a, b in grid_bonds(rows, cols):
+        chars = ["I"] * n
+        chars[a] = chars[b] = "Z"
+        terms.append(("".join(chars), -J))
+    for q in range(n):
+        chars = ["I"] * n
+        chars[q] = "X"
+        terms.append(("".join(chars), -g))
+    return terms
+
+
 def molecular_data(model):
     """Pauli terms of a committed molecular Hamiltonian, plus the file's SHA-256."""
     path = SUITE / "hamiltonians" / f"{model}.json"
@@ -174,6 +225,22 @@ FAMILY_BUILDERS = {
                                                 t_hop=1.0, U=2.0),
 }
 FAMILY_SECTORS = {"heisenberg_chain": lambda n: None, "hubbard_chain": lambda n: (n // 2, (n // 2) % 2)}  # half filling
+
+
+# The Hamiltonian of a task checked by a bound, from its entry in suite.json: one of the family models at its size,
+# or a model of its own.
+def _tfim_10x10(task):
+    if task["system_qubits"] != 100:
+        raise ValueError("tfim_grid is the 10 x 10 lattice")
+    return tfim_grid(10, 10, J=1.0, g=3.0)
+
+
+BOUND_BUILDERS = {
+    "heisenberg_chain": lambda task: heisenberg_1d(task["system_qubits"], J=1.0, fields=task["field"]),
+    "hubbard_chain": lambda task: FAMILY_BUILDERS["hubbard_chain"]({"size": task["system_qubits"]}),
+    "heisenberg_ring": lambda task: heisenberg_ring(task["system_qubits"], J=1.0, fields=task["field"]),
+    "tfim_grid": _tfim_10x10,
+}
 
 
 def family_tasks(family):
@@ -282,7 +349,7 @@ def write_bound_task(task, suite, out_dir, manifest):
         raise RuntimeError(f"{tid}: a task checked by a bound is uncontrolled and has no ancillas")
     if f"-t{t:g}-" not in tid:
         raise RuntimeError(f"{tid}: the task id does not carry t = {t:g}")
-    terms = FAMILY_BUILDERS[task["model"]]({"size": n, "field": task.get("field")})
+    terms = BOUND_BUILDERS[task["model"]](task)
     bundle = {
         "id": tid, "suite_version": task["suite_version"], "track": task["track"], "role": task["role"],
         "description": task["description"], "scenario": task.get("scenario"), "model": task["model"],
