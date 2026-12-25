@@ -87,6 +87,7 @@ Where two sizes share a cell, 8 qubits come first. For scale: the Heisenberg lea
 | family, variant | 8 qubits: T-count, T-depth | 10 qubits: T-count, T-depth |
 |---|---|---|
 | Heisenberg, leader (`heisenberg-chain-o4-paired-rotations`) | 9,874, 2,769 | 12,794, 2,841 |
+| Heisenberg, A | 6,198, 1,762 (-37.2%, -36.4%) | 8,262, 1,845 (-35.4%, -35.1%) |
 | Heisenberg, B | 6,270, 1,788 (-36.5%, -35.4%) | 8,422, 1,884 (-34.2%, -33.7%) |
 | Hubbard, leader at 8 qubits (`hubbard-chain-bm4-paired-rotations`) | 6,776, 2,638 | 15,698, 4,508 |
 | Hubbard, leader at 10 qubits (`hubbard-chain-o4-paired-rotations`) | 9,120, 3,576 | 13,058, 3,764 |
@@ -95,6 +96,7 @@ Where two sizes share a cell, 8 qubits come first. For scale: the Heisenberg lea
 
 Percentages are against the entry that leads the T-count at that size.
 
+- **Heisenberg, A, by member:** `8q-f1` 6,152, `8q-f2` 6,198, `8q-f3` 6,124; `10q-f1` 8,220, `10q-f2` 7,910, `10q-f3` 8,262. RECEIPT_A_ERRORS The tuner chose 1 step everywhere. Unscored: 2,502 at 4 qubits and UNSCORED_6Q at 6, against 2,626 and 4,450 for the leader.
 - **Heisenberg, B, by member:** `8q-f1` 6,096, `8q-f2` 6,270, `8q-f3` 6,266; `10q-f1` 8,090, `10q-f2` 8,352, `10q-f3` 8,422. Receipt errors 0.80 to 0.98 of epsilon. The tuner chose 1 step everywhere. Unscored: 2,588 at 4 qubits and 4,318 at 6, against 2,626 and 4,450 for the leader.
 - **Hubbard, B:** receipt errors 7.46e-4 at 8 qubits and 9.02e-4 at 10. Unscored: 1,850 at 4 qubits, behind the 1,712 of `hubbard-chain-o4-paired-rotations`, and 4,700 at 6, ahead of the 5,236 of the BM4 entry.
 - **Hubbard, A** passes the verifier on every member, but at 8 qubits it is 16% behind BM4. One formula has to serve both sizes, and the 10-qubit chain needs R = 26 where 8 qubits need 22.
