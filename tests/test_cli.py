@@ -1056,6 +1056,161 @@ def test_check_rz_refuses_a_task_checked_by_a_bound(tmp_path, capsys):
     assert rc == 1 and r["within_epsilon"] is None and "takes a formula" in r["reason"]
 
 
+def test_history_replays_like_the_board_on_the_committed_entries(monkeypatch, capsys):
+    """Every committed entry gets the level, flag, witness and merge place that the board's own load_board gives it.
+
+    The board's receipts come from the same structural figures, so the test compares the replay and the merge order,
+    not the error simulation, which the sweep covers.
+    """
+    import entry_figures
+    import site_data
+    monkeypatch.setattr(synth, "_merged_rev", lambda root: "HEAD")  # the board reads HEAD as well
+    assert synth.main(["history", "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    suite = verify.load_suite()
+    assert [h["target_id"] for h in data["targets"]] == ([t["id"] for t in suite["tasks"]]
+                                                         + [f["id"] for f in suite["families"]])
+    roles = {t["id"]: t["role"] for t in suite["tasks"]}
+    figures = entry_figures.figures(synth._committed_dirs(ROOT), suite)
+    monkeypatch.setattr(site_data.verify, "verify_submission_dir",
+                        lambda d: {"task_role": roles.get(figures[d.name].get("task_id")), **figures[d.name]})
+    board = site_data.load_board(ROOT)
+    seen = set()
+    for h in data["targets"]:
+        tb = (board["families"] if h["kind"] == "family" else board["tasks"])[h["target_id"]]
+        assert h["summary"]["frontier"] == tb["frontier"]
+        assert set(h["summary"]["significance_frontier"]) == set(tb["significance_frontier"])
+        assert [r["submission_id"] for r in h["entries"]] == [e["id"] for e in tb["baselines"] + tb["submissions"]]
+        for r in h["entries"]:
+            e = board["entries"][r["submission_id"]]
+            sig = e["significance"] or {}
+            assert (r["level"], r["board_advancing"], r["witness"], r["advances_by"]) == \
+                (e["level"], e["board_advancing"], sig.get("significance_witness"), sig.get("advances_by", []))
+            assert r["merge_index"] == e.get("merge_index")
+            assert r["training_regime"] == e["envelope"].get("training_regime")
+            seen.add(r["submission_id"])
+        s = h["summary"]
+        assert s["significant_records"] == sum(r["level"] == "significant_record" for r in h["entries"])
+        if h["kind"] == "task":
+            axes = synth._axes(verify.load_task(h["target_id"])[0])
+            general = [e for e in tb["submissions"] if e["envelope"].get("training_regime") == "general"]
+            for key, pool in (("cheapest_baseline", {"baselines": tb["baselines"], "submissions": []}),
+                              ("cheapest_general", {"baselines": [], "submissions": general})):
+                want = {a: e["id"] for a, e in site_data.cheapest_reference(pool, axes).items()}
+                assert {a: p["submission_id"] for a, p in s[key].items()} == want
+    assert seen == set(figures)
+
+
+def test_history_text_unknown_ids_and_a_what_if_replay(capsys):
+    task = "lattice-evolution.hubbard-1x4-8q-controlled-t0.28-eps1e-3"
+    assert synth.main(["history", task]) == 0
+    out = capsys.readouterr().out
+    assert task in out and "significant records" in out and "frontier:" in out and "cheapest baseline:" in out
+    with pytest.raises(SystemExit, match="unknown task or family id"):
+        synth.main(["history", "no-such-task"])
+    with pytest.raises(SystemExit, match="baseline ids only"):
+        synth.main(["history", task, "--without", "not-a-baseline"])
+    assert synth.main(["history", task, "--json"]) == 0
+    (full,) = json.loads(capsys.readouterr().out)["targets"]
+    gone = next(r["submission_id"] for r in full["entries"] if r["baseline"])
+    assert synth.main(["history", task, "--without", gone, "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    (what_if,) = data["targets"]
+    assert what_if["without"] == [gone] and "what-if" in data["note"]
+    assert gone not in [r["submission_id"] for r in what_if["entries"]]
+    assert [r["submission_id"] for r in what_if["entries"] if not r["baseline"]] == \
+        [r["submission_id"] for r in full["entries"] if not r["baseline"]]
+
+
+_SMOKE_RECIPE = '''"""Rebuilds the smoke entry of the test."""
+
+TASK = {task!r}
+
+
+def build(task, b, synth):
+    c = b.build_trotter_circuit(task, synth, steps=12, precision=1e-5, variant="trotter2-gridsynth", submission_id="x")
+    return c["n_qubits"], c["gates"]
+'''
+
+
+def test_start_copies_the_best_frontier_recipe_and_checks_that_it_reproduces(tmp_path, gates, monkeypatch, capsys):
+    root = tmp_path / "repo"
+    (root / "recipes").mkdir(parents=True)
+    monkeypatch.setattr(synth, "ROOT", root)
+    git = _git_in(root)
+    git("init", "-q", "-b", "main")
+    for sid in ("with-recipe", "no-recipe"):
+        assert synth.main(["new", SMOKE, sid, "--gates", str(gates), "--author", "a", "--method", f"how {sid}",
+                           "--training-regime", "general"]) == 0
+    (root / "recipes" / "with-recipe.py").write_text(_SMOKE_RECIPE.format(task=SMOKE))
+    (root / "notes").mkdir()
+    (root / "notes" / "no-recipe.md").write_text("How it was built.\n")
+    git("add", "-A")
+    git("commit", "-q", "-m", "entries")
+    capsys.readouterr()
+
+    work = tmp_path / "work"
+    assert synth.main(["start", SMOKE, str(work)]) == 0
+    out = capsys.readouterr().out
+    assert "reproduced with-recipe byte for byte" in out and "dry run" in out
+    assert sorted(p.name for p in work.iterdir()) == ["README.md", "build.py", "gates.json", "recipe.py"]
+    assert (work / "recipe.py").read_text() == (root / "recipes" / "with-recipe.py").read_text()
+    readme = (work / "README.md").read_text()
+    assert "submissions/with-recipe/" in readme and "how with-recipe" in readme and "--gates" in readme
+    assert not (root / "submissions" / "with-recipe" / "gates.json").exists()
+
+    # build.py runs on its own and writes the gate list `new` takes; the copy is a duplicate until it changes.
+    (work / "gates.json").unlink()
+    subprocess.run([sys.executable, str(work / "build.py")], check=True, capture_output=True)
+    assert synth.main(["new", SMOKE, "my-entry", "--gates", str(work / "gates.json"), "--author", "a",
+                       "--method", "m", "--training-regime", "general", "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "duplicate: byte-identical to" in out and "with-recipe" in out
+
+    with pytest.raises(SystemExit, match="not an empty folder"):
+        synth.main(["start", SMOKE, str(work)])
+    with pytest.raises(SystemExit, match="no recipe under recipes/; notes/no-recipe.md"):
+        synth.main(["start", SMOKE, "no-recipe", str(tmp_path / "other")])
+    with pytest.raises(SystemExit, match="not a committed entry"):
+        synth.main(["start", SMOKE, "nothing-here", str(tmp_path / "other")])
+    with pytest.raises(SystemExit, match="usage"):
+        synth.main(["start", SMOKE, "a", "b", "c"])
+    with pytest.raises(SystemExit, match="single tasks"):
+        synth.main(["start", "lattice-evolution.hubbard-chain-t0.97-eps1e-3", str(tmp_path / "other")])
+
+    # A recipe that no longer reproduces its entry is reported, not trusted.
+    (root / "recipes" / "with-recipe.py").write_text(_SMOKE_RECIPE.format(task=SMOKE).replace("steps=12", "steps=13"))
+    assert synth.main(["start", SMOKE, "with-recipe", str(tmp_path / "stale")]) == 1
+    assert "does not rebuild submissions/with-recipe/circuit.txt" in capsys.readouterr().out
+    assert synth.main(["start", SMOKE, "with-recipe", str(tmp_path / "copy-only"), "--no-check"]) == 0
+    assert not (tmp_path / "copy-only" / "gates.json").exists()
+
+
+def test_start_says_so_when_no_frontier_entry_has_a_recipe(tmp_path, gates, monkeypatch, capsys):
+    monkeypatch.setattr(synth, "ROOT", tmp_path)
+    git = _git_in(tmp_path)
+    git("init", "-q", "-b", "main")
+    assert synth.main(["new", SMOKE, "bare", "--gates", str(gates), "--author", "a", "--method", "m",
+                       "--training-regime", "general"]) == 0
+    git("add", "-A")
+    git("commit", "-q", "-m", "entry")
+    capsys.readouterr()
+    assert synth.main(["start", SMOKE, str(tmp_path / "work")]) == 1
+    out = capsys.readouterr().out
+    assert "No frontier entry" in out and "bare" in out and "no note" in out
+    assert not (tmp_path / "work").exists()
+
+
+def test_recipe_input_round_trips_a_formula(tmp_path):
+    import certified
+    task, _ = verify.load_task("lattice-evolution.heisenberg-chain-100q-t0.4-eps1e-3")
+    text = (ROOT / "submissions" / "baseline-heisenberg-chain-100q-bm4-certified" / "circuit.txt").read_text()
+    name, data = synth.recipe_input(certified.parse(text, "circuit.txt")["formula"])
+    path = tmp_path / name
+    path.write_text(json.dumps(data))
+    assert name == "formula.json" and synth._input_text(task, path) == text
+
+
 @pytest.fixture
 def submit_repo(tmp_path, gates, monkeypatch):
     """A checkout whose origin is this repository, with an entry written but not committed on main.

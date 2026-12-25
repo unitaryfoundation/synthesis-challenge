@@ -1,0 +1,34 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.3.0",
+ "track_id": "molecular-evolution",
+ "task_ids": [
+  "molecular-evolution.n2-stretched-10q-uncontrolled-t0.64-eps1e-3@0.3.0"
+ ],
+ "submission_id": "n2-stretched-10q-fitted-multirate-pairs",
+ "authors": [
+  "@MathysRennela"
+ ],
+ "method": {
+  "name": "one symmetric multirate step, 124 angles fitted to the task's unitary, equal rotations paired into parity-controlled gates, gridsynth words",
+  "tags": [
+   "trotter-product",
+   "commuting-groups",
+   "multirate",
+   "rotation-merging"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "sha256": "5dd399bb9993fda7d56021c3794fac2f5f5a42cb4a140bdc33054a8eb372e2c9"
+ },
+ "provenance": {
+  "source_repository": "https://github.com/unitaryfoundation/synthesis-challenge",
+  "source_revision": "f568c2d1d8fa21b37c4c220a5752d85c6ff56ac8",
+  "agent_model": "DeepSeek V4.1 Flash",
+  "agent_harness": "OpenCode"
+ },
+ "training_regime": "instance_specific"
+}

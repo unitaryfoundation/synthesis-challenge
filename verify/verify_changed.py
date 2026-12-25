@@ -23,7 +23,10 @@ Exit codes:
   1    a submission failed verification, or git cannot list the change (fails closed)
   124  verification was interrupted by a time limit (infrastructure failure, not an invalid entry)
 
-Receipts go to --out-dir as <id>.receipt.json.
+Receipts go to --out-dir as <id>.receipt.json. For each added entry that passes,
+except a new baseline judged on its circuit alone, <id>.summary.json goes next
+to it: its figures on every ranked axis and the entries that match or beat it.
+pr-checks.yml uploads the directory, and pr-diagnosis.yml posts the summaries.
 """
 
 import argparse
@@ -132,6 +135,19 @@ def matched_or_beaten_by(receipt, submissions_dir):
         if frontier.weakly_dominates(frontier.vector({"resources": resources}), mine):
             found.append(path.parent.name)
     return found
+
+
+def pr_summary(receipt, better):
+    """What the pull request's comment shows of a passed receipt: its figures at each size, and `better`."""
+    sizes = receipt["sizes"] if "sizes" in receipt else [{"size": None, "scored": True,
+                                                           "resources": receipt["resources"]}]
+    return {
+        "submission_id": receipt["submission_id"],
+        "target": receipt["family_id"] if "sizes" in receipt else receipt["task_id"],
+        "sizes": [{"size": s["size"], "scored": bool(s["scored"]),
+                   "figures": {a: s["resources"][a] for a in frontier.objectives(s["resources"])}} for s in sizes],
+        "matched_or_beaten_by": list(better),
+    }
 
 
 def _families_matching_or_beating(receipt, submissions_dir):
@@ -254,8 +270,8 @@ def main(argv=None):
     try:
         for n, (sid, res) in enumerate(_receipts(root, ids, jobs, circuits, check, **kw), 1):
             done, current = n, ids[min(n, len(ids) - 1)]  # the one a timeout from here on interrupts
-            if args.out_dir:
-                out = pathlib.Path(args.out_dir)
+            out = pathlib.Path(args.out_dir) if args.out_dir else None
+            if out:
                 out.mkdir(parents=True, exist_ok=True)
                 (out / f"{sid}.receipt.json").write_text(json.dumps(res, indent=1) + "\n")
             if res["passed"]:
@@ -263,6 +279,8 @@ def main(argv=None):
                       + (" (a new baseline: circuit only, the tests job checks its submission.json)"
                          if sid in circuits else ""), flush=True)
                 better = [] if args.all or sid in circuits else matched_or_beaten_by(res, verify.ROOT / "submissions")
+                if out and not args.all and sid not in circuits:
+                    (out / f"{sid}.summary.json").write_text(json.dumps(pr_summary(res, better), indent=1) + "\n")
                 if better:
                     print(f"::warning::{sid} is valid but would not move the frontier: {', '.join(better)} already "
                           "match or beat it on T-count, T-depth and ancillas", flush=True)

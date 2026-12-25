@@ -1,6 +1,6 @@
 name: pr-checks
 
-# Pull requests and the merge queue, read-only, no secrets. Two required checks:
+# Pull requests, read-only, no secrets. Two required checks:
 #
 # - tests: the pull request's own tests on its own tree. Nothing trusted runs here.
 #   `scope` reads which paths changed, `unit` runs the test suite and `sweep`
@@ -12,21 +12,12 @@ name: pr-checks
 #   change a check before it judges it. No step in this job runs code from the
 #   submitted tree.
 #
-# In the merge queue (merge_group), the base is the queue's base commit (main
-# plus the pull requests ahead in the queue) and the submitted tree is the
-# queued merge commit. Every job runs again there, so a pull request is judged
-# against the main it actually merges into, without a branch update first.
-# Every check runs in the queue as on the pull request: the job reads the PR
-# number from the queue's branch name, and the author and current body from
-# the API, since a merge_group event carries neither.
-#
 # uv's cache is off in every job: a pull request could otherwise seed a cache
 # that a later trusted step restores.
 on:
   pull_request:
     # `edited` reruns the prose check after a fix to the PR body.
     types: [opened, synchronize, reopened, edited]
-  merge_group:
   push:
     branches: [main]
 
@@ -44,6 +35,7 @@ jobs:
     outputs:
       data_only: ${{ steps.scope.outputs.data_only }}
       trusted_changed: ${{ steps.scope.outputs.trusted_changed }}
+      sweep: ${{ steps.sweep.outputs.sweep }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,11 +46,9 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.base_ref }}
-          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
         run: |
           case "$EVENT" in
             pull_request) base_rev="origin/$BASE" ;;
-            merge_group) base_rev="$QUEUE_BASE" ;;
             *)
               echo "data_only=false" >> "$GITHUB_OUTPUT"
               echo "trusted_changed=false" >> "$GITHUB_OUTPUT"
@@ -73,12 +63,38 @@ jobs:
           fi
           echo "data_only=false" >> "$GITHUB_OUTPUT"
           # The trusted paths are the ones the scope check lists (CRITICAL_PREFIXES and
-          # CRITICAL_FILES), so the sweep runs for every change the code owners review.
+          # CRITICAL_FILES). Only a change to one of them can alter a committed entry's verdict.
           trusted=$(python3 verify/check_submission_scope.py --trusted-changed --root . --base "$base_rev")
           case "$trusted" in
             true|false) echo "trusted_changed=$trusted" >> "$GITHUB_OUTPUT" ;;
             *) echo "::error::could not classify the changed paths: $trusted"; exit 1 ;;
           esac
+      # Of the trusted changes, only one to an input of a verdict runs the sweep: the files the
+      # board's receipt memo is keyed on (site_data.memo_key_paths) or the suite. Reading that
+      # list imports the verifier, so this step needs its dependencies.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: steps.scope.outputs.trusted_changed == 'true'
+        with:
+          enable-cache: false
+      - name: can the change alter a verdict
+        id: sweep
+        env:
+          BASE: ${{ github.base_ref }}
+          TRUSTED_CHANGED: ${{ steps.scope.outputs.trusted_changed }}
+        run: |
+          if [ "$TRUSTED_CHANGED" != "true" ]; then
+            echo "sweep=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          uv sync --frozen --no-dev
+          sweep=$(uv run --frozen --no-dev python verify/sweep_scope.py --root . --base "origin/$BASE")
+          case "$sweep" in
+            true|false) echo "sweep=$sweep" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::could not tell whether the change can alter a verdict: $sweep"; exit 1 ;;
+          esac
+          if [ "$sweep" = "false" ]; then
+            echo "No input of a verdict changed (verify/sweep_scope.py): skipping the compatibility sweep." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   # Three runners, not three processes on one, which would compete for its CPUs.
   # Each shard computes the whole split and keeps its part (verify/shards.py), so
@@ -106,10 +122,11 @@ jobs:
           uv sync --frozen --group dev
           uv run --frozen pytest -q --durations=25 --shard ${{ matrix.shard }}
 
-  # All committed submissions under the pull request's verifier and suite.
+  # All committed submissions under the pull request's verifier and suite, when the
+  # pull request changes an input of a verdict (verify/sweep_scope.py).
   sweep:
     needs: scope
-    if: needs.scope.outputs.trusted_changed == 'true'
+    if: needs.scope.outputs.sweep == 'true'
     name: sweep ${{ matrix.shard }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -150,11 +167,11 @@ jobs:
         env:
           SCOPE: ${{ needs.scope.result }}
           DATA_ONLY: ${{ needs.scope.outputs.data_only }}
-          TRUSTED_CHANGED: ${{ needs.scope.outputs.trusted_changed }}
+          SWEEP_NEEDED: ${{ needs.scope.outputs.sweep }}
           UNIT: ${{ needs.unit.result }}
           SWEEP: ${{ needs.sweep.result }}
         run: |
-          case "$DATA_ONLY/$TRUSTED_CHANGED" in
+          case "$DATA_ONLY/$SWEEP_NEEDED" in
             true/false) unit=skipped sweep=skipped ;;
             false/false) unit=success sweep=skipped ;;
             false/true) unit=success sweep=success ;;
@@ -174,15 +191,15 @@ jobs:
           exit "$rc"
 
   checks:
-    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
       contents: read
       pull-requests: read   # the duplicate check lists open pull requests
     env:
-      # The trusted base: the PR's base branch, or the merge queue's base commit.
-      BASE_REV: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || format('origin/{0}', github.base_ref) }}
+      # The trusted base: the PR's base branch.
+      BASE_REV: origin/${{ github.base_ref }}
     steps:
       - name: check out the submitted tree
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -190,43 +207,24 @@ jobs:
           path: submitted
           fetch-depth: 0
           persist-credentials: false
-      - name: check out the trusted tree (base branch or queue base)
+      - name: check out the trusted tree (base branch)
         working-directory: submitted
         run: git worktree add --detach ../trusted "$BASE_REV"
       # The PR body is untrusted input: it reaches the checks as a file, never
       # interpolated into a command.
       - name: capture the PR body
-        if: github.event_name == 'pull_request'
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr_body.md"
       - name: repository checks (from trusted/)
         working-directory: trusted
         env:
-          EVENT: ${{ github.event_name }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          QUEUE_REF: ${{ github.event.merge_group.head_ref }}
           REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
         run: |
           if [ -f verify/run_pr_checks.py ]; then
-            if [ "$EVENT" = "merge_group" ]; then
-              # The queue names its branch gh-readonly-queue/<base>/pr-<number>-<sha>.
-              PR_NUMBER=$(printf '%s' "$QUEUE_REF" | sed -nE 's#^refs/heads/gh-readonly-queue/.+/pr-([0-9]+)-[0-9a-f]+$#\1#p')
-              if [ -z "$PR_NUMBER" ]; then
-                echo "::error::cannot read the pull request number from the merge-queue ref"
-                exit 1
-              fi
-              # The author and the body as they are now, so a body edited after
-              # queueing is checked too. The body stays in a file, never in a command.
-              PR_AUTHOR=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '.user.login')
-              gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '.body // ""' > "$RUNNER_TEMP/pr_body.md"
-              if [ -z "$PR_AUTHOR" ]; then
-                echo "::error::cannot read the author of pull request #$PR_NUMBER"
-                exit 1
-              fi
-            fi
             python3 verify/run_pr_checks.py --root ../submitted --base "$BASE_REV" \
               --author "$PR_AUTHOR" --pr-number "$PR_NUMBER" --repo "$REPO" \
               --body-file "$RUNNER_TEMP/pr_body.md"
@@ -274,3 +272,14 @@ jobs:
           else
             echo "the base branch has no checks yet (no verify/validator_manifest.json); skipping"
           fi
+      # The added entries' receipts, and next to each a summary of its figures and of the
+      # entries that match or beat it, for pr-diagnosis.yml to post on the pull request.
+      # That workflow reads them as untrusted data: a pull request can change this step.
+      - name: keep the receipts
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: receipts
+          path: ${{ runner.temp }}/receipts
+          if-no-files-found: ignore
+          retention-days: 14

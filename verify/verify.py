@@ -1351,7 +1351,8 @@ def _certified_receipt(formula, task, suite, t0, *, submission_id, task_digest, 
             "statement": (
                 "the declared product formula, with each rotation compiled as its declared Clifford+T word, is within "
                 "epsilon of the pinned target unitary in the phase-invariant spectral norm, by a commutator bound "
-                "computed in complex128 with an empirical rounding allowance (not a proven rounding bound)"
+                "computed in doubles with an allowance that bounds its rounding error, given round-to-nearest "
+                "arithmetic and a cos and sin within an ulp"
                 if passed else None
             ),
         },

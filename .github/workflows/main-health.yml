@@ -41,6 +41,7 @@ jobs:
           sparse-checkout: |
             verify/main_health_issue.py
             verify/pr_diagnosis_comment.py
+            verify/frontier.py
           sparse-checkout-cone-mode: false
       - name: open, update or close the tracking issue
         env:

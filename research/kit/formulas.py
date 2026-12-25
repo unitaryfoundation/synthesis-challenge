@@ -69,6 +69,50 @@ def exponential(group, t, synth, precision, *, layer=rotations.plain, ancillas=(
     return gates + undo
 
 
+def options(task, *, layer=rotations.plain, ancillas=0):
+    """The keyword arguments of `exponential` for this task: offset, control, layer and ancillas."""
+    if task.get("check") == "bound":
+        raise ValueError("a task checked by a bound takes a formula, not a circuit: see certified_formula in baselines")
+    controlled, n = bool(task["controlled"]), task["target_qubits"]
+    if controlled and (ancillas or layer is not rotations.plain):
+        raise ValueError("a controlled task uses rotations.controlled, without ancillas")
+    return {"layer": layer, "ancillas": range(n, n + ancillas), "offset": int(controlled),
+            "control": 0 if controlled else None}
+
+
+def opening(task, synth, precision, **kw):
+    """The gates every circuit starts with: the identity term's phase on the control, and the conserved terms once."""
+    t, gates = float(task["t"]), []
+    if task["controlled"]:  # the identity term is a phase of the |1> branch
+        identity = math.fsum(c for p, c in task["terms"] if set(p) == {"I"})
+        gates += rotations.plain([(0, -identity * t)], synth, precision)
+    once, _ = grouping.partition(task)
+    if once:
+        gates += exponential(once, t, synth, precision, **kw)
+    return gates
+
+
+def finish(task, gates, ancillas=0):
+    """The verifier's circuit of a gate list, after the kit's peephole pass, with exact rotations as RZ gates."""
+    n = task["target_qubits"] + ancillas
+    gates = b.peephole_circuit(n, gates)
+    gates = [["RZ", g[1], g[0][1]] if isinstance(g[0], tuple) else g for g in gates]
+    return {"task_id": task["id"], "n_qubits": n, "gates": gates}
+
+
+def product(task, factors, synth, precision=None, *, layer=rotations.plain, ancillas=0):
+    """The circuit of exp(-i dt_k G_k) for [(group G_k, dt_k), ...] in time order, after `opening`.
+
+    Each G_k is a commuting list of (Pauli string, coefficient). The conserved single-qubit terms are in `opening`,
+    so the factors must leave them out. Any schedule fits here: a formula's, a random sample's, a hand-made one.
+    """
+    kw = options(task, layer=layer, ancillas=ancillas)
+    gates = opening(task, synth, precision, **kw)
+    for group, dt in factors:
+        gates += exponential(group, dt, synth, precision, **kw)
+    return finish(task, gates, ancillas)
+
+
 def circuit(task, synth, *, formula, steps, precision=None, groups=None, layer=rotations.plain, ancillas=0):
     """The circuit of `steps` steps of `formula`, for an uncontrolled or controlled task.
 
@@ -76,23 +120,8 @@ def circuit(task, synth, *, formula, steps, precision=None, groups=None, layer=r
     Conserved single-qubit terms are applied once and are never part of `groups`. `layer` is one of
     the layouts in rotations.py; a controlled task has its own and takes no other.
     """
-    if task.get("check") == "bound":
-        raise ValueError("a task checked by a bound takes a formula, not a circuit: see certified_formula in baselines")
-    controlled, t, n = bool(task["controlled"]), float(task["t"]), task["target_qubits"]
-    if controlled and (ancillas or layer is not rotations.plain):
-        raise ValueError("a controlled task uses rotations.controlled, without ancillas")
-    once, greedy = grouping.partition(task)
+    options(task, layer=layer, ancillas=ancillas)  # refuses what does not fit before any work
+    _, greedy = grouping.partition(task)
     groups = greedy if groups is None else groups
-    kw = {"layer": layer, "ancillas": range(n, n + ancillas), "offset": int(controlled),
-          "control": 0 if controlled else None}
-    gates = []
-    if controlled:  # the identity term is a phase of the |1> branch
-        identity = math.fsum(c for p, c in task["terms"] if set(p) == {"I"})
-        gates += rotations.plain([(0, -identity * t)], synth, precision)
-    if once:
-        gates += exponential(once, t, synth, precision, **kw)
-    for k, dt in schedule(len(groups), t, steps, formula):
-        gates += exponential(groups[k], dt, synth, precision, **kw)
-    gates = b.peephole_circuit(n + ancillas, gates)
-    gates = [["RZ", g[1], g[0][1]] if isinstance(g[0], tuple) else g for g in gates]
-    return {"task_id": task["id"], "n_qubits": n + ancillas, "gates": gates}
+    factors = [(groups[k], dt) for k, dt in schedule(len(groups), float(task["t"]), steps, formula)]
+    return product(task, factors, synth, precision, layer=layer, ancillas=ancillas)

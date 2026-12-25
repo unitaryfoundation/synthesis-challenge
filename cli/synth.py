@@ -3,6 +3,8 @@
     python cli/synth.py tasks [--json]
     python cli/synth.py frontier <task-id> [--json]
     python cli/synth.py targets [<task-id>] [--json]
+    python cli/synth.py history [<task-or-family-id>] [--without <baseline-id>] [--json]
+    python cli/synth.py start <task-id> [<entry-id>] <folder> [--no-check]
     python cli/synth.py recent [--limit N] [--json]
     python cli/synth.py negatives [--task <task-id>] [--json]
     python cli/synth.py import-qasm <file.qasm> [--out gates.json]
@@ -34,6 +36,7 @@ import json
 import pathlib
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -426,14 +429,21 @@ def significance_points(task_id, entries):
 
     Replays the entries in merge order, as the board does (see verify/frontier.py).
     """
-    site_data = _site_data()
     task, _ = verify.load_task(task_id)
     entries = [{**e, "task_role": task["role"]} for e in entries]
-    order = {sid: i for i, sid in enumerate(site_data._git_added_order(ROOT))}
-    merged = sorted((e for e in entries if not e["baseline"]),
-                    key=lambda e: (order.get(e["submission_id"], len(order)), e["submission_id"]))
+    merged = _merge_sorted(entries, _site_data()._git_added_order(ROOT))
     _, points = frontier.replay([e for e in entries if e["baseline"]], merged, verify.load_suite()["significance_bar"])
     return frontier.board_order(points)
+
+
+def _merge_sorted(entries, order):
+    """The entries that are not baselines, in merge order as the board sorts them (site/site_data.py, load_board).
+
+    `order` lists ids oldest first, from main's first-parent history; an id it lacks goes last, by id.
+    """
+    index = {sid: i for i, sid in enumerate(order)}
+    return sorted((e for e in entries if not e["baseline"]),
+                  key=lambda e: (index.get(e["submission_id"], len(index)), e["submission_id"]))
 
 
 def targets(entries, points, max_ancillas, bar):
@@ -499,6 +509,309 @@ def cmd_targets(args):
             for b in cell["significant"]:
                 print(f"      {letter}<={b[f'max_{count}']:>6,}  D<={b[f'max_{depth}']:>6,}  against {b['witness']}"
                       + ("" if b["sure"] else "  (and move the frontier)"))
+    return 0
+
+
+def _training_regime(root, sid):
+    """What an entry's submission.json declares as its training regime, or None."""
+    try:
+        env = json.loads((pathlib.Path(root) / "submissions" / sid / verify.ENVELOPE_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return env.get("training_regime") if isinstance(env, dict) else None
+
+
+def merge_indexes(root, suite, order):
+    """{id: place in merge order} for every committed entry that is not a baseline, counted as the board counts."""
+    ids = [{"submission_id": d.name, "baseline": d.name in suite["baselines"]} for d in _committed_dirs(root)]
+    return {e["submission_id"]: i for i, e in enumerate(_merge_sorted(ids, order))}
+
+
+def history(target_id, entries, merge_index, suite, *, root=ROOT, without=()):
+    """Every entry of one task or family with its level, replayed in merge order by the board's `frontier.replay`.
+
+    `entries` are the target's committed entries, from `_by_target`, and `merge_index` comes from `merge_indexes`.
+    As on the board (site/site_data.py, load_board), the baselines go in by id, the other entries in merge order,
+    and a baseline is a record when it is on the final frontier. The baselines in `without` are left out: a
+    what-if replay for testing a rule, never an input to the board.
+    """
+    family = next((f for f in suite.get("families", []) if f["id"] == target_id), None)
+    role = family["role"] if family else verify.load_task(target_id)[0]["role"]
+    entries = [{**e, "task_role": role} for e in entries]
+    bases = sorted((e for e in entries if e["baseline"] and e["submission_id"] not in without),
+                   key=lambda e: e["submission_id"])
+    subs = sorted((e for e in entries if not e["baseline"]), key=lambda e: merge_index[e["submission_id"]])
+    levels, sig_frontier = frontier.replay(bases, subs, suite["significance_bar"])
+    final = frontier.pareto_frontier(bases + subs)
+    on_frontier = {e["submission_id"] for e in final}
+    regime = {e["submission_id"]: _training_regime(root, e["submission_id"]) for e in bases + subs}
+    rows = []
+    for e in bases + subs:
+        sid = e["submission_id"]
+        lv = None if e["baseline"] else levels[sid]
+        rows.append({
+            "submission_id": sid,
+            "baseline": e["baseline"],
+            "merge_index": None if e["baseline"] else merge_index[sid],
+            "training_regime": regime[sid],
+            **({"sizes": e["sizes"]} if "sizes" in e else _figures(e)),
+            "level": lv["level"] if lv else ("record" if sid in on_frontier else "valid"),
+            "board_advancing": bool(lv and lv["board_advancing"]),
+            "witness": lv["significance_witness"] if lv else None,
+            "advances_by": lv["advances_by"] if lv else [],
+            "witnesses": lv.get("witnesses", {}) if lv else {},
+            **({"advances_at": lv["advances_at"]} if lv and "advances_at" in lv else {}),
+            "reason": lv["reason"] if lv else None,
+        })
+    merged = [r for r in rows if not r["baseline"]]
+    significant = [r for r in merged if r["level"] == "significant_record"]
+    summary = {
+        "entries": len(merged),
+        "baselines": len(bases),
+        "significant_records": len(significant),
+        "significant_records_general": sum(r["training_regime"] == "general" for r in significant),
+        "entries_general": sum(r["training_regime"] == "general" for r in merged),
+        "frontier": [e["submission_id"] for e in frontier.board_order(final)],
+        "significance_frontier": [e["submission_id"] for e in frontier.board_order(sig_frontier)],
+    }
+    if family is None:
+        # The comparison the board prints beside the frontier, from its own helper; it ranks nothing.
+        axes = _axes(verify.load_task(target_id)[0])
+        site_data = _site_data()
+
+        def cheapest(pool):
+            board = {"baselines": [], "submissions": [{"receipt": e, "baseline": e["baseline"],
+                                                       "envelope": {"training_regime": regime[e["submission_id"]]}}
+                                                      for e in pool]}
+            return {a: {"submission_id": e["receipt"]["submission_id"], **_figures(e["receipt"])}
+                    for a, e in site_data.cheapest_reference(board, axes).items()}
+        summary["cheapest_baseline"] = cheapest(bases)
+        summary["cheapest_general"] = cheapest([e for e in subs if regime[e["submission_id"]] == "general"])
+    return {"target_id": target_id, "kind": "family" if family else "task", "role": role,
+            **({"without": sorted(without)} if without else {}), "entries": rows, "summary": summary}
+
+
+def _history_figures(r):
+    """An entry's ranked figures on one line: for a family, at each scored size."""
+    if "sizes" not in r:
+        return _columns({"resources": r})
+    return "  ".join(f"{s['size']}q {_columns(s)}" for s in r["sizes"] if s["scored"])
+
+
+def cmd_history(args):
+    suite = verify.load_suite()
+    families = [f["id"] for f in suite.get("families", [])]
+    wanted = [t["id"] for t in suite["tasks"]] + families
+    if args.task_id:
+        if args.task_id not in wanted:
+            sys.exit(f"unknown task or family id: {args.task_id} (see `synth.py tasks`)")
+        wanted = [args.task_id]
+    without = set(args.without)
+    unknown = sorted(without - set(suite["baselines"]))
+    if unknown:
+        sys.exit(f"--without takes baseline ids only, not: {', '.join(unknown)}")
+    root = pathlib.Path(ROOT)
+    rev = _merged_rev(root)
+    warnings = _history_warnings(root, rev)
+    for w in warnings:
+        print(f"warning: {w}", file=sys.stderr)
+    order, _ = _site_data()._git_submission_history(root, rev)
+    index = merge_indexes(root, suite, order)
+    by_target = _by_target(root, suite, wanted)
+    result = [history(t, by_target[t], index, suite, root=root, without=without) for t in wanted]
+    note = LOCAL_NOTE + ("; --without gives a what-if replay, which the board never uses" if without else "")
+    if args.json:
+        print(json.dumps({"significance_bar": suite["significance_bar"], "note": note, "warnings": warnings,
+                          "targets": result}, indent=1))
+        return 0
+    print(f"({note})")
+    for h in result:
+        s = h["summary"]
+        print(f"\n{h['target_id']} ({h['kind']}, {h['role']})"
+              + (f", without {', '.join(h['without'])}" if h.get("without") else ""))
+        if not h["entries"]:
+            print("  (no entries)")
+        for r in h["entries"]:
+            place = "base" if r["baseline"] else f"#{r['merge_index'] + 1:>3}"  # numbered from 1, as on the board
+            print(f"  {place}  {r['submission_id']}  ({'baseline' if r['baseline'] else r['training_regime'] or 'regime not declared'})")
+            level = r["level"].replace("_", " ") + (", board-advancing" if r["board_advancing"] else "")
+            if r["witness"]:
+                level += f", against {r['witness']} on {', '.join(frontier.AXIS_NAME[a] for a in r['advances_by'])}"
+            print(f"        {_history_figures(r)}  {level}")
+        print(f"  {s['significant_records']} significant records ({s['significant_records_general']} declare general); "
+              f"{s['entries_general']} of {s['entries']} entries declare general")
+        print(f"  frontier: {', '.join(s['frontier']) or '(empty)'}")
+        for key, label in (("cheapest_baseline", "cheapest baseline"), ("cheapest_general", "cheapest general entry")):
+            if key in s:
+                print(f"  {label}: " + ("; ".join(f"{frontier.AXIS_NAME[a]} {p['submission_id']} ({p[a]:,})"
+                                                   for a, p in s[key].items()) or "(none)"))
+    return 0
+
+
+def _recipe(root, sid):
+    """recipes/<sid>.py if the entry has a recipe, counted as the board counts them, else None."""
+    path = pathlib.Path(root) / "recipes" / f"{sid}.py"
+    return path if sid != "rebuild" and path.is_file() else None  # recipes/rebuild.py runs the recipes
+
+
+def _rebuild():
+    sys.path.insert(0, str(HERE.parent / "recipes"))
+    import rebuild
+    return rebuild
+
+
+def recipe_input(built):
+    """(file name, data) of what a recipe built, as `new` takes it: a gate list (--gates) or a formula (--formula)."""
+    import certified
+    if isinstance(built, certified.Formula):
+        return "formula.json", {"steps": built.steps, "order": built.order,
+                                "factors": [[[certified.string_text(x, z), c, word] for x, z, c, word in factor]
+                                            for factor in built.factors]}
+    return "gates.json", built[1]
+
+
+def build_folder(folder):
+    """Run `folder`/recipe.py and write its gates.json or formula.json there. Returns (task, path written)."""
+    task, built = _rebuild().build(pathlib.Path(folder) / "recipe.py")
+    name, data = recipe_input(built)
+    path = pathlib.Path(folder) / name
+    path.write_text(json.dumps(data) + "\n", encoding="utf-8")
+    return task, path
+
+
+_START_BUILD = '''"""Run recipe.py and write {output}, which `synth.py new` takes with {flag}.
+
+    uv run --frozen python {build}
+
+`synth.py start` copied recipe.py from recipes/{sid}.py, the recipe of submissions/{sid}/.
+"""
+
+import pathlib
+import sys
+
+sys.path.insert(0, {cli!r})
+import synth  # noqa: E402
+
+task, path = synth.build_folder(pathlib.Path(__file__).resolve().parent)
+print(f"wrote {{path}} for {{task['id']}}")
+'''
+
+
+def _figure_words(e):
+    """An entry's ranked figures in words, such as "T-count 2,324, T-depth 550, ancillas 1"."""
+    return ", ".join(f"{frontier.AXIS_NAME[a]} {v:,}" for a, v in _figures(e).items())
+
+
+def _start_readme(task, e, env, note, dest, output):
+    sid, flag = e["submission_id"], "--formula" if output == "formula.json" else "--gates"
+    lines = [
+        f"# Starting from {sid}",
+        "",
+        f"`synth.py start` copied `recipes/{sid}.py`, which rebuilds the entry `submissions/{sid}/` of `{task['id']}`.",
+        "",
+        f"- **Figures:** {_figure_words(e)}",
+        f"- **Method:** {env['method']['name']}",
+        f"- **Training regime:** {env.get('training_regime') or 'not declared'}",
+        f"- **Write-up:** {f'`notes/{sid}.md` in the repository' if note else 'none'}",
+        "",
+        "## Next steps",
+        "",
+        f"1. Change `recipe.py`, then run `build.py` from the repository root. It writes `{output}`:",
+        "",
+        "   ```sh",
+        f"   uv run --frozen python {dest / 'build.py'}",
+        "   ```",
+        "",
+        "2. Check the result without writing anything, with your own id, login, method and regime:",
+        "",
+        "   ```sh",
+        f"   uv run --frozen python cli/synth.py new {task['id']} my-entry {flag} {dest / output} \\",
+        "     --author @you --method \"what you changed\" --training-regime instance_specific --dry-run",
+        "   ```",
+        "",
+        f"Until `recipe.py` changes, it rebuilds {sid} byte for byte, so `new` reports a duplicate. If you build on it, "
+        "say so in your entry's note.",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def _input_text(task, path):
+    """circuit.txt as `new` writes it from the gates.json or formula.json at `path`."""
+    if path.name == "formula.json":
+        return _formula_text(task, path)
+    return _circuit_text(task, *_load_gates(path, qasm=False))
+
+
+def _note(root, sid):
+    path = pathlib.Path(root) / "notes" / f"{sid}.md"
+    return path if path.is_file() else None
+
+
+def cmd_start(args):
+    if len(args.where) > 2:
+        sys.exit("usage: synth.py start <task id> [<entry id>] <folder>")
+    entry_id, folder = args.where if len(args.where) == 2 else (None, args.where[0])
+    suite = verify.load_suite()
+    if args.task_id in _family_ids():
+        sys.exit("start covers single tasks: the recipes under recipes/ rebuild single-task entries")
+    if args.task_id not in {t["id"] for t in suite["tasks"]}:
+        sys.exit(f"unknown task id: {args.task_id} (see `synth.py tasks`)")
+    task, _ = verify.load_task(args.task_id)
+    entries = _scan_task_entries(ROOT, task_id=task["id"])[task["id"]]
+    on_frontier = frontier.board_order(frontier.pareto_frontier(entries))
+    if entry_id:
+        e = next((x for x in entries if x["submission_id"] == entry_id), None)
+        if e is None:
+            sys.exit(f"{entry_id} is not a committed entry of {task['id']} (see `synth.py frontier {task['id']}`)")
+        if not _recipe(ROOT, entry_id):
+            note = _note(ROOT, entry_id)
+            sys.exit(f"{entry_id} has no recipe under recipes/; "
+                     + (f"notes/{entry_id}.md says how it was built" if note else "it has no note either"))
+        if e not in on_frontier:
+            print(f"note: {entry_id} is not on the frontier of {task['id']}")
+    else:
+        with_recipe = [x for x in on_frontier if _recipe(ROOT, x["submission_id"])]
+        if not with_recipe:
+            print(f"No frontier entry of {task['id']} has a recipe under recipes/. Their notes say how they were built:")
+            for x in on_frontier:
+                note = _note(ROOT, x["submission_id"])
+                print(f"  {x['submission_id']:<42} {f'notes/{note.name}' if note else 'no note'}")
+            return 1
+        e = with_recipe[0]  # board order: the lowest T-count first
+    sid = e["submission_id"]
+    dest = pathlib.Path(folder).resolve()
+    if dest.exists() and (not dest.is_dir() or any(dest.iterdir())):
+        sys.exit(f"{dest} already exists and is not an empty folder")
+    dest.mkdir(parents=True, exist_ok=True)
+    output = "formula.json" if task.get("check") == "bound" else "gates.json"
+    env = json.loads((ROOT / "submissions" / sid / verify.ENVELOPE_FILE).read_text(encoding="utf-8"))
+    shutil.copyfile(_recipe(ROOT, sid), dest / "recipe.py")
+    (dest / "build.py").write_text(_START_BUILD.format(
+        output=output, flag="--formula" if output == "formula.json" else "--gates", build=dest / "build.py", sid=sid,
+        cli=str(HERE)), encoding="utf-8")
+    (dest / "README.md").write_text(_start_readme(task, e, env, _note(ROOT, sid), dest, output), encoding="utf-8")
+    print(f"copied recipes/{sid}.py, the recipe of {sid} ({_figure_words(e)}), into {dest}, with build.py "
+          "and README.md")
+    if args.no_check:
+        print("not checked (--no-check): build.py has not been run")
+        return 0
+    print("checking that it reproduces the entry: running the recipe, then the verifier...", flush=True)
+    _, path = build_folder(dest)
+    text = _input_text(task, path)
+    if text.encode("ascii") != (ROOT / "submissions" / sid / verify.CIRCUIT_FILE).read_bytes():
+        print(f"FAILED: {path.name} does not rebuild submissions/{sid}/{verify.CIRCUIT_FILE} byte for byte")
+        return 1
+    with tempfile.TemporaryDirectory(prefix="synth-start-") as stage:
+        staged = pathlib.Path(stage) / sid
+        staged.mkdir()
+        (staged / verify.CIRCUIT_FILE).write_text(text, encoding="ascii")
+        shutil.copyfile(ROOT / "submissions" / sid / verify.ENVELOPE_FILE, staged / verify.ENVELOPE_FILE)
+        r = verify.verify_submission_dir(staged)
+    if not r["passed"]:
+        print(f"FAILED: the rebuilt circuit does not verify: {r['reason']}")
+        return 1
+    print(f"reproduced {sid} byte for byte, and it passes (dry run, nothing written): {verify.figures(r)}")
+    print(f"wrote {path}; {dest / 'README.md'} says what to run next")
     return 0
 
 
@@ -1177,6 +1490,21 @@ def main(argv=None):
     p.add_argument("task_id", nargs="?")
     p.add_argument("--json", action="store_true", help="output machine-readable JSON")
     p.set_defaults(fn=cmd_targets)
+
+    p = sub.add_parser("history", help="replay a task's or family's entries in merge order: level, regime, witness")
+    p.add_argument("task_id", nargs="?", help="a task or family id (default: every task and family)")
+    p.add_argument("--without", action="append", default=[], metavar="BASELINE",
+                   help="what-if: replay without this baseline (repeatable); the board never does this")
+    p.add_argument("--json", action="store_true", help="output machine-readable JSON")
+    p.set_defaults(fn=cmd_history)
+
+    p = sub.add_parser("start", help="copy a frontier entry's recipe into a folder, and check that it reproduces")
+    p.add_argument("task_id")
+    p.add_argument("where", nargs="+", metavar="[ENTRY] FOLDER",
+                   help="an entry id (default: the frontier entry with a recipe and the lowest T-count), then a "
+                        "new or empty folder")
+    p.add_argument("--no-check", action="store_true", help="copy only: do not run the recipe and the verifier")
+    p.set_defaults(fn=cmd_start)
 
     p = sub.add_parser("recent", help="list recently merged submissions and recent fieldnotes")
     p.add_argument("--limit", type=_positive_int, default=10, metavar="N",

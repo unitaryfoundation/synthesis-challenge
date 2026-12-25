@@ -62,7 +62,8 @@ def controlled(rotations, control, synth, precision):
     """Rz(angle) on each qubit when `control` is 1, and exactly nothing when it is 0.
 
     On 1 each is X V^dag Z V, with V^dag Z V = cos(angle/2) X - sin(angle/2) Y. That is two axis words instead of the two
-    half rotations of the textbook circuit, so a third fewer T gates.
+    half rotations of the textbook circuit, so a third fewer T gates. In time order it is V, CZ, V^dag, CNOT with V
+    from the meet-in-the-middle search of axis_word: the controlled-rotation synthesis that the `-mitm` entries name.
     """
     cnots = [["CNOT", control, q] for q, _ in rotations]
     if isinstance(synth, ExactRz):
