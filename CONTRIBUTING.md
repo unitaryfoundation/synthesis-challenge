@@ -85,7 +85,7 @@ A task with `"check": "bound"` in `suite/suite.json` is too large to simulate. `
 
 `baselines/baselines.py` tunes each variant against the verifier, with a verified error of at most 0.98 ε. It skips a variant that another variant of the same task matches or beats. `--rebuild` checks that every committed baseline still rebuilds byte for byte from its recipe; the tests run it.
 
-Changing a baseline moves the bar every later entry is measured against, so it always comes with a suite version bump, in the same pull request and under the same rule as above.
+A baseline joins the replay at its merge place: it raises the bar only for the entries merged after it, and never re-judges an earlier one, whose level was final when it merged. Its place is when its directory first appeared on `main`, so a baseline changed in place keeps its old place and would re-judge the entries merged since then; to raise the bar, add the stronger baseline under a new id. A baseline with no place in that history, as in a test tree outside git, counts from the start. Changing the baselines always comes with a suite version bump, in the same pull request and under the same rule as above.
 
 Merge a pull request that changes the baselines with a merge commit, not a squash, so the commit named in each baseline's `provenance.source_revision` stays reachable from `main`.
 

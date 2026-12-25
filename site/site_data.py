@@ -173,7 +173,8 @@ def _git_submission_history(root: pathlib.Path, rev: str = "HEAD"):
     Only main's first-parent history counts, so a PR branch's own commit dates,
     which a contributor controls, never order or time anything. `merged_at` is
     surfaced on entry pages and in the exports, and plays no part in the
-    levels, which are replayed in merge order alone (see verify/frontier.py).
+    levels, which are replayed in merge order alone, baselines included
+    (see verify/frontier.py).
     Renames are not followed, so a moved directory counts from when it appeared
     under its name.
 
@@ -427,10 +428,13 @@ def load_board(root=ROOT, *, cache_dir=None, jobs=None):
         def as_entry(e):
             r = dict(e["receipt"])
             r["submission_id"] = e["id"]
+            r["baseline"] = e["baseline"]
             return r
 
-        # Merge order alone decides what each entry is measured against.
-        levels, sig_frontier = frontier.replay([as_entry(e) for e in bases], [as_entry(e) for e in subs], bar)
+        # Merge order alone decides what each entry is measured against: a baseline judges only the entries
+        # merged after it, and one with no place in git's history (outside a checkout) counts from the start.
+        start, seq = frontier.merge_sequence([as_entry(e) for e in bases + subs], git_order)
+        levels, sig_frontier = frontier.replay(start, seq, bar)
         listed = [as_entry(e) for e in bases + subs if e["receipt"].get("passed")]
         on_frontier = {e["submission_id"] for e in frontier.pareto_frontier(listed)}
         for e in bases:

@@ -23,8 +23,15 @@ The significance frontier is the Pareto frontier of the pinned baselines plus th
 accepted significant records. Intermediate records never join it, so a chain of
 sub-bar edits cannot ratchet the bar. Entries are judged in merge order alone:
 each is measured against the baselines and every significant record merged
-before it. Of two PRs open together, the one merged first can therefore raise
-the bar for the other. No contributor-proof record of when a PR's circuit last
+before it. Baselines join in merge order too: a baseline merged after an entry
+is never a witness for it and never counts in its board-advancing check. So
+whether an entry is a significant record, and whether it was board-advancing,
+is final when it merges; a later baseline joins the comparison only for the
+entries merged after it. (Whether an entry is a record is read off the final
+board, so a later entry or baseline that beats it takes that away.) A baseline
+with no known merge place, such as one outside a git checkout, counts from the
+start. Of two PRs open together, the one merged first can therefore raise the
+bar for the other. No contributor-proof record of when a PR's circuit last
 changed exists (a PR branch's commit dates are the contributor's to set), so
 merge order is the only fair clock. A significant record label computed at PR
 time is provisional.
@@ -238,20 +245,52 @@ def board_advancing(entry, listed):
     return not any(weakly_dominates(vector(e), v) for e in listed)
 
 
+def is_baseline(entry) -> bool:
+    """The entry is one of the suite's baselines: its receipt says `"baseline": true`."""
+    return entry.get("baseline") is True
+
+
+def merge_sequence(entries, order):
+    """Split one task's or family's entries into `replay`'s two lists.
+
+    `order` lists submission ids oldest first, from main's first-parent history
+    (site/site_data.py, `_git_submission_history`). Returns (baselines, merged):
+    `baselines` are the baselines `order` lacks, by id, which have no known
+    merge place and so count from the start; `merged` is every other entry,
+    baselines included, in merge order. An entry that is not a baseline and
+    that `order` lacks goes last, by id, as on the board. A baseline that
+    `order` places before every entry is judged as if it were there from the
+    start, which it was.
+    """
+    index = {sid: i for i, sid in enumerate(order)}
+    start = [e for e in entries if is_baseline(e) and e["submission_id"] not in index]
+    rest = [e for e in entries if not (is_baseline(e) and e["submission_id"] not in index)]
+    return (sorted(start, key=lambda e: e["submission_id"]),
+            sorted(rest, key=lambda e: (index.get(e["submission_id"], len(index)), e["submission_id"])))
+
+
 def replay(baselines, merged, bar):
     """Judge merged submissions for one task or family in merge order.
 
-    `baselines` are the pinned baseline receipts. `merged` are submission
-    receipts in merge order. Each entry's significance frontier is the
-    baselines plus every significant record merged before it, and
-    board-advancing is judged against every entry listed before it. Submission ids must be unique across both, since
+    `baselines` are the baseline receipts in place before the first entry.
+    `merged` are the other receipts in merge order: submissions, and the
+    baselines merged among them, each marked `"baseline": true` as the
+    verifier's receipt is (`merge_sequence` builds both lists). A baseline in
+    `merged` gets no level; it joins the significance frontier and the
+    board-advancing check at its place, so it judges only the entries merged
+    after it. Each entry's significance frontier is the baselines merged
+    before it plus every significant record merged before it, and
+    board-advancing is judged against every entry and baseline listed before
+    it. Submission ids must be unique across both, since
     levels are keyed by them; a duplicate raises ValueError. Returns
-    (levels, significance_frontier), where `levels` maps submission_id to
+    (levels, significance_frontier), where `levels` maps each submission's id to
     {"level", "board_advancing", "significance_witness", "reason", "advances_by"}
     and "level" is one of "invalid", "valid", "record" or "significant_record".
     A significant record keeps its level, and a board-advancing entry its flag,
-    even if later entries beat it; "record" is computed on the final state of
-    the board. Only a scored task has significant records: an entry whose
+    even if later entries or baselines beat it; "record" is computed on the
+    final state of the board, every baseline included. The returned
+    significance frontier is the final one, every baseline included. Only a
+    scored task has significant records: an entry whose
     receipt gives another task_role (the smoke task) is judged for validity
     and the frontier, never as a significant record.
     """
@@ -269,6 +308,11 @@ def replay(baselines, merged, bar):
     levels = {}
     for entry in merged:
         sid = entry["submission_id"]
+        if is_baseline(entry):
+            if entry.get("passed"):  # from here on it is a witness and counts for board-advancing
+                base_ok.append(entry)
+                listed_so_far.append(entry)
+            continue
         if not entry.get("passed"):
             levels[sid] = {"level": "invalid", "board_advancing": False, "significance_witness": None,
                            "reason": None, "advances_by": []}
@@ -293,9 +337,11 @@ def replay(baselines, merged, bar):
         if significant and "advances_at" in v:
             levels[sid]["advances_at"] = v["advances_at"]
 
-    listed = base_ok + [e for e in merged if e.get("passed")]
+    listed = base_ok + [e for e in merged if e.get("passed") and not is_baseline(e)]
     on_frontier = {id(e) for e in pareto_frontier(listed)}
     for entry in merged:
+        if is_baseline(entry):
+            continue
         lv = levels[entry["submission_id"]]
         if lv["level"] == "valid" and id(entry) in on_frontier:
             lv["level"] = "record"
