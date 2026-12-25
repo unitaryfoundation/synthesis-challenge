@@ -1,12 +1,14 @@
 """Tests for the trusted-checkout pipeline: validator integrity, the check runner, and verify_changed."""
 
 import argparse
+import hashlib
 import json
 import pathlib
 import re
 import shutil
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -237,7 +239,8 @@ def test_workflow_trust_boundary(path):
     assert "pull_request_target" not in text
     assert re.search(r"^permissions:\n  contents: read\n", text, re.M), "default permissions must be read-only"
     for uses in re.findall(r"uses:\s*(\S+)", text):
-        assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", uses), f"action not pinned by commit: {uses}"
+        # An action in a subdirectory of its repository, such as actions/cache/save, is pinned the same way.
+        assert re.fullmatch(r"[\w.-]+/[\w.-]+(?:/[\w.-]+)*@[0-9a-f]{40}", uses), f"action not pinned by commit: {uses}"
     assert text.count("persist-credentials: false") == text.count("actions/checkout@")
     # A cache a pull request could seed must never reach a trusted step: uv's cache stays off.
     assert "enable-cache: true" not in text
@@ -342,33 +345,16 @@ def test_validator_integrity_rejects_out_of_tree_and_symlink_manifest_keys(tmp_p
     assert "symlink" in capsys.readouterr().out
 
 
-def test_the_merge_queue_runs_both_required_jobs():
+def test_pull_requests_run_both_required_jobs():
+    """Pull requests and pushes to main, nothing else: there is no merge queue (CONTRIBUTING.md, "Merging")."""
     text = (ROOT / ".github" / "workflows" / "pr-checks.yml").read_text()
-    triggers = "\n" + text.split("\non:\n", 1)[1].split("\n\n", 1)[0]
-    assert "\n  merge_group:" in triggers and "\n  pull_request:" in triggers
+    triggers = text.split("\non:\n", 1)[1].split("\n\n", 1)[0]
+    assert re.findall(r"^  ([a-z_]+):", triggers, re.M) == ["pull_request", "push"]
     tests_job = text.split("\n  tests:\n", 1)[1].split("\n  checks:\n", 1)[0]
     assert "\n    if: always()\n" in tests_job.split("\n    steps:", 1)[0]
     checks_job = text.split("\n  checks:\n", 1)[1]
-    assert "    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'\n" in checks_job
-    assert "github.event.merge_group.base_sha" in checks_job.split("\n    steps:", 1)[0]
-    # The queue runs the same eight checks: author and current body come from the API, by PR number.
-    assert "--merge-group" not in checks_job and checks_job.count("verify/run_pr_checks.py --root") == 1
-    queue = checks_job.split('if [ "$EVENT" = "merge_group" ]; then', 1)[1].split("\n            fi\n", 1)[0]
-    assert "--jq '.user.login'" in queue and '> "$RUNNER_TEMP/pr_body.md"' in queue
-    assert queue.count("exit 1") == 2  # no PR number, or no author: fail closed
-
-
-@pytest.mark.parametrize("ref,number", [
-    ("refs/heads/gh-readonly-queue/main/pr-84-b8390f0a1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f", "84"),
-    ("refs/heads/gh-readonly-queue/main/pr-7-0123456789abcdef0123456789abcdef01234567", "7"),
-    ("refs/heads/main", ""),
-    ("refs/heads/gh-readonly-queue/main/pr-x-abc", ""),
-])
-def test_the_queue_ref_yields_the_pr_number(ref, number):
-    text = (ROOT / ".github" / "workflows" / "pr-checks.yml").read_text()
-    cmd = re.search(r"PR_NUMBER=\$\(printf '%s' \"\$QUEUE_REF\" \| (sed .+)\)$", text, re.M).group(1)
-    out = subprocess.run(["sh", "-c", cmd], input=ref, capture_output=True, text=True, check=True).stdout
-    assert out.strip() == number
+    assert "    if: github.event_name == 'pull_request'\n" in checks_job
+    assert checks_job.count("verify/run_pr_checks.py --root") == 1
 
 
 @pytest.mark.skipif(H2_BASELINE is None, reason="needs baselines")
@@ -716,3 +702,72 @@ def test_every_script_a_workflow_runs_is_pinned_and_critical(path):
     # A sparse checkout must bring every module its script imports.
     if "sparse-checkout:" in text:
         assert not [f for f in needed if f not in text]
+
+
+def test_validator_integrity_refuses_an_oversized_trusted_file_without_reading_it(tmp_path, capsys):
+    """A sparse file of a gibibyte under verify/: the check stops at the cap, at once and in little memory."""
+    root = _copy_trusted(tmp_path)
+    with open(root / "verify" / "huge.bin", "wb") as f:
+        f.truncate(2 ** 30)
+    started = time.monotonic()
+    assert cvi.check(str(root)) == 1
+    out = capsys.readouterr().out
+    assert f"verify/huge.bin is {2 ** 30} bytes, over the {cvi.MAX_TRUSTED_FILE_BYTES}-byte cap" in out, out
+    assert cvi.update(str(root)) == 1
+    assert "over the" in capsys.readouterr().out
+    assert time.monotonic() - started < 5
+
+
+def test_the_trusted_hash_streams_and_stops_at_the_cap(tmp_path):
+    (tmp_path / "f").write_bytes(b"x" * 3000)
+    assert cvi._sha256(str(tmp_path), "f", cap=3000) == hashlib.sha256(b"x" * 3000).hexdigest()
+    with pytest.raises(cvi.TooLarge):
+        cvi._sha256(str(tmp_path), "f", cap=2999)
+    (tmp_path / "link").symlink_to("f")
+    with pytest.raises(OSError):
+        cvi._sha256(str(tmp_path), "link")
+
+
+@pytest.mark.skipif(H2_BASELINE is None, reason="needs baselines")
+def test_an_added_entry_gets_a_summary_the_diagnosis_comment_reads(pr_tree, tmp_path):
+    """verify_changed.py writes the summary pr-diagnosis.yml posts on a passing run; the two must agree."""
+    import pr_diagnosis_comment
+
+    def pad(d, env):
+        c = verify.parse_circuit_text((d / "circuit.txt").read_bytes())
+        text = verify.dumps_circuit(c["task_id"], c["n_qubits"], [["X", 0], ["X", 0], *c["gates"]])
+        (d / "circuit.txt").write_text(text)
+        env["artifact"]["sha256"] = verify.sha256_bytes(text.encode())
+    _add(pr_tree, "padded-entry", mutate=pad)
+    out = tmp_path / "receipts"
+    assert verify_changed.main(["--root", str(pr_tree), "--base", "main", "--out-dir", str(out)]) == 0
+    receipt = json.loads((out / "padded-entry.receipt.json").read_text())
+    summary = json.loads((out / "padded-entry.summary.json").read_text())
+    assert pr_diagnosis_comment.parse_summary("padded-entry", summary) == summary
+    assert summary["target"] == receipt["task_id"] and H2_BASELINE in summary["matched_or_beaten_by"]
+    assert summary["sizes"] == [{"size": None, "scored": True,
+                                 "figures": {a: receipt["resources"][a] for a in ("t_count", "t_depth", "ancillas")}}]
+    # The sweep writes receipts only: no pull request to comment on.
+    assert verify_changed.main(["--root", str(pr_tree), "--all", "--out-dir", str(tmp_path / "all")]) == 0
+    assert not list((tmp_path / "all").glob("*.summary.json"))
+
+
+def test_a_family_summary_is_one_the_diagnosis_comment_reads():
+    import pr_diagnosis_comment
+    receipt = {"submission_id": "fam-entry", "family_id": "heisenberg-chain-t1", "sizes": [
+        {"size": 8, "scored": True, "resources": {"t_count": 4, "t_depth": 3, "ancillas": 0, "gates": 90}},
+        {"size": 12, "scored": False, "resources": {"t_count": 6, "t_depth": 3, "ancillas": 0, "gates": 130}}]}
+    summary = json.loads(json.dumps(verify_changed.pr_summary(receipt, ["baseline-x"])))
+    assert pr_diagnosis_comment.parse_summary("fam-entry", summary) == summary
+    assert summary["sizes"][1] == {"size": 12, "scored": False, "figures": {"t_count": 6, "t_depth": 3, "ancillas": 0}}
+
+
+def test_a_passing_checks_job_uploads_its_receipts():
+    text = (ROOT / ".github" / "workflows" / "pr-checks.yml").read_text()
+    checks_job = text.split("\n  checks:\n", 1)[1]
+    upload = checks_job.split("- name: keep the receipts\n", 1)[1]
+    assert upload.startswith("        if: success()\n        uses: actions/upload-artifact@")
+    assert "name: receipts\n" in upload and "path: ${{ runner.temp }}/receipts\n" in upload
+    assert '--out-dir "$RUNNER_TEMP/receipts"' in checks_job.split("- name: keep the receipts\n", 1)[0]
+    diagnosis = (ROOT / ".github" / "workflows" / "pr-diagnosis.yml").read_text()
+    assert "actions: read" in diagnosis and "verify/frontier.py" in diagnosis

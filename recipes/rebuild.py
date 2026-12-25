@@ -21,16 +21,25 @@ def recipe_ids():
     return sorted(p.stem for p in HERE.glob("*.py") if p.name != pathlib.Path(__file__).name)
 
 
-def rebuild(sid):
-    """The text of circuit.txt as the entry's recipe builds it."""
-    recipe = runpy.run_path(str(HERE / f"{sid}.py"))
+def build(path):
+    """(task, what the recipe at `path` builds): (n_qubits, gates), or a formula for a task checked by a bound."""
+    recipe = runpy.run_path(str(path))
     task, _ = verify.load_task(recipe["TASK"])
     # A fresh synthesizer each time: its cache can make a word depend on the angles asked for before.
-    built = recipe["build"](task, baselines, baselines.GridSynth())
+    return task, recipe["build"](task, baselines, baselines.GridSynth())
+
+
+def dumps(task, built):
+    """The text of circuit.txt for what a recipe built."""
     if isinstance(built, baselines.certified.Formula):  # a task checked by a bound
         return baselines.certified.dumps(task["id"], built)
     n_qubits, gates = built
     return verify.dumps_circuit(task["id"], n_qubits, gates)
+
+
+def rebuild(sid):
+    """The text of circuit.txt as the entry's recipe builds it."""
+    return dumps(*build(HERE / f"{sid}.py"))
 
 
 def matches(sid):

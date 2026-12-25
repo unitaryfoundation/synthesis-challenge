@@ -52,8 +52,10 @@ def build(out, root=ROOT, *, cache_dir=None, jobs=None, fonts=False):
     site_render.OG_IMAGE_VERSION = hashlib.sha256(card).hexdigest()[:12]
     write(out, "index.html", site_pages.home_page(board), pages)
     write(out, "rules.html", site_pages.rules_page(board), pages)
+    write(out, "changes.html", site_pages.changes_page(board), pages)
     write(out, "significant-records.html", site_pages.significant_records_page(board), pages)
     write(out, "fieldnotes.html", site_pages.fieldnotes_page(board), pages)
+    write(out, "contributors.html", site_pages.contributors_page(board), pages)
     write(out, "faq.html", site_pages.faq_page(status, root=root), pages)
     write(out, "references.html", site_refs.references_page(status), pages)
     write(out, "404.html", site_pages.not_found_page(status), pages)
@@ -66,6 +68,7 @@ def build(out, root=ROOT, *, cache_dir=None, jobs=None, fonts=False):
         write(out, f"receipts/{sid}.json", json.dumps(e["receipt"], indent=1, sort_keys=True) + "\n", pages)
     write(out, "leaderboard.json", site_exports.leaderboard_json(board), pages)
     write(out, "leaderboard.csv", site_exports.leaderboard_csv(board), pages)
+    write(out, "ledger.json", site_exports.ledger_json(board), pages)
     write(out, "stats.json", site_exports.stats_json(board), pages)
     write(out, "feed.xml", site_exports.feed_xml(board), pages)
     write(out, "robots.txt", site_exports.robots_txt(), pages)

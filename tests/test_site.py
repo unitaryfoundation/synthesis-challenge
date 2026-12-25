@@ -309,7 +309,7 @@ def test_tag_filter_badges_regime_notes_and_fieldnotes(tmp_path, smoke_circuit, 
     entry_html = (out / "entries" / "alpha-entry.html").read_text()
     assert "<h2>Verified badges</h2>" in entry_html
     assert "general (self-reported)" in entry_html
-    assert "<h2>Write-up</h2>" in entry_html and "<b>Trotter</b>" in entry_html
+    assert "<h2 id=write-up>Write-up</h2>" in entry_html and "<b>Trotter</b>" in entry_html
     assert "<script>alert(2)</script>" not in entry_html
 
     # Fieldnotes page: rendered & escaped; orphan note does not create a page or crash
@@ -506,6 +506,66 @@ def test_inline_markdown_is_well_nested(md, html_out):
     assert not stack
 
 
+TABLE_OPEN = ("<div class=mdtable tabindex=0 role=region aria-label='Table, scrolls sideways on a narrow screen'>"
+              "<table>")
+
+
+def test_pipe_table_renders_with_escaped_cells():
+    md = ("Figures by size:\n"
+          "| | <b>8q</b> | 10q & up |\n"
+          "|:--|--:|:-:|\n"
+          "| **T-count** | `a\\|b<i>` | [x](https://e.com/?a=1&b=2) |\n"
+          "| short |\n"
+          "| a | b | c | dropped |\n"
+          "\n"
+          "after")
+    assert site_render.md_to_html(md) == "\n".join([
+        "<p>Figures by size:</p>",
+        TABLE_OPEN,
+        "<thead><tr><th></th><th class=r>&lt;b&gt;8q&lt;/b&gt;</th><th class=c>10q &amp; up</th></tr></thead>",
+        "<tbody><tr><td><b>T-count</b></td><td class=r><code>a|b&lt;i&gt;</code></td>"
+        '<td class=c><a href="https://e.com/?a=1&amp;b=2" rel="nofollow ugc">x</a></td></tr>'
+        "<tr><td>short</td><td class=r></td><td class=c></td></tr>"
+        "<tr><td>a</td><td class=r>b</td><td class=c>c</td></tr></tbody>",
+        "</table></div>",
+        "<p>after</p>",
+    ])
+    # Without leading and trailing pipes, as GitHub allows; a header with no body rows has no tbody.
+    assert site_render.md_to_html("a | b\n--- | ---") == "\n".join([
+        TABLE_OPEN, "<thead><tr><th>a</th><th>b</th></tr></thead>", "</table></div>"])
+
+
+@pytest.mark.parametrize("md", [
+    "| a | b |\n| c | d |",                    # no delimiter row
+    "| a | b |\n|---|\n| c | d |",             # the delimiter row has fewer cells than the header
+    "| a | b |\n|---|---|---|",                # or more
+    "| a | b |\n| -- | x- |",                  # a delimiter cell that is not dashes
+    "| a | b |\n| : | --- |",                  # or has no dash at all
+    "a\n---",                                  # no pipe: never a table
+    "| a | b |\n\n|---|---|",                  # the delimiter row must follow the header
+    "# a | b\n|---|---|",                      # a heading stays a heading
+    "```\n| a | b |\n|---|---|\n```",          # inside fenced code
+    "| <script> | b |\n|---|-x-|",             # malformed, and still escaped
+])
+def test_malformed_pipe_table_stays_literal(md):
+    got = site_render.md_to_html(md)
+    assert "<table>" not in got and "<script>" not in got
+    assert all(t in ("p", "pre", "h3", "b") for t in re.findall(r"</?([a-z0-9]+)", got)), got
+
+
+def test_pipe_table_is_well_nested_and_escaped():
+    md = "| **a | b** | `c |\n|---|---|---|\n| [**](https://e.com/a**) | d` | <img src=x onerror=1> |"
+    got = site_render.md_to_html(md)
+    assert "<img" not in got and "&lt;img src=x onerror=1&gt;" in got
+    stack = []
+    for close, tag in re.findall(r"<(/?)([a-z]+)[^>]*>", got):
+        if close:
+            assert stack and stack.pop() == tag, got
+        else:
+            stack.append(tag)
+    assert not stack
+
+
 def test_board_receipt_cache_reuses_and_invalidates(tmp_path, smoke_circuit, monkeypatch):
     monkeypatch.setattr(verify, "load_suite", lambda s=no_baselines()[1]: s)
     root = tmp_path / "repo"
@@ -548,6 +608,76 @@ def test_board_receipt_cache_reuses_and_invalidates(tmp_path, smoke_circuit, mon
     monkeypatch.setattr(verify, "verifier_hashes", lambda: {**orig_hashes, "verify/verify.py": "0" * 64})
     b3 = site_data.load_board(root, cache_dir=cache, jobs=1)
     assert calls == ["alpha-entry"] and b3["entries"]["alpha-entry"]["receipt"]["passed"]
+
+
+@pytest.mark.parametrize("cut", [KeyboardInterrupt, TypeError, OSError])
+def test_a_memo_write_cut_off_midway_leaves_only_whole_receipts(tmp_path, cut, monkeypatch):
+    """The board job saves its memo after a failed or timed-out build too: a write that stops partway
+    leaves the previous receipt intact, or no file, and never a truncated one or a temporary file."""
+    cache = tmp_path / "memo"
+    path = cache / ("0" * 64 + ".json")
+    site_data._write_cached_receipt(path, {"passed": True, "n": 1})
+    before = path.read_bytes()
+
+    class Stop:  # serialized after part of the receipt is already written out
+        pass
+
+    real_default = json.JSONEncoder.default
+
+    def default(self, o):
+        if isinstance(o, Stop):
+            raise cut("cut off")
+        return real_default(self, o)
+
+    monkeypatch.setattr(json.JSONEncoder, "default", default)
+    receipt = {"passed": True, "notes": "x" * 100_000, "stop": Stop()}
+    if cut is OSError:  # an I/O error only leaves the receipt unmemoized
+        site_data._write_cached_receipt(path, receipt)
+    else:
+        with pytest.raises(cut):
+            site_data._write_cached_receipt(path, receipt)
+    assert path.read_bytes() == before
+    assert sorted(p.name for p in cache.iterdir()) == [path.name]
+    # The same with no earlier receipt: nothing at all is left.
+    fresh = cache / ("1" * 64 + ".json")
+    if cut is OSError:
+        site_data._write_cached_receipt(fresh, receipt)
+    else:
+        with pytest.raises(cut):
+            site_data._write_cached_receipt(fresh, receipt)
+    assert sorted(p.name for p in cache.iterdir()) == [path.name]
+
+
+def _site_build_steps():
+    """The build job of site.yml: its timeout and its steps, each as its text."""
+    text = (ROOT / ".github" / "workflows" / "site.yml").read_text()
+    job = text.split("\n  build:\n", 1)[1].split("\n  deploy:\n", 1)[0]
+    timeout = int(re.search(r"^    timeout-minutes: (\d+)$", job, re.M).group(1))
+    steps = re.split(r"\n      - ", job.split("\n    steps:\n", 1)[1].removeprefix("      - "))
+    return timeout, steps
+
+
+def test_the_board_job_saves_its_memo_even_when_the_build_fails_or_times_out():
+    """The combined cache action saves only after a successful job; one timed-out cold build would
+    then leave every later build cold, and timing out the same way."""
+    timeout, steps = _site_build_steps()
+    assert not any(re.search(r"uses: actions/cache@", s) for s in steps)
+    [restore] = [i for i, s in enumerate(steps) if "uses: actions/cache/restore@" in s]
+    [build_step] = [i for i, s in enumerate(steps) if "--cache-dir build/board-memo" in s]
+    [save] = [i for i, s in enumerate(steps) if "uses: actions/cache/save@" in s]
+    assert restore < build_step < save
+    assert "if: always() && github.ref == 'refs/heads/main'" in steps[save]
+    assert "if: github.ref == 'refs/heads/main'" in steps[restore]
+
+    def field(step, name):
+        return re.search(rf"^\s*{name}: (.+)$", step, re.M).group(1)
+
+    for name in ("path", "key"):
+        assert field(steps[save], name) == field(steps[restore], name)
+    # The build step's own limit stops it before the job's: the job then fails, its later steps
+    # are evaluated as usual, and the save runs, whether or not GitHub would run it on a job timeout.
+    assert int(field(steps[build_step], "timeout-minutes")) < timeout
+    assert "continue-on-error" not in steps[build_step]
 
 
 def test_target_unitary_is_cached_and_read_only():
@@ -1022,10 +1152,11 @@ def test_the_best_so_far_chart_has_a_key_for_what_it_draws(built):
     base = _board_entry("baseline-x", 1000, 900, baseline=True)
     first, worse = {**_board_entry("first", 200, 100), "level": "significant_record"}, _board_entry("worse", 400, 100)
     page = _task_page(built, [base], [first, worse], ["first"])[0]
-    chart = page.split("<h2>Best T-count after each merge</h2>")[1].split("<h2")[0]
+    chart = page.split("<h3>Best T-count so far</h3>")[1].split("<h3")[0]
     assert all(s in chart for s in ("best so far, now 200", "best baseline, 1,000", "significant record when", "other entry"))
-    assert chart.count("<title>") == 3 and "first: T-count 200, a significant record" in chart
-    alone = _task_page(built, [], [worse], ["worse"])[0].split("after each merge</h2>")[1].split("<h2")[0]
+    assert chart.count("<title>") == 2 and "first: T-count 200, merge 1, a significant record" in chart
+    assert "<h3>Best T-depth so far</h3>" in page and "<h3>Fewest ancillas so far</h3>" in page
+    alone = _task_page(built, [], [worse], ["worse"])[0].split("<h2 id=progress>")[1].split("<h2")[0]
     assert "baseline" not in alone and "nan" not in alone
 
 

@@ -1,0 +1,4 @@
+{
+ "about": "Method tags a maintainer has confirmed that a merged entry uses, as {entry id: [tags]}. Each tag must be one the entry's submission.json declares. On each task or family, the board marks the first valid entry in merge order with each confirmed tag. Read by site/site_data.py; see Credit in CONTRIBUTING.md.",
+ "confirmed": {}
+}

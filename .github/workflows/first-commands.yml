@@ -1,0 +1,64 @@
+name: first-commands
+
+# Weekly, and by hand: run the first command every task and family page of the
+# board prints (site/site_problems.py, first_command), so that a command that
+# no longer passes fails a job instead of staying on the board. Each command
+# takes minutes, so tests/test_site_problems.py skips them unless
+# SYNTH_FIRST_COMMANDS is set. The commands are split over three runners: each
+# job lists them all and keeps every third, so a new page lands in one job
+# without being listed here.
+on:
+  schedule:
+    - cron: "17 4 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: first-commands
+  cancel-in-progress: false
+
+jobs:
+  first-commands:
+    if: github.repository == 'unitaryfoundation/synthesis-challenge'
+    name: first commands ${{ matrix.shard }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/3, 2/3, 3/3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - run: uv sync --frozen --group dev
+      - name: run this shard's first commands
+        env:
+          SYNTH_FIRST_COMMANDS: "1"
+          SHARD: ${{ matrix.shard }}
+        run: |
+          k=${SHARD%/*} n=${SHARD#*/}
+          mapfile -t all < <(uv run --frozen pytest -q --collect-only -p no:cacheprovider \
+            "tests/test_site_problems.py::test_the_first_command_passes" | grep '::')
+          if [ "${#all[@]}" -eq 0 ]; then
+            echo "::error::no first command was collected"
+            exit 1
+          fi
+          mine=()
+          for i in "${!all[@]}"; do
+            if [ $((i % n)) -eq $((k - 1)) ]; then mine+=("${all[$i]}"); fi
+          done
+          echo "${#mine[@]} of ${#all[@]} first commands in shard $SHARD"
+          if [ "${#mine[@]}" -gt 0 ]; then
+            uv run --frozen pytest -q -p no:cacheprovider -rs --durations=0 "${mine[@]}" | tee "$RUNNER_TEMP/log"
+            # A skipped command passes nothing: the variable above must have reached the test.
+            if grep -qE '[0-9]+ skipped' "$RUNNER_TEMP/log"; then
+              echo "::error::a first command was skipped, not run"
+              exit 1
+            fi
+          fi

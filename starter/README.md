@@ -26,6 +26,8 @@ uv run --frozen python starter/example_trotter.py \
   --steps 8 --precision 1e-6 --out hubbard_ctrl_gates.json
 ```
 
+Git ignores `gates.json` and `*_gates.json` at the repository root, so a gate list written there cannot slip into a submission commit. Write it elsewhere and it is yours to keep out.
+
 On controlled tasks (`controlled: true`), qubit `0` is the control, Pauli string character `k` acts on circuit qubit `k + 1`, and the Hamiltonian's identity term contributes a relative phase `Rz(-c * t)` on qubit `0`.
 
 Replace the Trotter builder in `example_trotter.py` with your own compiler (e.g., commuting-group ordering, higher-order product formulas, ZX/T-count optimization, ancilla-assisted phase gadgets, or numerical synthesis).

@@ -844,7 +844,9 @@ def test_recent_warns_when_the_history_is_not_reliable(tmp_path, gates, monkeypa
         assert synth.main(["recent", "--json"]) == 0
         out, err = capsys.readouterr()
         data = json.loads(out)
-        assert [line.removeprefix("warning: ") for line in err.splitlines()] == data["warnings"]
+        # A cold check of the entries also says so on stderr, piped or not.
+        assert [line.removeprefix("warning: ") for line in err.splitlines()
+                if not line.endswith("the next run reuses the results")] == data["warnings"]
         return data
 
     full = tmp_path / "full"
@@ -1052,3 +1054,314 @@ def test_rz_is_read_from_qasm_for_check_rz_only(sandbox, tmp_path, capsys):
 def test_check_rz_refuses_a_task_checked_by_a_bound(tmp_path, capsys):
     rc, r = _check_rz(tmp_path, capsys, [["RZ", 0, 0.3]], "lattice-evolution.heisenberg-chain-100q-t0.4-eps1e-3")
     assert rc == 1 and r["within_epsilon"] is None and "takes a formula" in r["reason"]
+
+
+def test_history_replays_like_the_board_on_the_committed_entries(monkeypatch, capsys):
+    """Every committed entry gets the level, flag, witness and merge place that the board's own load_board gives it.
+
+    The board's receipts come from the same structural figures, so the test compares the replay and the merge order,
+    not the error simulation, which the sweep covers.
+    """
+    import entry_figures
+    import site_data
+    monkeypatch.setattr(synth, "_merged_rev", lambda root: "HEAD")  # the board reads HEAD as well
+    assert synth.main(["history", "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    suite = verify.load_suite()
+    assert [h["target_id"] for h in data["targets"]] == ([t["id"] for t in suite["tasks"]]
+                                                         + [f["id"] for f in suite["families"]])
+    roles = {t["id"]: t["role"] for t in suite["tasks"]}
+    figures = entry_figures.figures(synth._committed_dirs(ROOT), suite)
+    monkeypatch.setattr(site_data.verify, "verify_submission_dir",
+                        lambda d: {"task_role": roles.get(figures[d.name].get("task_id")), **figures[d.name]})
+    board = site_data.load_board(ROOT)
+    seen = set()
+    for h in data["targets"]:
+        tb = (board["families"] if h["kind"] == "family" else board["tasks"])[h["target_id"]]
+        assert h["summary"]["frontier"] == tb["frontier"]
+        assert set(h["summary"]["significance_frontier"]) == set(tb["significance_frontier"])
+        assert [r["submission_id"] for r in h["entries"]] == [e["id"] for e in tb["baselines"] + tb["submissions"]]
+        for r in h["entries"]:
+            e = board["entries"][r["submission_id"]]
+            sig = e["significance"] or {}
+            assert (r["level"], r["board_advancing"], r["witness"], r["advances_by"]) == \
+                (e["level"], e["board_advancing"], sig.get("significance_witness"), sig.get("advances_by", []))
+            assert r["merge_index"] == e.get("merge_index")
+            assert r["training_regime"] == e["envelope"].get("training_regime")
+            seen.add(r["submission_id"])
+        s = h["summary"]
+        assert s["significant_records"] == sum(r["level"] == "significant_record" for r in h["entries"])
+        if h["kind"] == "task":
+            axes = synth._axes(verify.load_task(h["target_id"])[0])
+            general = [e for e in tb["submissions"] if e["envelope"].get("training_regime") == "general"]
+            for key, pool in (("cheapest_baseline", {"baselines": tb["baselines"], "submissions": []}),
+                              ("cheapest_general", {"baselines": [], "submissions": general})):
+                want = {a: e["id"] for a, e in site_data.cheapest_reference(pool, axes).items()}
+                assert {a: p["submission_id"] for a, p in s[key].items()} == want
+    assert seen == set(figures)
+
+
+def test_history_text_unknown_ids_and_a_what_if_replay(capsys):
+    task = "lattice-evolution.hubbard-1x4-8q-controlled-t0.28-eps1e-3"
+    assert synth.main(["history", task]) == 0
+    out = capsys.readouterr().out
+    assert task in out and "significant records" in out and "frontier:" in out and "cheapest baseline:" in out
+    with pytest.raises(SystemExit, match="unknown task or family id"):
+        synth.main(["history", "no-such-task"])
+    with pytest.raises(SystemExit, match="baseline ids only"):
+        synth.main(["history", task, "--without", "not-a-baseline"])
+    assert synth.main(["history", task, "--json"]) == 0
+    (full,) = json.loads(capsys.readouterr().out)["targets"]
+    gone = next(r["submission_id"] for r in full["entries"] if r["baseline"])
+    assert synth.main(["history", task, "--without", gone, "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    (what_if,) = data["targets"]
+    assert what_if["without"] == [gone] and "what-if" in data["note"]
+    assert gone not in [r["submission_id"] for r in what_if["entries"]]
+    assert [r["submission_id"] for r in what_if["entries"] if not r["baseline"]] == \
+        [r["submission_id"] for r in full["entries"] if not r["baseline"]]
+
+
+_SMOKE_RECIPE = '''"""Rebuilds the smoke entry of the test."""
+
+TASK = {task!r}
+
+
+def build(task, b, synth):
+    c = b.build_trotter_circuit(task, synth, steps=12, precision=1e-5, variant="trotter2-gridsynth", submission_id="x")
+    return c["n_qubits"], c["gates"]
+'''
+
+
+def test_start_copies_the_best_frontier_recipe_and_checks_that_it_reproduces(tmp_path, gates, monkeypatch, capsys):
+    root = tmp_path / "repo"
+    (root / "recipes").mkdir(parents=True)
+    monkeypatch.setattr(synth, "ROOT", root)
+    git = _git_in(root)
+    git("init", "-q", "-b", "main")
+    for sid in ("with-recipe", "no-recipe"):
+        assert synth.main(["new", SMOKE, sid, "--gates", str(gates), "--author", "a", "--method", f"how {sid}",
+                           "--training-regime", "general"]) == 0
+    (root / "recipes" / "with-recipe.py").write_text(_SMOKE_RECIPE.format(task=SMOKE))
+    (root / "notes").mkdir()
+    (root / "notes" / "no-recipe.md").write_text("How it was built.\n")
+    git("add", "-A")
+    git("commit", "-q", "-m", "entries")
+    capsys.readouterr()
+
+    work = tmp_path / "work"
+    assert synth.main(["start", SMOKE, str(work)]) == 0
+    out = capsys.readouterr().out
+    assert "reproduced with-recipe byte for byte" in out and "dry run" in out
+    assert sorted(p.name for p in work.iterdir()) == ["README.md", "build.py", "gates.json", "recipe.py"]
+    assert (work / "recipe.py").read_text() == (root / "recipes" / "with-recipe.py").read_text()
+    readme = (work / "README.md").read_text()
+    assert "submissions/with-recipe/" in readme and "how with-recipe" in readme and "--gates" in readme
+    assert not (root / "submissions" / "with-recipe" / "gates.json").exists()
+
+    # build.py runs on its own and writes the gate list `new` takes; the copy is a duplicate until it changes.
+    (work / "gates.json").unlink()
+    subprocess.run([sys.executable, str(work / "build.py")], check=True, capture_output=True)
+    assert synth.main(["new", SMOKE, "my-entry", "--gates", str(work / "gates.json"), "--author", "a",
+                       "--method", "m", "--training-regime", "general", "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "duplicate: byte-identical to" in out and "with-recipe" in out
+
+    with pytest.raises(SystemExit, match="not an empty folder"):
+        synth.main(["start", SMOKE, str(work)])
+    with pytest.raises(SystemExit, match="no recipe under recipes/; notes/no-recipe.md"):
+        synth.main(["start", SMOKE, "no-recipe", str(tmp_path / "other")])
+    with pytest.raises(SystemExit, match="not a committed entry"):
+        synth.main(["start", SMOKE, "nothing-here", str(tmp_path / "other")])
+    with pytest.raises(SystemExit, match="usage"):
+        synth.main(["start", SMOKE, "a", "b", "c"])
+    with pytest.raises(SystemExit, match="single tasks"):
+        synth.main(["start", "lattice-evolution.hubbard-chain-t0.97-eps1e-3", str(tmp_path / "other")])
+
+    # A recipe that no longer reproduces its entry is reported, not trusted.
+    (root / "recipes" / "with-recipe.py").write_text(_SMOKE_RECIPE.format(task=SMOKE).replace("steps=12", "steps=13"))
+    assert synth.main(["start", SMOKE, "with-recipe", str(tmp_path / "stale")]) == 1
+    assert "does not rebuild submissions/with-recipe/circuit.txt" in capsys.readouterr().out
+    assert synth.main(["start", SMOKE, "with-recipe", str(tmp_path / "copy-only"), "--no-check"]) == 0
+    assert not (tmp_path / "copy-only" / "gates.json").exists()
+
+
+def test_start_says_so_when_no_frontier_entry_has_a_recipe(tmp_path, gates, monkeypatch, capsys):
+    monkeypatch.setattr(synth, "ROOT", tmp_path)
+    git = _git_in(tmp_path)
+    git("init", "-q", "-b", "main")
+    assert synth.main(["new", SMOKE, "bare", "--gates", str(gates), "--author", "a", "--method", "m",
+                       "--training-regime", "general"]) == 0
+    git("add", "-A")
+    git("commit", "-q", "-m", "entry")
+    capsys.readouterr()
+    assert synth.main(["start", SMOKE, str(tmp_path / "work")]) == 1
+    out = capsys.readouterr().out
+    assert "No frontier entry" in out and "bare" in out and "no note" in out
+    assert not (tmp_path / "work").exists()
+
+
+def test_recipe_input_round_trips_a_formula(tmp_path):
+    import certified
+    task, _ = verify.load_task("lattice-evolution.heisenberg-chain-100q-t0.4-eps1e-3")
+    text = (ROOT / "submissions" / "baseline-heisenberg-chain-100q-bm4-certified" / "circuit.txt").read_text()
+    name, data = synth.recipe_input(certified.parse(text, "circuit.txt")["formula"])
+    path = tmp_path / name
+    path.write_text(json.dumps(data))
+    assert name == "formula.json" and synth._input_text(task, path) == text
+
+
+@pytest.fixture
+def submit_repo(tmp_path, gates, monkeypatch):
+    """A checkout whose origin is this repository, with an entry written but not committed on main.
+
+    Every step of `submit` that changes something goes through synth._run, which the tests replace. As a second
+    guard, a push to GitHub from here would go to a path that does not exist.
+    """
+    import shutil
+    root = tmp_path / "repo"
+    (root / ".github").mkdir(parents=True)
+    shutil.copy(ROOT / ".github" / "pull_request_template.md", root / ".github")
+    monkeypatch.setattr(synth, "ROOT", root)
+    monkeypatch.setenv("GIT_CONFIG_PARAMETERS", "'url.file:///nonexistent/.pushinsteadof'='https://github.com/'")
+    monkeypatch.setattr(synth, "_gh_login", lambda: "someone")
+    git = _git_in(root)
+    git("init", "-q", "-b", "main")
+    git("remote", "add", "origin", f"https://github.com/{synth.REPO}.git")
+    (root / "README.md").write_text("x\n")
+    git("add", "-A")
+    git("commit", "-q", "-m", "base")
+    git("update-ref", "refs/remotes/origin/main", "main")
+    assert synth.main(["new", SMOKE, "my-entry", "--gates", str(gates), "--author", "someone", "--method", "a trial",
+                       "--tag", "trotter-product", "--training-regime", "general", "--agent-model", "Claude Opus 5.5",
+                       "--agent-harness", "Claude Code"]) == 0
+    (root / "notes").mkdir()
+    (root / "notes" / "my-entry.md").write_text("How.\n")
+    calls = []
+
+    def fake_run(cmd):
+        cmd = [str(c) for c in cmd]
+        calls.append(cmd)
+        if cmd[:3] == ["gh", "pr", "create"]:  # the file is gone once submit returns
+            cmd.append(pathlib.Path(cmd[cmd.index("--body-file") + 1]).read_text())
+        return fake_run.fail.get("preflight" if "preflight" in cmd else cmd[1], 0)
+    fake_run.fail = {}
+    monkeypatch.setattr(synth, "_run", fake_run)
+    return root, git, calls, fake_run
+
+
+def _steps(calls):
+    return [" ".join(c[1:3]) if c[0] == "git" else ("preflight" if "preflight" in c else " ".join(c[:3]))
+            for c in calls]
+
+
+def test_submit_is_a_dry_run_unless_told_yes(submit_repo, capsys):
+    import check_prose
+    root, git, calls, _ = submit_repo
+    capsys.readouterr()
+    assert synth.main(["submit", "my-entry"]) == 0
+    out = capsys.readouterr().out
+    assert calls == [] and "Dry run: nothing was changed" in out
+    assert "git switch -c submit-my-entry" in out and "gh pr create" in out and "git push -u origin" in out
+    body = out[out.index("**Task:**"):out.index("Dry run")].strip() + "\n"
+    assert f"**Task:** `{SMOKE}`" in body and "a trial (tags: trotter-product; training regime: general)" in body
+    assert "`make preflight AUTHOR=someone` passed, and the verifier reports T-count " in body
+    assert "**AI assistance:** Claude Opus 5.5 via Claude Code" in body
+    assert not any(rx.search(body) for _, rx in check_prose.SCAFFOLDING)
+    assert git("status", "--porcelain").stdout.count("??") == 2  # nothing was committed
+
+
+def test_submit_yes_branches_commits_checks_pushes_and_opens_in_that_order(submit_repo, capsys):
+    root, git, calls, fake = submit_repo
+    assert synth.main(["submit", "my-entry", "--yes"]) == 0
+    assert _steps(calls) == ["fetch -q", "switch -c", "add --", "commit -q", "preflight", "push -u", "gh pr create"]
+    paths = ["submissions/my-entry/", "notes/my-entry.md"]
+    assert calls[1][-1] == "submit-my-entry" and calls[2][-2:] == paths and calls[3][-2:] == paths
+    assert calls[4][calls[4].index("--author") + 1] == "someone" and "--body" in calls[4]
+    assert calls[5] == ["git", "push", "-u", "origin", "submit-my-entry"]
+    pr = calls[6]
+    assert pr[pr.index("--repo") + 1] == synth.REPO and pr[pr.index("--head") + 1] == "submit-my-entry"
+    assert pr[pr.index("--base") + 1] == "main" and pr[-1].startswith("**Task:**")
+    assert pr[-1] == calls[4][calls[4].index("--body") + 1]  # preflight checked the very description it opens
+    assert not any("--force" in c or "-f" in c for c in calls)
+
+    calls.clear()
+    fake.fail["preflight"] = 1
+    assert synth.main(["submit", "my-entry", "--yes"]) == 1
+    assert _steps(calls)[-1] == "preflight" and "FAILED" in capsys.readouterr().out
+
+
+def test_submit_refuses_what_the_checks_would_refuse(submit_repo, capsys):
+    root, git, calls, _ = submit_repo
+    with pytest.raises(SystemExit, match="not among the authors"):
+        synth.main(["submit", "my-entry", "--author", "somebody-else"])
+    with pytest.raises(SystemExit, match="no entry submissions/nothing/"):
+        synth.main(["submit", "nothing"])
+    (root / "README.md").write_text("changed\n")
+    with pytest.raises(SystemExit, match="uncommitted changes outside the entry"):
+        synth.main(["submit", "my-entry"])
+    git("checkout", "--", "README.md")
+    git("branch", "submit-my-entry")
+    with pytest.raises(SystemExit, match="already exists"):
+        synth.main(["submit", "my-entry"])
+    assert synth.main(["submit", "my-entry", "--branch", "other-name"]) == 0
+    assert "git switch -c other-name" in capsys.readouterr().out
+    assert calls == []
+
+
+def test_submit_from_a_fork_and_from_a_branch_with_the_entry_committed(submit_repo, capsys):
+    root, git, calls, _ = submit_repo
+    git("remote", "set-url", "origin", "git@github.com:someone/synthesis-challenge.git")
+    with pytest.raises(SystemExit, match="add this repository as upstream"):
+        synth.main(["submit", "my-entry"])
+    git("remote", "add", "upstream", f"https://github.com/{synth.REPO}.git")
+    git("update-ref", "refs/remotes/upstream/main", "main")
+    git("switch", "-q", "-c", "my-work")
+    git("add", "-A")
+    git("commit", "-q", "-m", "Submit my-entry")
+    with pytest.raises(SystemExit, match="--branch names the branch to create"):
+        synth.main(["submit", "my-entry", "--branch", "x"])
+    assert synth.main(["submit", "my-entry", "--yes"]) == 0
+    assert _steps(calls) == ["fetch -q", "preflight", "push -u", "gh pr create"]
+    assert calls[0][-2:] == ["upstream", "main"] and calls[1][calls[1].index("--base") + 1] == "upstream/main"
+    assert calls[2] == ["git", "push", "-u", "origin", "my-work"]
+    assert calls[3][calls[3].index("--head") + 1] == "someone:my-work"
+    assert calls[3][calls[3].index("--repo") + 1] == synth.REPO
+
+
+def test_pr_body_fills_each_label_and_keeps_an_unknown_one():
+    template = "Intro <...>.\n\n**Task:** `<task id>`\n\n**New field:** <something>\n"
+    assert synth.pr_body(template, {"Task": "`t`"}) == "**Task:** `t`\n\n**New field:** <something>\n"
+    assert synth._github_repo("https://github.com/a-b/c.d.git") == "a-b/c.d"
+    assert synth._github_repo("git@github.com:a/b") == "a/b" and synth._github_repo("https://gitlab.com/a/b") is None
+
+
+_NO_SCIPY = """
+import subprocess, sys
+sys.path.insert(0, "cli")
+import synth
+real = subprocess.run
+# Neither set the hooks nor rewrite a file: what is measured is what this process imports.
+subprocess.run = lambda cmd, *a, **k: (subprocess.CompletedProcess(cmd, 0) if "core.hooksPath" in cmd or "--fix" in cmd
+                                       else real(cmd, *a, **k))
+for argv in sys.argv[1:]:
+    synth.main(argv.split())
+    assert not [m for m in sys.modules if m.split(".")[0] == "scipy"], argv
+print("no scipy")
+"""
+
+
+def test_the_subcommands_that_never_simulate_do_not_import_scipy():
+    """scipy takes seconds to import, and only verifying a circuit needs it (issue 255)."""
+    proc = subprocess.run([sys.executable, "-c", _NO_SCIPY, "hooks", "format", f"frontier {SMOKE}"],
+                          cwd=ROOT, capture_output=True, text=True)
+    assert proc.returncode == 0 and proc.stdout.endswith("no scipy\n"), proc.stdout[-2000:] + proc.stderr[-2000:]
+
+
+def test_a_cold_check_says_so_when_piped(tmp_path, monkeypatch, capsys):
+    import entry_figures
+    monkeypatch.setattr(entry_figures, "STORE", tmp_path / "entry-figures.json")
+    monkeypatch.setattr(sys.stderr, "isatty", lambda: False)
+    dirs = sorted(d for d in (ROOT / "submissions").iterdir() if d.name.startswith("baseline-h2"))[:2]
+    entry_figures.figures(dirs, verify.load_suite())
+    assert "checking 2 entries; the next run reuses the results" in capsys.readouterr().err

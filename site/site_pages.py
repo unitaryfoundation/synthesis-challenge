@@ -1,4 +1,4 @@
-"""The board's pages: home, one page per task, one per entry, rules and the significant-records log.
+"""The board's pages: home, one page per task, one per entry, rules, the changes and the significant-records log.
 
 Every string that comes from a submission (authors, method, tags, provenance)
 is escaped here, and every URL from one goes through safe_url. Figures shown as
@@ -12,10 +12,14 @@ import pathlib
 import re
 from fractions import Fraction
 
+import site_pictures
 import site_problems
-from site_charts import KINDS, OTHER, SERIES, running_best_svg, scatter_svg, size_chart_svg
+from datetime import datetime
+
+from site_charts import KINDS, OTHER, SERIES, SIZE_STYLES, marker, progress_svg, scatter_svg, size_chart_svg
 from site_data import BADGE_INFO, ROOT, SOURCE_STATUS, best, cheapest_reference, frontier, frontmatter, layout, \
     leading_sizes, source_status
+from site_ledger import changes, figure_lines
 from site_render import REPO, SITE_NAME, SITE_URL, authors_compact, authors_html, draft_banner, formulas, head, \
     json_for_html, md_to_html, page_footer, page_hero, safe_url
 
@@ -46,6 +50,8 @@ MODEL_NAME = {
     "heisenberg_10q_obc_disordered": "Heisenberg chain",
     "heisenberg_chain": "Heisenberg chain",
     "hubbard_chain": "Hubbard chain",
+    "heisenberg_ring": "Heisenberg ring",
+    "tfim_grid": "Ising lattice 10x10",
 }
 
 
@@ -425,7 +431,7 @@ def _filter_bar(attr, label, options):
 def dataset_markup(board):
     """schema.org Dataset markup for the board: what it is, its licence and its exports."""
     formats = (("leaderboard.json", "application/json"), ("leaderboard.csv", "text/csv"),
-               ("stats.json", "application/json"))
+               ("ledger.json", "application/json"), ("stats.json", "application/json"))
     data = {
         "@context": "https://schema.org",
         "@type": "Dataset",
@@ -454,6 +460,61 @@ PARTICIPATE = (
 )
 
 
+# The home page's headline (issue 246): one task, and one figure from outside the challenge to measure it by. The
+# paper's figures are constants, with their source; the board's side is read from its entries at build time, so a new
+# entry or baseline moves it.
+HEADLINE_TASK = "lattice-evolution.heisenberg-ring-100q-t100-eps1e-3"
+HEADLINE_REF = "childs2018toward"  # in refs.bib: Childs, Maslov, Nam, Ross and Su, arXiv:1711.10980
+# T-counts at n = 100 in the LaTeX source of arXiv:1711.10980 (postoptimcounts.tex, files dated 30 November 2017):
+# Clifford+T after their optimiser, averaged over random fields.
+CHILDS_EMPIRICAL_BEST = 970_090_617  # \postoptimctnormaltbestfitavg: the better of 4th and 6th order, empirical error
+CHILDS_EMPIRICAL_FOURTH = 1_352_640_988  # \postoptimctnormaltfrthfitavg: 4th order, empirical error
+CHILDS_PROVEN_FOURTH = 1_010_829_937_718  # \postoptimctnormaltfrthcomavg: 4th order, their proven commutator bound
+
+
+def _margin(best, target):
+    """How a certified count stands against a published one: "3.57 times that figure", "12.5% above it", "4.2% below it"."""
+    r = Fraction(best, target)
+    if r == 1:
+        return "exactly that figure"
+    if r >= 2:
+        return f"{float(r):.2f} times that figure"
+    pct = abs(float(r) - 1) * 100
+    return f"{f'{pct:.1f}' if pct >= 1 else f'{pct:.2g}'}% {'above' if r > 1 else 'below'} it"
+
+
+def headline(board, rel=""):
+    """One line for the top of the home page: the headline task, the paper's figure and the best entry's margin to it.
+
+    Empty when the board has no headline task. The best entry is the lowest T-count among the task's passed entries,
+    baselines included, as on its page.
+    """
+    tb = board["tasks"].get(HEADLINE_TASK)
+    if tb is None:
+        return ""
+    paper = f"<a href='{rel}references.html#{HEADLINE_REF}'>Childs et al.</a> (arXiv:1711.10980)"
+    text = (f"<b>The question to beat:</b> can a certified circuit for the <a href='{task_href(HEADLINE_TASK, rel)}'>"
+            f"{esc(task_title(tb['task']))}</a> take fewer T gates than {paper} could only estimate? Their best product "
+            f"formula needs about {num(CHILDS_EMPIRICAL_BEST)} T by an empirical error estimate, and their fourth-order "
+            f"one {num(CHILDS_EMPIRICAL_FOURTH)}. ")
+    passed = [e for e in tb["baselines"] + tb["submissions"] if e["receipt"].get("passed")]
+    times = [e["merged_at"] for e in board["entries"].values() if e.get("merged_at")]
+    when = f", as of {esc(max(times)[:10])}" if times else ""
+    t = None
+    if passed:  # a tie goes to a baseline, which an entry that only ties it did not beat
+        e = min(passed, key=lambda e: (e["receipt"]["resources"]["t_count"], not e["baseline"], e["id"]))
+        t = e["receipt"]["resources"]["t_count"]
+        text += (f"The best entry here, <a href='{entry_href(e['id'], rel)}'>{esc(e['id'])}</a>, is certified at "
+                 f"{num(t)} T, {_margin(t, CHILDS_EMPIRICAL_BEST)}{when}. ")
+    else:
+        text += f"No entry has passed yet{when}. "
+    text += ("Their estimate is not certified, and it averages over random fields where this task pins one: the board "
+             "proves a worst-case error bound for that one instance. "
+             f"Their proven count, {num(CHILDS_PROVEN_FOURTH)} T, is ")
+    text += (f"{round(CHILDS_PROVEN_FOURTH / t):,} times the best entry" if t else "a weaker target")
+    return f"<p class=note id=headline>{text}, mostly because the bound here is tighter.</p>"
+
+
 def participate_block():
     """What a good entry achieves, then three steps for a newcomer, each linking to its part of SUBMIT.md."""
     items = "".join(f"<li><b>{t}</b> {d} <a href='{REPO}/SUBMIT.md#{a}' aria-label='How to: {t}'>How</a></li>"
@@ -473,6 +534,7 @@ def home_page(board):
                "a Clifford+T circuit, checked by a static verifier to &epsilon; = 10<sup>&minus;3</sup> and ranked on "
                "its task's Pareto frontier of T-count, T-depth and ancillas.", status, "")
     P.append("<main class=wrap id=main tabindex=-1>")
+    P.append(headline(board))
     P.append(dataset_markup(board))
     P.append(participate_block())
     for track, desc in suite["tracks"].items():
@@ -483,7 +545,7 @@ def home_page(board):
             task = tb["task"]
             n_sig = sum(1 for e in tb["submissions"] if e["level"] == "significant_record")
             role = "smoke test, not ranked" if task["role"] != "scored" else "scored"
-            P.append("<div class=taskcard>"
+            P.append("<div class=taskcard>" + site_pictures.thumbnail(task) +
                      f"<h3><a href='{task_href(tid)}'>{esc(task_title(task))}</a></h3>"
                      f"<p class=taskid><code>{esc(tid)}</code></p>"
                      f"<p>{problem_lead([task]) or prose(task['description'])}</p>"
@@ -511,6 +573,7 @@ def home_page(board):
                      + f"<dt>Entries</dt><dd>{len(fb['submissions'])} submitted, {count(len(fb['baselines']), 'baseline', 'baselines')}</dd>"
                      "</dl></div>")
         P.append("</div>")
+    P.append(progress_table(board))
     recent = [board["entries"][s] for s in reversed(board["merged_order"])][:8]
     P.append("<h2>Recently added</h2>")
     if recent:
@@ -520,6 +583,55 @@ def home_page(board):
                  f"<a href='{REPO}/SUBMIT.md'>how to submit</a>.</p>")
     P.append(_close())
     return "\n".join(P)
+
+
+def _merge_date(e):
+    """The day an entry merged, in a <time> element, or its place in merge order where the build has no merge times."""
+    if e.get("merged_at"):
+        return f"<time datetime='{esc(e['merged_at'])}'>{esc(e['merged_at'][:10])}</time>"
+    return f"merge {e['merge_index'] + 1}"
+
+
+def progress_table(board, rel=""):
+    """For each scored task and open family: the best baseline, the best entry and the reduction on the default axis,
+    and when the best entry merged. A family's figures are at its largest scored size, as on its page."""
+    rows = []
+    boards = [(tb, _task_axes(tb["task"])[0], None, task_title(tb["task"]), task_href(tid, rel))
+              for tid, tb in board["tasks"].items() if tb["task"]["role"] == "scored"]
+    boards += [(fb, _family_axes(fb["family"])[0], max(m["size"] for m in fb["family"]["members"] if m["scored"]),
+                family_title(fb["family"]), family_href(fid, rel))
+               for fid, fb in board["families"].items() if fb["family"]["status"] != "draft"]
+    for b, axis, size, title, href in boards:
+        def value(e):
+            if size is None:
+                return e["receipt"]["resources"][axis]
+            return next(s["resources"][axis] for s in e["receipt"]["sizes"] if s["size"] == size)
+
+        bases = [e for e in b["baselines"] if e["receipt"].get("passed")]
+        subs = [e for e in b["submissions"] if e["receipt"].get("passed")]
+        base = min(bases, key=value, default=None)
+        # `subs` is in merge order and min keeps the first of equals, so `top` is the entry that set the figure shown,
+        # on this axis and at this size, and its merge is the row's last change.
+        top = min(subs, key=value, default=None)
+        cut = "-"
+        if base and top:
+            low, high = value(top), value(base)
+            cut = f"{(high - low) / high * 100:.1f}%" if low < high else "none"
+        rows.append(f"<tr><td data-label='Task or family'><a href='{href}'>{esc(title)}</a></td>"
+                    f"<td data-label=Axis>{esc(_axis_label(axis))}{f' at {size} qubits' if size else ''}</td>"
+                    f"<td class=num data-label='Best baseline'>{num(value(base)) if base else '-'}</td>"
+                    f"<td class=num data-label='Best entry'>"
+                    + (f"<a href='{entry_href(top['id'], rel)}'>{num(value(top))}</a>" if top else "-") + "</td>"
+                    f"<td class=num data-label=Reduction>{cut}</td>"
+                    f"<td data-label='Last change'>{_merge_date(top) if top else '-'}</td></tr>")
+    if not rows:
+        return ""
+    return ("<h2 id=progress>Progress against the baselines</h2><p>For each task and family, the best baseline and the "
+            "best submitted entry on its first ranked axis, and how far the entry is below the baseline. Last change is "
+            "when the best entry merged: the first to reach that figure, on that axis and, for a family, at that size. "
+            "A family's figures are at its largest scored size.</p><table class=board><thead><tr><th>Task or family</th>"
+            "<th>Axis</th><th class=num>Best baseline</th><th class=num>Best entry</th><th class=num>Reduction</th>"
+            "<th>Last change</th></tr></thead><tbody>" + "".join(rows) + "</tbody></table>")
 
 
 def reference_comparison(tb, axes, rel=""):
@@ -597,23 +709,78 @@ def cost_scatter(ents, on_frontier, axes, rel=""):
             f"<ul class=chartkey>{key}</ul>" + chart_box(scatter_svg(points, x, y)))
 
 
-def running_best(tb, axis):
-    """The chart of the best value after each merge, with its key, or a line saying that nothing has merged."""
-    head = f"<h2>Best {frontier.AXIS_NAME[axis]} after each merge</h2>"
-    subs = [e for e in tb["submissions"] if e["receipt"].get("passed")]
+def _epoch(iso):
+    return datetime.fromisoformat(iso.replace("Z", "+00:00")).timestamp()
+
+
+def board_as_of(board):
+    """The latest merged_at on the board, as seconds since the epoch, or None where the build has no merge times."""
+    times = [e["merged_at"] for e in board["entries"].values() if e.get("merged_at")]
+    return _epoch(max(times)) if times else None
+
+
+def progress(board, b, axes, sizes=None):
+    """The best value of each ranked axis so far, one chart per axis, against when each entry merged.
+
+    `b` is a task's or a family's lists. For a family, `sizes` are its scored sizes, and each chart has one series per
+    size, on the family's own figures there. Without merge times (a build outside a full git checkout) the charts
+    follow merge order instead.
+    """
+    what = "family" if sizes else "task"
+    head = "<h2 id=progress>Progress over time</h2>"
+    subs = [e for e in b["submissions"] if e["receipt"].get("passed")]
     if not subs:
         return head + "<p>No merged submissions yet: the baselines set the bar.</p>"
-    bases = [e["receipt"]["resources"][axis] for e in tb["baselines"] if e["receipt"].get("passed")]
-    line = "<svg viewBox='-8 -8 16 16' aria-hidden=true class=chart><path class={} d='M-8,0H8' /></svg>"
+    bases = [e for e in b["baselines"] if e["receipt"].get("passed")]
+    end = board_as_of(board)
+    timed = end is not None and all(e.get("merged_at") for e in subs)
+    if timed:
+        xs = [_epoch(e["merged_at"]) for e in subs]
+        start = xs[0] - max((end - xs[0]) * 0.04, 3600)
+    else:
+        xs, start, end = list(range(1, len(subs) + 1)), 0 if bases else 1, len(subs)
+
+    def figure(e, axis, size):
+        if size is None:
+            return e["receipt"]["resources"][axis]
+        return next(s["resources"][axis] for s in e["receipt"]["sizes"] if s["size"] == size)
+
+    line = "<svg viewBox='-8 -8 16 16' aria-hidden=true class=chart><path class=run d='M-8,0H8' /></svg>"
     dot = "<svg viewBox='-8 -8 16 16' aria-hidden=true class=chart><circle class='{}' r=5 /></svg>"
-    key = [line.format("run") + f"best so far, now {num(best(tb, axis))}"]
-    if bases:
-        key.append(line.format("ref") + f"best baseline, {num(min(bases))}")
-    if any(e["level"] == "significant_record" for e in subs):
-        key.append(dot.format("pt sig") + "significant record when it merged")
-    if any(e["level"] != "significant_record" for e in subs):
-        key.append(dot.format("pt") + "other entry")
-    return head + "<ul class=chartkey>" + "".join(f"<li>{k}</li>" for k in key) + "</ul>" + chart_box(running_best_svg(tb, axis=axis))
+    P = [head, "<p>" + ("Each line is the lowest value so far at one scored size, on the family's own figures there: the "
+                        "worst of that size's members. The sizes differ in line style and point shape, since colours "
+                        "stand for entries in the charts above. " if sizes else "The line is the lowest value so far. ")
+         + f"It starts at {'the best baseline' if bases else 'the first entry'} and runs on to "
+         + ("the latest merge on the board" if timed else "the latest entry") + ", so a flat stretch shows how long a "
+         "record has stood. Each point is an entry, at its own value" + (" and merge time (UTC)" if timed else "")
+         + ". A point's tooltip names its entry.</p>"]
+    for axis in axes:
+        name = frontier.AXIS_NAME[axis]
+        series = []
+        for i, size in enumerate(sizes or [None]):
+            dash, shape = ("", "circle") if size is None else SIZE_STYLES[i % len(SIZE_STYLES)]
+            base = min((figure(e, axis, size) for e in bases), default=None)
+            series.append({"name": f"{size} qubits" if size else name, "dash": dash, "shape": shape, "base": base,
+                           "points": [(x, figure(e, axis, size), e["id"], e.get("level") == "significant_record")
+                                      for x, e in zip(xs, subs)]})
+        key = []
+        for s in series:
+            now = min([s["base"]] * (s["base"] is not None) + [v for _, v, _, _ in s["points"]])
+            sample = line if not sizes else (
+                "<svg viewBox='-13 -8 26 16' aria-hidden=true class=chart style='width:26px'><path class=run d='M-13,0H13'"
+                + (f" stroke-dasharray='{s['dash']}'" if s["dash"] else "") + " />" + marker(s["shape"], 0, 0, "pt") + "</svg>")
+            key.append(sample + (f"{s['name']}: " if sizes else "") + f"best so far, now {num(now)}"
+                       + (f"; best baseline, {num(s['base'])}" if sizes and s["base"] is not None else ""))
+        if not sizes and series[0]["base"] is not None:
+            key.append("<svg viewBox='-8 -8 16 16' aria-hidden=true class=chart><path class=ref d='M-8,0H8' /></svg>"
+                       f"best baseline, {num(series[0]['base'])}")
+        if any(e["level"] == "significant_record" for e in subs):
+            key.append(dot.format("pt sig") + "significant record when it merged")
+        if any(e["level"] != "significant_record" for e in subs):
+            key.append(dot.format("pt") + "other entry" + (", in its size's shape" if sizes else ""))
+        P.append(f"<h3>{'Fewest ancillas' if axis == 'ancillas' else f'Best {name}'} so far</h3><ul class=chartkey>" + "".join(f"<li>{k}</li>" for k in key) + "</ul>"
+                 + chart_box(progress_svg(series, name, start=start, end=end, timed=timed, what=what)))
+    return "".join(P)
 
 
 def _pauli_rule_fact(task):
@@ -709,7 +876,8 @@ def task_page(board, tid):
     worked = cheapest_reference({"baselines": tb["baselines"], "submissions": []}, axes)
     P.append(site_problems.block([task], max_total_qubits=suite["max_total_qubits"], best=best_so_far(tb, axes, rel),
                                  related=related_boards(board, tid, rel),
-                                 worked_entry=worked[axes[0]]["id"] if worked else None, rel=rel))
+                                 worked_entry=worked[axes[0]]["id"] if worked else None, rel=rel,
+                                 picture=site_pictures.figure(task)))
     energy = site_problems.lowest_energy(task)
     P.append("<details class=more><summary>Qubit order, scenario, every Pauli term and the task file</summary><dl class=facts>"
              + f"<dt>Qubit order</dt><dd>{site_problems.qubit_order(task)}</dd>" + _pauli_rule_fact(task)
@@ -727,7 +895,7 @@ def task_page(board, tid):
         P.append(reference_comparison(tb, axes, rel))
     P.append(cost_scatter(all_entries, tb["frontier"], axes, rel))
     P.append(ancilla_budgets(tb, ents, axes, rel))
-    P.append(running_best(tb, axes[0]))
+    P.append(progress(board, tb, axes))
     vocab = suite.get("method_tags") or {}
     present_tags = sorted({t for e in all_entries for t in _entry_tags(e) if t in vocab})
     P.append("<h2 id=entries>All entries</h2>")
@@ -867,6 +1035,8 @@ def family_page(board, fid):
                 s["points"] = [(n, figures[s["id"]][n][axis]) for n in sizes]
             P.append(f"<h3>{_axis_label(axis)}</h3>" + chart_box(size_chart_svg(series, axis, _axis_label(axis), scored)))
 
+    if family["status"] != "draft":
+        P.append(progress(board, fb, axes, sizes=[n for n in sizes if scored[n]]))
     P.append("<h2>Entries</h2>" + compiler_reference(family, rel))
     everyone = fb["baselines"] + list(reversed(fb["submissions"]))
     if not everyone:
@@ -1009,8 +1179,11 @@ def entry_page(board, sid):
     if e.get("merged_at"):
         P.append(f"<dt>Merged at</dt><dd><time datetime='{esc(e['merged_at'])}'>{esc(e['merged_at'])}</time></dd>")
     P.append("</dl>")
+    credit = lineage(board, e, rel)
+    if credit:
+        P.append(credit)
     if e.get("note_md"):
-        P.append(f"<h2>Write-up</h2><div class=note>{md_to_html(e['note_md'])}</div>")
+        P.append(f"<h2 id=write-up>Write-up</h2><div class=note>{md_to_html(e['note_md'])}</div>")
     circuits = ([layout.member_file(label) for label in r.get("members") or {}] if e.get("family_id")
                 else [layout.CIRCUIT_FILE])
     P.append("<p>" + "".join(f"<a href='{REPO}/submissions/{esc(sid)}/{c}'>{c}</a> &middot; " for c in circuits)
@@ -1019,6 +1192,30 @@ def entry_page(board, sid):
              + "</p>")
     P.append(_close(rel))
     return "\n".join(P)
+
+
+def entry_links(board, ids, rel=""):
+    return ", ".join(f"<a href='{entry_href(s, rel)}'>{esc(s)}</a>" for s in ids if s in board["entries"])
+
+
+def lineage(board, e, rel=""):
+    """The entries this one builds on and those built on it, as their submitters declare, and its first-with-tag marks.
+
+    Empty for an entry with none of them. Shown, never ranked.
+    """
+    rows = []
+    if e.get("builds_on"):
+        rows.append(f"<dt>Builds on</dt><dd>{entry_links(board, e['builds_on'], rel)} "
+                    "<span class=selfrep>(declared by this entry)</span></dd>")
+    if e.get("built_on_by"):
+        rows.append(f"<dt>Built on by</dt><dd>{entry_links(board, e['built_on_by'], rel)} "
+                    "<span class=selfrep>(declared by those entries)</span></dd>")
+    if e.get("first_with_tags"):
+        where = "family" if e.get("family_id") and not e.get("task_id") else "task"
+        rows.append(f"<dt>First with a tag</dt><dd>{esc(', '.join(e['first_with_tags']))}: the first valid entry on "
+                    f"this {where} with {'this tag' if len(e['first_with_tags']) == 1 else 'these tags'}, "
+                    "confirmed by a maintainer</dd>")
+    return "<h2 id=credit>Credit</h2><dl class=facts>" + "".join(rows) + "</dl>" if rows else ""
 
 
 def _task_links(tasks, rel=""):
@@ -1063,7 +1260,8 @@ def rules_page(board):
                  "follow one another.</p>")
     P.append("<h2>Merged at</h2><p>The UTC time the entry's directory first appeared on <code>main</code>, "
              "shown on entry pages and exported as <code>merged_at</code>. A time earlier than the previous "
-             "entry's is raised to it, so times never go backwards in merge order.</p>")
+             "entry's is raised to it, so times never go backwards in merge order. <a href='changes.html'>Changes</a> "
+             "lists the merges that moved a frontier, by date.</p>")
     P.append("<h2>Board-advancing</h2><p>A record when it merged that did not merely tie an earlier entry, so "
              "it moved the frontier. The flag stays after the entry is beaten.</p>")
     P.append(f"<h2 id=significant-record>Significant record</h2><p>Board-advancing at merge, and against a point of its significance "
@@ -1116,7 +1314,7 @@ def significant_records_page(board):
         P.append("<p>None yet.</p>")
     else:
         P.append("<table class=board><thead><tr><th>Entry</th><th>Task</th><th>Advances by</th><th>Witness</th>"
-                 "<th>Merge order</th></tr></thead><tbody>")
+                 "<th>Merged (UTC)</th><th>Merge order</th></tr></thead><tbody>")
         for e in sig:
             s = e["significance"]
             name, href = ((task_title(board["tasks"][e["task_id"]]["task"]), task_href(e["task_id"])) if e["task_id"] else
@@ -1125,7 +1323,68 @@ def significant_records_page(board):
                      f"<td data-label=Task><a href='{href}' title='{esc(e['task_id'] or e['family_id'])}'>{esc(name)}</a></td>"
                      f"<td data-label='Advances by'>{_advances_by(s)}</td>"
                      f"<td data-label=Witness>{esc(s['significance_witness'])}</td>"
+                     f"<td data-label='Merged (UTC)'>{merged_when(e.get('merged_at'))}</td>"
                      f"<td class=num data-label='Merge order'>{e['merge_index'] + 1}</td></tr>")
+        P.append("</tbody></table>")
+    P.append(_close())
+    return "\n".join(P)
+
+
+def merged_when(iso):
+    """A merged_at time as "2026-12-24 18:03", in a <time> element, or a dash where it is not known."""
+    if not iso:
+        return "-"
+    return f"<time datetime='{esc(iso)}'>{esc(iso[:10])}&nbsp;{esc(iso[11:16])}</time>"
+
+
+def board_link(board, rec, rel=""):
+    """A link to a record's task or family, under its readable name."""
+    if rec["task_id"]:
+        return f"<a href='{task_href(rec['task_id'], rel)}'>{esc(task_title(board['tasks'][rec['task_id']]['task']))}</a>"
+    return f"<a href='{family_href(rec['family_id'], rel)}'>{esc(family_title(board['families'][rec['family_id']]['family']))}</a>"
+
+
+def figures_cell(rec):
+    """A record's figures, one axis to a line, under the size they are at for a family."""
+    out = []
+    for size, parts in figure_lines(rec):
+        if size is not None:
+            out.append(f"<span class=chgsize>At {size} qubits</span>")
+        out += [f"<span class=chg>{esc(p)}</span>" for p in parts]
+    return "".join(out)
+
+
+def changes_page(board):
+    """Every merge that moved a frontier, newest first, from the ledger."""
+    P = _shell("Changes", "changes.html", "Every merge that moved a frontier, newest first: its figures, how far each "
+               "moved and the entries it pushed off the frontier.", board["suite"].get("status"), "")
+    P.append("<main class=wrap id=main tabindex=-1>")
+    recs, merged = changes(board), len(board["merged_order"])
+    P.append(f"<p>{count(len(recs), 'merge', 'merges')} of {merged} moved the Pareto frontier of a task or a family: "
+             "when each merged, no entry listed then was at least as good on every ranked axis. Each figure is followed "
+             "by its change against an earlier value and the entry that value is from. A significant record is compared "
+             "with its <a href='rules.html#significant-record'>significance witness</a>, the entry the significance rule "
+             "measured it against. Any other entry is compared, on each axis alone, with the lowest value among the "
+             "baselines and the entries merged before it that use no more ancillas, as the board's ancilla cells group "
+             "them, so it may be a different entry on each axis. A merge that pushes nothing off the frontier adds "
+             "a new trade-off to it. The level is today's: a record can since have been beaten.</p>"
+             "<p><a href='ledger.json'>ledger.json</a> has the same records for every merge, in merge order, and "
+             "<a href='feed.xml'>feed.xml</a> the latest 50 merges. Times are when the entry first appeared on "
+             "<code>main</code>, in UTC.</p>")
+    if not recs:
+        P.append("<p>No merge has moved a frontier yet.</p>")
+    else:
+        P.append("<table class=board><thead><tr><th>Merged (UTC)</th><th>Entry</th><th>Task or family</th>"
+                 "<th>Figures and change</th><th>Pushed off the frontier</th></tr></thead><tbody>")
+        for rec in recs:
+            lvl = rec["level"]
+            P.append(f"<tr><td data-label='Merged (UTC)'>{merged_when(rec['merged_at'])}</td>"
+                     f"<td data-label=Entry><a href='{entry_href(rec['submission_id'])}'>{esc(rec['submission_id'])}</a> "
+                     f"<span class='lvl {esc(lvl)}'>{esc(LEVEL_TEXT[lvl])}</span></td>"
+                     f"<td data-label='Task or family'>{board_link(board, rec)}</td>"
+                     f"<td data-label='Figures and change'><span>{figures_cell(rec)}</span></td>"
+                     f"<td data-label='Pushed off the frontier'>{entry_links(board, rec['removed_from_frontier']) or 'none'}</td>"
+                     "</tr>")
         P.append("</tbody></table>")
     P.append(_close())
     return "\n".join(P)
@@ -1167,6 +1426,46 @@ def fieldnotes_page(board):
                      + md_to_html(fn["body"])
                      + "</details>")
         P.append(OPEN_NOTE_SCRIPT)
+    P.append(_close())
+    return "\n".join(P)
+
+
+def contributors_page(board):
+    """Everyone the board credits, in alphabetical order of handle, with what credits them. Nothing here is ranked."""
+    P = _shell("Contributors", "contributors.html", "Everyone credited by an entry, a write-up or a fieldnote.",
+               board["suite"].get("status"), "")
+    P.append("<main class=wrap id=main tabindex=-1>")
+    people = board.get("contributors") or []
+    P.append(f"<p>{count(len(people), 'contributor', 'contributors')}, in alphabetical order of handle, never ranked. "
+             "An entry credits the authors in its <code>submission.json</code>. A write-up in <code>notes/</code> "
+             "credits the authors of its entry, the only people who may add one, and a fieldnote credits its "
+             "<code>author:</code> line. <b>Builds on</b> links and <b>first with a tag</b> marks are on the entry "
+             f"pages. See <a href='{REPO}/SUBMIT.md'>SUBMIT.md</a> for how to contribute.</p>")
+    titles = {fn["slug"]: fn["meta"].get("title") or fn["slug"] for fn in board.get("fieldnotes") or []}
+    entries = board["entries"]
+    for p in people:
+        handle = p["handle"]
+        kinds = (("entries", "entry", "entries"), ("notes", "write-up", "write-ups"),
+                 ("fieldnotes", "fieldnote", "fieldnotes"))
+        parts = [count(len(p[k]), one, many) for k, one, many in kinds if p[k]]
+        rows = []
+        if p["entries"]:
+            rows.append("<dt>Entries</dt><dd>" + ", ".join(
+                f"<a href='{entry_href(s)}'>{esc(s)}</a>" + (" (baseline)" if entries[s]["baseline"] else "")
+                for s in p["entries"]) + "</dd>")
+        if p["notes"]:
+            rows.append("<dt>Write-ups</dt><dd>" + ", ".join(
+                f"<a href='{entry_href(s)}#write-up'>{esc(s)}</a>" for s in p["notes"]) + "</dd>")
+        if p["fieldnotes"]:
+            rows.append("<dt>Fieldnotes</dt><dd>" + ", ".join(
+                f"<a href='fieldnotes.html#{esc(s)}'>{esc(titles.get(s, s))}</a>" for s in p["fieldnotes"]) + "</dd>")
+        firsts = [(s, entries[s]["first_with_tags"]) for s in p["entries"] if entries[s].get("first_with_tags")]
+        if firsts:
+            rows.append("<dt>First with a tag</dt><dd>" + "; ".join(
+                f"<a href='{entry_href(s)}#credit'>{esc(s)}</a>: {esc(', '.join(tags))}" for s, tags in firsts)
+                + "</dd>")
+        P.append(f"<section class=contributor id='c-{esc(handle[1:].lower())}'><h2>{authors_html([handle])}</h2>"
+                 f"<p class=fnmeta>{' &middot; '.join(parts)}</p><dl class=facts>{''.join(rows)}</dl></section>")
     P.append(_close())
     return "\n".join(P)
 

@@ -2,9 +2,20 @@
 
 Find cheaper fault-tolerant circuits for Hamiltonian evolution. A submission is a Clifford+T circuit for e^{−iHt}, or its controlled version, for a pinned Hamiltonian. A static verifier checks it to ε = 10⁻³, and each task ranks circuits on an exact Pareto frontier of T-count, T-depth and ancillas.
 
+## The question to beat
+
+Can a certified circuit for the [Heisenberg ring of 100 spins](https://unitaryfoundation.github.io/synthesis-challenge/tasks/lattice-evolution.heisenberg-ring-100q-t100-eps1e-3.html) take fewer T gates than Childs, Maslov, Nam, Ross and Su could only estimate? The task, `lattice-evolution.heisenberg-ring-100q-t100-eps1e-3`, is the instance they costed ([arXiv:1711.10980](https://arxiv.org/abs/1711.10980), PNAS 2018) at n = 100, t = n and ε = 10⁻³.
+
+- **The figure to beat:** their best product formula takes 970,090,617 T (about 9.7 × 10⁸) by an empirical error estimate, and their fourth-order formula 1,352,640,988 T (about 1.35 × 10⁹).
+- **Where the board stands:** as of 2026-12-25, the best entry is the certified fourth-order baseline, [`submissions/baseline-heisenberg-ring-100q-suzuki4-certified/`](submissions/baseline-heisenberg-ring-100q-suzuki4-certified/), at 3,464,707,648 T in 10,996 steps. That is 3.57 times the first figure and 2.56 times the second. The board's home page computes this margin from the entries each time it is built, and `uv run --frozen python cli/synth.py frontier lattice-evolution.heisenberg-ring-100q-t100-eps1e-3` prints the current figures.
+- **The caveat:** their empirical counts are not certified. They extrapolate the error seen in simulations of small rings, and they average over random fields, where this task pins one field. An entry here comes with a proven bound on its worst-case error, for that one instance.
+- **Not the target:** their proven count for the fourth-order formula, 1,010,829,937,718 T, is already 292 times the baseline's. Most of that gap comes from the tighter bound used here, not from better compilation.
+
+The task's row in [`TRACKS.md`](TRACKS.md) describes it in full. This is a headline, not a ranking: every task keeps its own frontier, and the ring is ranked like any other.
+
 **[The board](https://unitaryfoundation.github.io/synthesis-challenge/)** · **[Submit a circuit](SUBMIT.md)** · **[Guide for AI agents](AGENTS.md)** · [Contributing](CONTRIBUTING.md) · [Tracks](TRACKS.md) · [FAQ](FAQ.md)
 
-This README states the rules; the verifier in `verify/` is their binding implementation. The suite is at `0.3.0`, which adds stretched N₂ on 10 qubits and leaves every earlier task and family unchanged. Tasks and open families never change once they are frozen or open: a later change is a new id and a suite version bump.
+This README states the rules; the verifier in `verify/` is their binding implementation. The suite is at `0.4.0`, which adds two 100-qubit tasks checked by a bound, a 2D transverse-field Ising lattice and the Heisenberg ring of Childs et al. at t = 100, and leaves every earlier task and family unchanged. Tasks and open families never change once they are frozen or open: a later change is a new id and a suite version bump.
 
 ## Start here
 
@@ -15,16 +26,17 @@ This README states the rules; the verifier in `verify/` is their binding impleme
 | Have an AI agent work on a task | [the prompt in `SUBMIT.md`](SUBMIT.md#contribute-with-an-ai-agent), then [`AGENTS.md`](AGENTS.md) | `uv run --frozen python cli/synth.py frontier <task id> --json` |
 | Search for a better circuit from tested building blocks | [`research/AUTORESEARCH.md`](research/AUTORESEARCH.md) | `uv run --frozen --group dev python research/example.py <task id>` |
 | Learn what has been tried | the board's entry pages, [`notes/`](notes/) and [`fieldnotes/`](fieldnotes/) | `uv run --frozen python cli/synth.py negatives` |
+| Find a method nobody has tried on a task | [`research/OPEN_PROBLEMS.md`](research/OPEN_PROBLEMS.md) | `uv run --frozen python research/method_tags.py --task <task id>` |
 | Change the verifier, the board or the suite | [`CONTRIBUTING.md`](CONTRIBUTING.md) | `make test` |
 | Cite the challenge | [`CITATION.cff`](CITATION.cff) and [Citing](#citing) | |
 
-The commands need [uv](https://docs.astral.sh/uv/) and, once per clone, `uv sync --frozen --group dev`.
+The commands need [uv](https://docs.astral.sh/uv/) and, once per clone, `uv sync --frozen --group dev`. To install uv on Linux or macOS, run `curl -LsSf https://astral.sh/uv/install.sh | sh`; [its installation page](https://docs.astral.sh/uv/getting-started/installation/) lists the other ways. `make` lists shortcuts for the common commands, such as `make tasks`, `make frontier TASK=<task id>` and `make targets TASK=<task id>`.
 
 ## Tasks
 
 Two tracks group the tasks. Tracks are never ranked or summed; each task, and each family, has its own frontier. [`TRACKS.md`](TRACKS.md) says what each one tests.
 
-The single tasks. The two at 100 qubits were added in 0.2.0, and are [checked by a bound](#tasks-at-application-size). Stretched N₂ was added in 0.3.0:
+The single tasks. Those at 100 qubits are [checked by a bound](#tasks-at-application-size): the Heisenberg and Hubbard chains were added in 0.2.0, and the Heisenberg ring and the Ising lattice in 0.4.0. Stretched N₂ was added in 0.3.0:
 
 | Track | Task | Target qubits | Ancilla cap | t | Role |
 | --- | --- | ---: | ---: | ---: | --- |
@@ -37,6 +49,8 @@ The single tasks. The two at 100 qubits were added in 0.2.0, and are [checked by
 | `lattice-evolution` | Heisenberg chain with a disordered Z field | 10 | 0 | 0.11 | scored |
 | `lattice-evolution` | Heisenberg chain with a disordered Z field, 100 sites | 100 | 0 | 0.4 | scored, by a bound |
 | `lattice-evolution` | Fermi–Hubbard chain, 50 sites | 100 | 0 | 0.97 | scored, by a bound |
+| `lattice-evolution` | Heisenberg ring with a disordered Z field, 100 sites, as costed by Childs et al. | 100 | 0 | 100 | scored, by a bound |
+| `lattice-evolution` | transverse-field Ising model, open 10×10 lattice | 100 | 0 | 0.4 | scored, by a bound |
 
 The time of each v0.1 task, and of stretched N₂, is t = π / (λ_max − λ_min) of its Hamiltonian, rounded to two significant figures, so its eigenphases span half the unit circle. With ε = 10⁻³, ε/t is about 1.6 mHa on all three scored molecular tasks, which is chemical accuracy. Every v0.1 task except LiH needs several Trotter steps; the LiH (2e, 4o) Hamiltonian is close to diagonal, so its grouped baselines pass in one step.
 
@@ -47,7 +61,7 @@ Two open size families, added in 0.2.0. An entry holds one circuit for every mem
 | `lattice-evolution` | `lattice-evolution.heisenberg-chain-t0.4-eps1e-3` | 4, 6, 8, 10 | 8, 10 (three fields each) | 2 | 0.4 | scored |
 | `lattice-evolution` | `lattice-evolution.hubbard-chain-t0.97-eps1e-3` | 4, 6, 8, 10 | 8, 10 | 2 | 0.97 | scored |
 
-All members of a family share its time t, which does not follow the rule above. The 100-qubit tasks use the same times. The 4- and 6-qubit members are verified and shown, but never count. [`SUBMIT.md`](SUBMIT.md#family-entries) says how to file a family entry.
+All members of a family share its time t, which does not follow the rule above. The 100-qubit chains use the same times, and so does the Ising lattice; the Heisenberg ring uses the t = n = 100 of the paper it follows. The 4- and 6-qubit members are verified and shown, but never count. [`SUBMIT.md`](SUBMIT.md#family-entries) says how to file a family entry.
 
 The task files are under [`suite/tasks/`](suite/tasks/), pinned by SHA-256 in `suite/tasks/MANIFEST.json`.
 
@@ -66,20 +80,21 @@ The task files are under [`suite/tasks/`](suite/tasks/), pinned by SHA-256 in `s
 
 ## Tasks at application size
 
-The two 100-qubit tasks are too large for any simulation, so they are checked by a provable error bound instead. An entry is not a circuit but a product formula: the factors of one step, each a set of commuting Pauli rotations, the number of steps, and one Clifford+T word per rotation. [`verify/certified.py`](verify/certified.py) computes a commutator bound on the formula's error (Childs et al., [arXiv:1912.08854](https://arxiv.org/abs/1912.08854)) and the exact error of every word, and the entry passes when their sum is at most ε. The T-count is that of the words. The T-depth follows a fixed layout of the rotations, stated in that file.
+The 100-qubit tasks are too large for any simulation, so they are checked by a provable error bound instead. An entry is not a circuit but a product formula: the factors of one step, each a set of commuting Pauli rotations, the number of steps, and one Clifford+T word per rotation. [`verify/certified.py`](verify/certified.py) computes a commutator bound on the formula's error (Childs et al., [arXiv:1912.08854](https://arxiv.org/abs/1912.08854)) and the exact error of every word, and the entry passes when their sum is at most ε. The T-count is that of the words. The T-depth follows a fixed layout of the rotations, stated in that file.
 
 - **What the figure means:** a certificate that this many T gates suffice, at a size where the exact error cannot be computed. The error shown for an entry is an upper bound, and the circuit may be much better than it says.
 - **What is ranked:** the formula and the synthesis. Tuning against the exact error is impossible here, so a lead cannot come from fitting one small instance.
 - **What does not fit:** anything that is not an explicit product formula, such as a circuit rewritten as a whole by an optimiser, and rotations shared through ancillas. Molecular Hamiltonians do not fit either: this bound is far too loose for them, and at their sizes qubitization is the method of choice.
 - **Caps:** an entry has a cap on the terms of a step and on the work its bound may take, measured on the pinned runner.
+- **Published figures:** the Heisenberg ring is the instance that Childs et al. ([arXiv:1711.10980](https://arxiv.org/abs/1711.10980)) costed at n = 100 and t = n, with a provable fourth-order count of 1,010,829,937,718 T. Its baseline is far below that mainly because the bound here is tighter, and their empirical counts are below the baseline; the task's description in `suite/suite.json` says so. The Ising lattice is the problem class of Beverland et al. ([arXiv:2211.07629](https://arxiv.org/abs/2211.07629)), not their instance, so no figure of theirs compares.
 
 ## Scope
 
-On every task but the two at 100 qubits, the error is the exact one, computed from the full 2ⁿ-dimensional matrix, and entries are tuned against it. That is possible only because the instances are small. At 50 or 100 qubits nobody can compute that number, and a compiler has to work from a provable bound, which costs more T gates. So a T-count on this board is what a circuit for this instance can cost, not what the same method would cost at a useful size, and part of the saving over another method may come from the tuning. [`spikes/error_bounds.py`](spikes/error_bounds.py) measures the difference, and [`fieldnotes/`](fieldnotes/) reports it.
+On every task but those at 100 qubits, the error is the exact one, computed from the full 2ⁿ-dimensional matrix, and entries are tuned against it. That is possible only because the instances are small. At 50 or 100 qubits nobody can compute that number, and a compiler has to work from a provable bound, which costs more T gates. So a T-count on this board is what a circuit for this instance can cost, not what the same method would cost at a useful size, and part of the saving over another method may come from the tuning. [`spikes/error_bounds.py`](spikes/error_bounds.py) measures the difference, and [`fieldnotes/`](fieldnotes/) reports it.
 
 v0.1 ranks circuits for six specific small instances. It does not show how a method scales: a circuit can win by using a property of one small instance that larger members of its family lack. [`fieldnotes/`](fieldnotes/) has a dated note on where this happens.
 
-The board measures unitary, ancilla-light compilation of product-formula-sized circuits. Measurement, feed-forward, catalysis and mixed-unitary (probabilistic) synthesis are outside the gate set, and qubitization or LCU methods do not fit under the 12-qubit cap. Error is measured on the full qubit space, a deliberate worst case: a method that is exact only in the physical particle-number sector gets no credit for that. Receipts also report Toffoli-equivalents, T-count / 4 (the measurement-assisted Toffoli cost; a unitary Toffoli costs 7 T), and a logical space-time volume, total qubits × T-count / 4 (not qubits × depth). They also report the two-qubit gate count and depth, and Pauli layers: the layers of commuting π/8 rotations left when every Clifford is pulled to the end ([arXiv:1808.02892](https://arxiv.org/abs/1808.02892)), which assumes measurement and feed-forward. None of these is ranked.
+The board measures unitary, ancilla-light compilation of product-formula-sized circuits. Measurement, feed-forward, catalysis and mixed-unitary (probabilistic) synthesis are outside the gate set, and qubitization or LCU methods do not fit under the 12-qubit cap. Error is measured on the full qubit space, a deliberate worst case: a method that is exact only in the physical particle-number sector gets no credit for that. Receipts also report Toffoli-equivalents, T-count / 4 (the measurement-assisted Toffoli cost; a unitary Toffoli costs 7 T), and a logical space-time volume, total qubits × T-count / 4 (not qubits × depth). They also report the two-qubit gate count and depth, and Pauli layers: the layers of commuting π/8 rotations left when every Clifford is pulled to the end ([arXiv:1808.02892](https://arxiv.org/abs/1808.02892)), which assumes measurement and feed-forward. None of these is ranked. [The FAQ](FAQ.md#counting) says what the ranked axes stand for on a fault-tolerant machine, and why no physical figure is ranked.
 
 ## A submission
 
@@ -100,7 +115,12 @@ One directory per entry, `submissions/<id>/`, with `<id>` in lowercase `[a-z0-9-
   A family entry has one such file per member instead, `circuit.<member>.txt`.
 - `submission.json`: the common envelope, with your GitHub handle in `authors` (written with its `@`), the task, the method and the SHA-256 of `circuit.txt`. Only the ids listed under `baselines` in `suite/suite.json` are baselines, and only they may set `"baseline": true`.
 
-The baselines under `submissions/baseline-*` are examples of both files, tuned against the verifier. The 11 for single tasks are second-order Trotter with gridsynth rotations. Those for the families, `submissions/baseline-*-chain-suzuki4-*`, are fourth-order Suzuki formulas with one circuit per member; the ones named `-parallel`, `-1-ancilla` and `-2-ancillas` run rotations in parallel, and share them through ancillas. The one named `-bond-blocks` puts the exchange and the field of each Heisenberg bond into one parity-controlled gate, whose words are searched for rather than built from rotations. Those named `-bm4-` or `-o4-` instead of `-suzuki4-` use an optimised fourth-order formula, of Blanes and Moan or of Ostmeyer, which has a smaller error for the same number of rotations.
+The baselines under `submissions/baseline-*` are examples of both files, tuned against the verifier. `baselines` in `suite/suite.json` lists them all.
+
+- **The v0.1 single tasks:** second-order Trotter with gridsynth rotations.
+- **Stretched N₂,** `submissions/baseline-n2-stretched-10q-layered*`: a two-rate second-order Trotter formula with diagonalised groups in parallel layers. The ones named `-pairs` pair equal rotations by parity, and the ones named `-1-ancilla` copy parities to an ancilla.
+- **The 100-qubit tasks,** `submissions/baseline-*-100q-*-certified`: fourth-order product formulas, Suzuki's and, on the two chains, Blanes and Moan's, with gridsynth words, certified by the commutator bound.
+- **The families:** `submissions/baseline-*-chain-suzuki4-*` are fourth-order Suzuki formulas with one circuit per member. The ones named `-parallel`, `-1-ancilla` and `-2-ancillas` run rotations in parallel, and share them through ancillas. The ones named `-bond-blocks` put the exchange and the field of each Heisenberg bond into one parity-controlled gate, whose words are searched for rather than built from rotations. Those named `-bm4-` or `-o4-` instead of `-suzuki4-` use an optimised fourth-order formula, of Blanes and Moan or of Ostmeyer, which has a smaller error for the same number of rotations.
 
 ### Clifford+Rz circuits
 
@@ -136,7 +156,7 @@ A submission pull request adds exactly one new `submissions/<id>/` directory (pl
 - prose: the PR body and notes cite only paths a reader can open, and no line the PR adds, and no commit message, names an organisation repository that isn't listed as public (by `unitaryfoundation/<name>`, a `<name>#<number>` reference, or a few known private names checked by hash). A bare name outside those forms is the contributor's responsibility;
 - validator integrity: every trusted file matches `verify/validator_manifest.json`.
 
-It then verifies each added submission with the base branch's verifier and suite. Every path except `submissions/` needs a code owner's review. A change to a trusted path (`verify/`, `site/`, `suite/`, `schemas/`, `calibration/`, `.github/`, `.githooks/`, `.python-version`, `pyproject.toml`, `uv.lock`, `conftest.py`) also re-pins the manifest (`python3 verify/check_validator_integrity.py --update`) in the same pull request: the manifest check is a review signal that shows exactly which trusted files changed, and code-owner review of that diff is what accepts it. A planned check that goes missing from `main` fails every pull request rather than being skipped.
+It then verifies each added submission with the base branch's verifier and suite. Every path except `submissions/` needs a code owner's review. A change to a trusted path (`verify/`, `site/`, `suite/`, `schemas/`, `calibration/`, `.github/`, `.githooks/`, `.python-version`, `pyproject.toml`, `uv.lock`, `conftest.py`) also re-pins the manifest (`uv run --frozen python verify/check_validator_integrity.py --update`) in the same pull request: the manifest check is a review signal that shows exactly which trusted files changed, and code-owner review of that diff is what accepts it. A planned check that goes missing from `main` fails every pull request rather than being skipped.
 
 ## Layout
 
