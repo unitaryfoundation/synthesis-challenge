@@ -52,6 +52,8 @@ MODEL_NAME = {
     "hubbard_chain": "Hubbard chain",
     "heisenberg_ring": "Heisenberg ring",
     "tfim_grid": "Ising lattice 10x10",
+    "hubbard_grid": "Hubbard lattice 10x5",
+    "schwinger_truncated": "Schwinger model",
 }
 
 
@@ -1267,8 +1269,8 @@ def rules_page(board):
     P.append(f"<h2 id=significant-record>Significant record</h2><p>Board-advancing at merge, and against a point of its significance "
              f"frontier that uses no more ancillas than it does, it cuts T-count by at least {bar} while T-depth "
              f"rises by at most {bar}, or cuts T-depth by at least {bar} while T-count rises by at most {bar}. "
-             "The significance frontier is the baselines plus the significant records merged before the entry, "
-             "judged in merge order. Using fewer ancillas alone is not significant. "
+             "The significance frontier is the baselines and the significant records merged before the entry, "
+             "judged in merge order, so a baseline merged later never re-judges it. Using fewer ancillas alone is not significant. "
              f"The bar is {esc(suite.get('significance_bar_status', ''))}.</p>")
     if board["families"]:
         P.append("<h2>Families</h2><p>A family entry has one circuit per member and is valid only if all are. Its "

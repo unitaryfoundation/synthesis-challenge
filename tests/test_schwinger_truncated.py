@@ -8,7 +8,9 @@ import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "spikes"))
+import build_suite  # noqa: E402
 import schwinger_truncated as spike  # noqa: E402
+import verify  # noqa: E402
 
 
 @pytest.mark.parametrize("L", [4, 6, 8])
@@ -35,3 +37,19 @@ def test_hundred_qubit_terms_and_groups():
         assert len(groups) == 3 and sum(map(len, groups)) == 540
         for g in groups:
             assert all(spike.baselines._commute(a, b) for (a, _), (b, _) in itertools.combinations(g, 2))
+
+
+@pytest.mark.parametrize("L", [3, 4, 5, 50])
+def test_the_suite_builder_reproduces_the_spike(L):
+    """suite/generate/build_suite.py builds the task from its own copy of the spike's form: the same terms, in order."""
+    assert [list(t) for t in build_suite.schwinger_truncated(L)] == spike.terms(L)
+
+
+def test_the_task_file_holds_the_spikes_terms_and_time():
+    task, _ = verify.load_task("lattice-evolution.schwinger-truncated-100q-t0.38-eps1e-3")
+    assert task["model"] == "schwinger_truncated" and task["terms"] == spike.terms(spike.SITES) and len(task["terms"]) == 540
+    assert task["lambda1_t"] == pytest.approx(78.60965, abs=5e-6)
+    # the time is the spectral rule on the 10-qubit member, over the full space
+    member = build_suite.schwinger_truncated(spike.FAMILY_SITES)
+    evals = build_suite.eigh(build_suite.hamiltonian_matrix(10, member), eigvals_only=True)
+    assert build_suite.spectral_rule_time(evals) == task["t"] == 0.38
