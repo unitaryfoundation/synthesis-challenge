@@ -223,6 +223,16 @@ def _git_added_order(root: pathlib.Path):
     return order
 
 
+def memo_key_paths():
+    """The repository files a memoized receipt depends on, besides the entry's own: the inputs of its key.
+
+    The verifier closure (`evaluator_sha256`), the lockfile, which also pins numpy and scipy, and
+    .python-version, which pins the Python. `machine` is the runner's. pr-checks.yml runs the
+    compatibility sweep only when a pull request changes one of these, or the suite (verify/sweep_scope.py).
+    """
+    return (*verify.VERIFIER_FILES, "uv.lock", ".python-version")
+
+
 def _memo_environment(root: pathlib.Path) -> dict:
     """What, beyond the verifier files, can change a receipt: the lockfile and the runtime that ran it."""
     lock = root / "uv.lock"
