@@ -203,13 +203,14 @@ def free(R):
     return J
 
 
-def fit_one(exacts, half0, box=0.05, rounds=40, iterations=60):
+def fit_one(exacts, half0, box=0.05, budget=600, iterations=60):
     """(first half, worst error over LIMIT): min s subject to log(error / LIMIT) <= s for every draw.
 
-    SLSQP with exact gradients, within a box of +-`box` around the current point, moved until a round gains under
-    0.1%. Without the box SLSQP can leave for a region where every error is near 2 and the gradient vanishes.
+    SLSQP with exact gradients, within a box of +-`box` around the current point: a trust region that doubles after
+    a round that gains and shrinks fourfold after one that does not, down to 1e-4. Without it SLSQP can leave for a
+    region where every error is near 2 and the gradient vanishes. It stops after `budget` evaluations.
     """
-    J, memo = free(2 * (len(half0) + 1)), {}
+    J, memo, count = free(2 * (len(half0) + 1)), {}, [0]
 
     def at(x):
         key = x.tobytes()
@@ -217,24 +218,28 @@ def fit_one(exacts, half0, box=0.05, rounds=40, iterations=60):
             r = full(list(x))
             got = [e.of(r, gradient=True) for e in exacts]
             v = np.array([g[0] for g in got])
+            count[0] += 1
             memo.clear()
             memo[key] = (np.log(v / LIMIT), np.array([g[1] @ J for g in got]) / v[:, None])
         return memo[key]
 
-    x = np.array(half0, float)
+    x, size = np.array(half0, float), box
     worst = at(x)[0].max()
-    for _ in range(rounds):
+    while count[0] < budget:
         res = minimize(lambda z: z[-1], np.append(x, worst), jac=lambda z: np.eye(len(z))[-1], method="SLSQP",
-                       bounds=[(c - box, c + box) for c in x] + [(None, None)],
+                       bounds=[(c - size, c + size) for c in x] + [(None, None)],
                        options={"maxiter": iterations, "ftol": 1e-10},
                        constraints=[{"type": "ineq", "fun": lambda z: z[-1] - at(z[:-1])[0],
                                      "jac": lambda z: np.hstack([-at(z[:-1])[1], np.ones((len(exacts), 1))])}])
         got = at(res.x[:-1])[0].max()
-        if got >= worst - 1e-3:
-            if got < worst:
-                x, worst = res.x[:-1], got
+        if got < worst - 1e-3:
+            x, worst, size = res.x[:-1], got, min(2 * size, box)
+            continue
+        if got < worst:
+            x, worst = res.x[:-1], got
+        size /= 4
+        if size < 1e-4:
             break
-        x, worst = res.x[:-1], got
     return list(map(float, x)), float(math.exp(worst))
 
 
@@ -252,7 +257,8 @@ def sizes_of(variant):
 def fit(model, variant, out, ramps=RAMPS, seconds=math.inf, seed_rows=None, log=print):
     """One row per R and start, appended to `out`; a rerun skips the rows already there.
 
-    `seed_rows` is the file of the 8-qubit fit, which the Heisenberg fits with 10-qubit draws start from.
+    `seed_rows` is the file of the 8-qubit fit. A fit with 10-qubit draws skips the R where it fails, and on
+    Heisenberg starts from it (on Hubbard the 10-qubit groups are in another order, so it is no start).
     """
     begin, out = time.perf_counter(), pathlib.Path(out)
     done = {(r["R"], r["start"]) for r in map(json.loads, out.read_text().splitlines())} if out.exists() else set()
@@ -270,13 +276,18 @@ def fit(model, variant, out, ramps=RAMPS, seconds=math.inf, seed_rows=None, log=
         todo = starts(R)
         below = best_rows(out).get(R - 2) if out.exists() else None
         nested = {f"R-2 fit from {below['start']}": below["ramps"][:R // 2 - 1]} if below else {}
+        seed = seeds.get(R)  # the 8-qubit fit at this R, None where it was pruned
+        if 10 in sizes and seed and max(seed["worst_error"].values()) > LIMIT:
+            # Nowhere did a 10-qubit draw have a smaller error than the 8-qubit ones, and the safety margin needs
+            # 0.9 of the limit: an R that fails at 8 qubits is not tried at 10.
+            log(f"R={R} skipped: the 8-qubit fit fails, with {max(seed['worst_error'].values()) / LIMIT:.2f} of the limit")
+            continue
         if model == "heisenberg" and 10 in sizes:
             # A 10-qubit error costs about 40 8-qubit ones: start from the best 8-qubit fit and the best textbook start.
             if sum(d[0] == R for d in done) >= 1 + (R in seeds) + len(nested):
                 continue
             if exacts is None:
                 exacts = {n: [Exact(draw(model, n, k), model) for k in TRAIN[model][n]] for n in sizes}
-            seed = seeds.get(R)  # None where the 8-qubit fit pruned this R
             textbook = min(todo, key=lambda k: max(e.of(full(todo[k])) for e in exacts[10]))
             todo = {textbook: todo[textbook],
                     **({f"8q fit from {seed['start']}": seed["ramps"][:R // 2 - 1]} if seed else {})}
@@ -290,7 +301,9 @@ def fit(model, variant, out, ramps=RAMPS, seconds=math.inf, seed_rows=None, log=
                 return False
             if exacts is None:
                 exacts = {n: [Exact(draw(model, n, k), model) for k in TRAIN[model][n]] for n in sizes}
-            x, worst = fit_one([e for n in sizes for e in exacts[n]], half0)
+            # A 10-qubit Heisenberg evaluation takes seconds: a quarter of the budget, from starts that are already close.
+            x, worst = fit_one([e for n in sizes for e in exacts[n]], half0,
+                               budget=150 if model == "heisenberg" and 10 in sizes else 600)
             r = full(x)
             per = {n: max(e.of(r) for e in exacts[n]) for n in sizes}
             row = {"model": model, "variant": variant, "R": R, "start": label, "ramps": r,
