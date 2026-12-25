@@ -360,7 +360,8 @@ PROBLEMS = {
         difficulty="Neighbouring couplings do not commute. The ring has an even number of sites, so its bonds still split "
                    "into two groups of disjoint ones: the bond that closes it goes with the odd bonds. The time is 250 times "
                    "that of the chain, so a step is repeated thousands of times, and both the formula and the words have to "
-                   "be accurate."),
+                   "be accurate.",
+        kinds=_HEISENBERG_KINDS),
     "tfim_grid": Problem(
         lead="Simulate a 10 by 10 grid of spins, each coupled to its neighbours along Z and turned by a field along X.",
         formula=_TFIM, symbols=_TFIM_SYMBOLS, qubits=_TFIM_QUBITS,
