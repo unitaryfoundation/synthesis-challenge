@@ -241,3 +241,102 @@ CMD split issue-3x3 --variant paired --formula O4
     steps=1: precision=4.138e-05 T=9516 D=4487 trotter/eps=0.033
     steps=2: precision=2.345e-05 T=19074 D=8960 trotter/eps=0.002
   RESULT issue-3x3 split paired O4 t=0.045 steps=1 precision=4.138e-05 ancillas=0 T=9516 Tdepth=4487 gates=25508 error=9.7788e-04 dense=327 (reference cap 5800) passed=True (83 s)
+
+# Census and fewest steps with exact rotations (no circuit is synthesised: 'rotations' counts, it is not a T-count), 2026-12-26.
+CMD census phi4-2x4 phi4-3x3 issue-2x4 issue-3x3 phi4-2x5 issue-2x5
+phi4-2x4: n=8 m=1 lambda=32 d_phi=0.9309 phi_max=6.9816 pi_max=3.1639
+  terms=82 (diagonal 30, kinetic 52) groups=6 largest |c|=774.7 lambda1=4837.6
+  spread=6483.7 pi/spread=0.0004845 t=0.00048 lambda1*t=2.32 lowest gap=1.827
+phi4-3x3: n=9 m=1 lambda=32 d_phi=1.3896 phi_max=4.8636 pi_max=1.9782
+  terms=51 (diagonal 27, kinetic 24) groups=4 largest |c|=240.3 lambda1=1613.8
+  spread=2367.4 pi/spread=0.001327 t=0.0013 lambda1*t=2.1 lowest gap=0.4578
+issue-2x4: n=8 m=1 lambda=1 d_phi=0.6267 phi_max=4.6999 pi_max=4.6999
+  terms=82 (diagonal 30, kinetic 52) groups=6 largest |c|=11.17 lambda1=105.7
+  spread=115.32 pi/spread=0.02724 t=0.027 lambda1*t=2.85 lowest gap=1.087
+issue-3x3: n=9 m=1 lambda=1 d_phi=0.8862 phi_max=3.1018 pi_max=3.1018
+  terms=51 (diagonal 27, kinetic 24) groups=4 largest |c|=5.895 lambda1=59.389
+  spread=69.082 pi/spread=0.04548 t=0.045 lambda1*t=2.67 lowest gap=1.064
+phi4-2x5: n=10 m=1 lambda=32 d_phi=0.6419 phi_max=9.9491 pi_max=4.7414
+  terms=215 (diagonal 55, kinetic 160) groups=10 largest |c|=2800 lambda1=20473
+  spread=26431 pi/spread=0.0001189 t=0.00012 lambda1*t=2.46 lowest gap=2.064
+issue-2x5: n=10 m=1 lambda=1 d_phi=0.4431 phi_max=6.8683 pi_max=6.8683
+  terms=215 (diagonal 55, kinetic 160) groups=10 largest |c|=32.25 lambda1=319.99
+  spread=345.37 pi/spread=0.009096 t=0.0091 lambda1*t=2.91 lowest gap=1.087
+CMD steps phi4-2x4 phi4-3x3
+phi4-2x4 t=0.00048 pauli v-first S2: steps=1 error/eps=0.036 rotations=156
+phi4-2x4 t=0.00048 pauli v-first S4: steps=1 error/eps=0.000 rotations=660
+phi4-2x4 t=0.00048 pauli v-last S2: steps=1 error/eps=0.072 rotations=134
+phi4-2x4 t=0.00048 pauli v-last S4: steps=1 error/eps=0.000 rotations=614
+phi4-2x4 t=0.00048 split S2: steps=1 error/eps=0.036 rotations plain=116 fold=84 lean=84
+phi4-2x4 t=0.00048 split S4: steps=1 error/eps=0.000 rotations plain=460 fold=300 lean=300
+phi4-2x4 t=0.00048 split O4: steps=1 error/eps=0.000 rotations plain=460 fold=300 lean=300
+phi4-2x4 t=0.00048 split BM4: steps=1 error/eps=0.000 rotations plain=546 fold=354 lean=354
+phi4-3x3 t=0.0013 pauli v-first S2: steps=1 error/eps=0.059 rotations=96
+phi4-3x3 t=0.0013 pauli v-first S4: steps=1 error/eps=0.000 rotations=372
+phi4-3x3 t=0.0013 pauli v-last S2: steps=1 error/eps=0.117 rotations=75
+phi4-3x3 t=0.0013 pauli v-last S4: steps=1 error/eps=0.000 rotations=339
+phi4-3x3 t=0.0013 split S2: steps=1 error/eps=0.059 rotations plain=87 fold=69 lean=69
+phi4-3x3 t=0.0013 split S4: steps=1 error/eps=0.000 rotations plain=327 fold=237 lean=237
+phi4-3x3 t=0.0013 split O4: steps=1 error/eps=0.000 rotations plain=327 fold=237 lean=237
+phi4-3x3 t=0.0013 split BM4: steps=1 error/eps=0.000 rotations plain=387 fold=279 lean=279
+CMD steps phi4-2x4 phi4-3x3 --time 0.0014
+phi4-2x4 t=0.0014 pauli v-first S2: steps=1 error/eps=0.826 rotations=156
+phi4-2x4 t=0.0014 pauli v-first S4: steps=1 error/eps=0.048 rotations=660
+phi4-2x4 t=0.0014 pauli v-last S2: steps=2 error/eps=0.343 rotations=254
+phi4-2x4 t=0.0014 pauli v-last S4: steps=1 error/eps=0.079 rotations=614
+phi4-2x4 t=0.0014 split S2: steps=1 error/eps=0.826 rotations plain=116 fold=84 lean=84
+phi4-2x4 t=0.0014 split S4: steps=1 error/eps=0.048 rotations plain=460 fold=300 lean=300
+phi4-2x4 t=0.0014 split O4: steps=1 error/eps=0.013 rotations plain=460 fold=300 lean=300
+phi4-2x4 t=0.0014 split BM4: steps=1 error/eps=0.006 rotations plain=546 fold=354 lean=354
+phi4-3x3 t=0.0014 pauli v-first S2: steps=1 error/eps=0.073 rotations=96
+phi4-3x3 t=0.0014 pauli v-first S4: steps=1 error/eps=0.000 rotations=372
+phi4-3x3 t=0.0014 pauli v-last S2: steps=1 error/eps=0.145 rotations=75
+phi4-3x3 t=0.0014 pauli v-last S4: steps=1 error/eps=0.001 rotations=339
+phi4-3x3 t=0.0014 split S2: steps=1 error/eps=0.073 rotations plain=87 fold=69 lean=69
+phi4-3x3 t=0.0014 split S4: steps=1 error/eps=0.000 rotations plain=327 fold=237 lean=237
+phi4-3x3 t=0.0014 split O4: steps=1 error/eps=0.000 rotations plain=327 fold=237 lean=237
+phi4-3x3 t=0.0014 split BM4: steps=1 error/eps=0.000 rotations plain=387 fold=279 lean=279
+CMD steps issue-2x4 issue-3x3
+issue-2x4 t=0.027 pauli v-first S2: steps=4 error/eps=0.560 rotations=534
+issue-2x4 t=0.027 pauli v-first S4: steps=1 error/eps=0.078 rotations=660
+issue-2x4 t=0.027 pauli v-last S2: steps=5 error/eps=0.676 rotations=614
+issue-2x4 t=0.027 pauli v-last S4: steps=1 error/eps=0.132 rotations=614
+issue-2x4 t=0.027 split S2: steps=4 error/eps=0.558 rotations plain=374 fold=246 lean=246
+issue-2x4 t=0.027 split S4: steps=1 error/eps=0.078 rotations plain=460 fold=300 lean=300
+issue-2x4 t=0.027 split O4: steps=1 error/eps=0.020 rotations plain=460 fold=300 lean=300
+issue-2x4 t=0.027 split BM4: steps=1 error/eps=0.010 rotations plain=546 fold=354 lean=354
+issue-3x3 t=0.045 pauli v-first S2: steps=3 error/eps=0.928 rotations=234
+issue-3x3 t=0.045 pauli v-first S4: steps=1 error/eps=0.138 rotations=372
+issue-3x3 t=0.045 pauli v-last S2: steps=5 error/eps=0.653 rotations=339
+issue-3x3 t=0.045 pauli v-last S4: steps=1 error/eps=0.229 rotations=339
+issue-3x3 t=0.045 split S2: steps=3 error/eps=0.926 rotations plain=207 fold=153 lean=153
+issue-3x3 t=0.045 split S4: steps=1 error/eps=0.138 rotations plain=327 fold=237 lean=237
+issue-3x3 t=0.045 split O4: steps=1 error/eps=0.033 rotations plain=327 fold=237 lean=237
+issue-3x3 t=0.045 split BM4: steps=1 error/eps=0.017 rotations plain=387 fold=279 lean=279
+CMD steps phi4-2x4 --time 0.0048
+phi4-2x4 t=0.0048 pauli v-first S2: steps=3 error/eps=0.789 rotations=408
+phi4-2x4 t=0.0048 pauli v-first S4: steps=2 error/eps=0.960 rotations=1290
+phi4-2x4 t=0.0048 pauli v-last S2: steps=4 error/eps=0.686 rotations=494
+phi4-2x4 t=0.0048 pauli v-last S4: steps=3 error/eps=0.134 rotations=1814
+phi4-2x4 t=0.0048 split S2: steps=3 error/eps=0.789 rotations plain=288 fold=192 lean=192
+phi4-2x4 t=0.0048 split S4: steps=2 error/eps=0.960 rotations plain=890 fold=570 lean=570
+phi4-2x4 t=0.0048 split O4: steps=2 error/eps=0.302 rotations plain=890 fold=570 lean=570
+phi4-2x4 t=0.0048 split BM4: steps=2 error/eps=0.138 rotations plain=1062 fold=678 lean=678
+CMD steps phi4-2x4 --time 0.014
+phi4-2x4 t=0.014 pauli v-first S2: steps=8 error/eps=0.786 rotations=1038
+phi4-2x4 t=0.014 pauli v-first S4: steps=7 error/eps=0.870 rotations=4440
+phi4-2x4 t=0.014 pauli v-last S2: steps=9 error/eps=0.868 rotations=1094
+phi4-2x4 t=0.014 pauli v-last S4: steps=8 error/eps=0.173 rotations=4814
+phi4-2x4 t=0.014 split S2: steps=8 error/eps=0.786 rotations plain=718 fold=462 lean=462
+phi4-2x4 t=0.014 split S4: steps=7 error/eps=0.870 rotations plain=3040 fold=1920 lean=1920
+phi4-2x4 t=0.014 split O4: steps=4 error/eps=0.526 rotations plain=1750 fold=1110 lean=1110
+phi4-2x4 t=0.014 split BM4: steps=4 error/eps=0.215 rotations plain=2094 fold=1326 lean=1326
+CMD steps phi4-3x3 --time 0.013
+phi4-3x3 t=0.013 pauli v-first S2: steps=4 error/eps=0.652 rotations=303
+phi4-3x3 t=0.013 pauli v-first S4: steps=2 error/eps=0.595 rotations=717
+phi4-3x3 t=0.013 pauli v-last S2: steps=5 error/eps=0.772 rotations=339
+phi4-3x3 t=0.013 pauli v-last S4: steps=2 error/eps=0.940 rotations=669
+phi4-3x3 t=0.013 split S2: steps=4 error/eps=0.652 rotations plain=267 fold=195 lean=195
+phi4-3x3 t=0.013 split S4: steps=2 error/eps=0.595 rotations plain=627 fold=447 lean=447
+phi4-3x3 t=0.013 split O4: steps=2 error/eps=0.166 rotations plain=627 fold=447 lean=447
+phi4-3x3 t=0.013 split BM4: steps=2 error/eps=0.080 rotations plain=747 fold=531 lean=531
