@@ -328,8 +328,8 @@ def test_a_passing_run_edits_the_existing_comment(monkeypatch):
     import json
     data = _zip({"my-entry.summary.json": json.dumps(SUMMARY)})
     artifacts = [{"id": 55, "name": "receipts", "size_in_bytes": len(data)}]
-    old = [{"id": 99, "body": f"{P.MARKER}\nfailed", "user": {"login": "github-actions[bot]"}},
-           {"id": 98, "body": f"{P.MARKER}\nforged", "user": {"login": "mallory"}}]
+    old = [{"id": 98, "body": f"{P.MARKER}\nforged", "user": {"login": "mallory"}},
+           {"id": 99, "body": f"{P.MARKER}\nfailed", "user": {"login": "github-actions[bot]"}}]
     (args, body), = _passing_run(monkeypatch, old, artifacts, data)
     assert args[:4] == ("api", "-X", "PATCH", "repos/o/r/issues/comments/99") and "T-count 12" in body
 
