@@ -18,7 +18,7 @@ WORKFLOW = (ROOT / ".github" / "workflows" / "pr-checks.yml").read_text()
 # Trusted paths that cannot change a committed entry's verdict: the board, the workflows, the other checks.
 NOT_VERDICT_INPUTS = ("site/build.py", "site/site_data.py", "site/site_pages.py", ".github/workflows/pr-checks.yml",
                       ".github/workflows/site.yml", "verify/check_prose.py", "verify/run_pr_checks.py",
-                      "calibration/calibrate_caps.py", "conftest.py")
+                      "verify/check_submission_scope.py", "calibration/calibrate_caps.py", "conftest.py")
 
 
 def _step(job, step_id):
