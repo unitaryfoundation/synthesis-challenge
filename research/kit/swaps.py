@@ -23,8 +23,9 @@ FOURTH_ORDER = 1 / (4 - 4 ** (1 / 3))  # Suzuki's weight: steps p, p, 1 - 4p, p,
 def fermionic_terms(task):
     """(couplings {(p, q): (h, v)} for p < q, numbers {p: z}): the terms of the task, but the conserved ones.
 
-    h is the coefficient of both X_p Z..Z X_q and Y_p Z..Z Y_q, v that of Z_p Z_q, z that of Z_p. ValueError if a term
-    has any other form, or if a hopping's X and Y halves differ.
+    h is the coefficient of both X_p Z..Z X_q and Y_p Z..Z Y_q, v that of Z_p Z_q, z that of Z_p. A string listed more
+    than once counts with the sum of its coefficients, whatever its kind. ValueError if a term has any other form, or
+    if a hopping's X and Y halves differ.
     """
     once, _ = grouping.partition(task)
     done = {p for p, _ in once}
@@ -37,10 +38,11 @@ def fermionic_terms(task):
         if letters == "Z":
             numbers[at[0]] = numbers.get(at[0], 0.0) + float(c)
         elif letters == "ZZ":
-            density[(at[0], at[1])] = float(c)
+            density[(at[0], at[1])] = density.get((at[0], at[1]), 0.0) + float(c)
         elif (len(at) >= 2 and letters[0] == letters[-1] and letters[0] in "XY" and set(letters[1:-1]) <= {"Z"}
               and at == list(range(at[0], at[-1] + 1))):
-            halves.setdefault((at[0], at[-1]), {})[letters[0]] = float(c)
+            half = halves.setdefault((at[0], at[-1]), {})
+            half[letters[0]] = half.get(letters[0], 0.0) + float(c)
         else:
             raise ValueError(f"{string} is not a Jordan-Wigner hopping, density or number term")
     couplings = {}
