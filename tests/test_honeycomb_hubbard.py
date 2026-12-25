@@ -94,6 +94,16 @@ def test_group_order():
     assert spike.group_order(["x", "y", "z", "U"], 3) == ["x", "U", "y", "z"]
 
 
+def test_a_permutation_reaches_the_orders_that_middle_does_and_others():
+    tk = spike.task("honeycomb", 4.0, rows=2, cols=2)
+    by_middle = spike.unit_rows(tk, 4, 3)[0].factors  # x, U, y, z
+    assert spike.unit_rows(tk, 4, 0, perm=[0, 3, 1, 2])[0].factors == by_middle
+    outermost = spike.unit_rows(tk, 4, 0, perm=[3, 0, 1, 2])[0].factors  # U, x, y, z
+    assert {(x, z) for x, z, _, _ in outermost[0]} == {(x, z) for x, z, _, _ in by_middle[1]}
+    with pytest.raises(ValueError):
+        spike.unit_rows(tk, 4, 0, perm=[0, 1, 2])
+
+
 @pytest.mark.parametrize("order,factors", [(4, 31), ("bm4", 37)])
 def test_both_formulas_are_fourth_order_on_four_groups(order, factors):
     tk = spike.task("honeycomb", 4.0, rows=4, cols=3)

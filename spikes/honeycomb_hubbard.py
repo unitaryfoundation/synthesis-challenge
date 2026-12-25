@@ -3,7 +3,9 @@
     uv run --frozen --group dev python spikes/honeycomb_hubbard.py census
     uv run --frozen --group dev python spikes/honeycomb_hubbard.py work --lattice honeycomb --u 2 4 --order 4 bm4
     uv run --frozen --group dev python spikes/honeycomb_hubbard.py work --lattice square --u 4 --order 4 bm4
+    uv run --frozen --group dev python spikes/honeycomb_hubbard.py work --lattice square --u 4 --order bm4 --perm 40123
     uv run --frozen --group dev python spikes/honeycomb_hubbard.py tune --lattice honeycomb --u 4 --order 4
+    uv run --frozen --group dev python spikes/honeycomb_hubbard.py tune --lattice square --u 4 --order bm4 --perm 23014
     uv run --frozen --group dev python spikes/honeycomb_hubbard.py kitaev
 
 For fieldnotes/2026-12-25-honeycomb-hubbard-100q-pilot.md (issue 332, against the square lattice of issue 339).
@@ -32,7 +34,7 @@ spikes/schwinger_truncated.py does.
 - work:   units of work of the bound for each lattice, U, formula and order of the groups, and the fewest
           steps for the formula bound to reach epsilon / 2 and 0.98 epsilon.
 - tune:   baselines.tune_certified with real gridsynth words, checked again by structure() and certify()
-          under the cap.
+          under the cap. With --perm, for one order of the groups that it does not try by itself.
 - kitaev: one work measurement for a Kitaev model in a field on a brick wall with one qubit a site.
 """
 
@@ -174,8 +176,12 @@ _split = baselines.split_terms
 
 
 @contextlib.contextmanager
-def patched(tk, expansion=EXPANSION):
-    """baselines with the grouping of this lattice and the bound expanded to `expansion`, for the length of a call."""
+def patched(tk, expansion=EXPANSION, perm=None):
+    """baselines with the grouping of this lattice and the bound expanded to `expansion`, for the length of a call.
+
+    With `perm`, the groups are also taken in that order, outermost first, whatever `middle` says: certified_groups
+    reaches only the orders that move one group to second place.
+    """
     def split_terms(terms, grouping):
         if grouping != GROUPING:
             return _split(terms, grouping)
@@ -187,8 +193,16 @@ def patched(tk, expansion=EXPANSION):
             if not all(baselines._commute(a, b) for (a, _), (b, _) in itertools.combinations(g, 2)):
                 raise ValueError("the hopping colours put terms that do not commute in one group")
         return groups
-    with mock.patch.object(baselines, "split_terms", split_terms), \
-            mock.patch.object(baselines, "CERTIFIED_EXPANSION", expansion):
+    def certified_groups(task, grouping, middle):
+        groups = split_terms([(p, float(c)) for p, c in task["terms"] if set(p) != {"I"}], grouping)
+        return [groups[k] for k in perm]
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(mock.patch.object(baselines, "split_terms", split_terms))
+        stack.enter_context(mock.patch.object(baselines, "CERTIFIED_EXPANSION", expansion))
+        if perm is not None:
+            if sorted(perm) != list(range(len(GROUP_NAMES[tk["lattice"]]))):
+                raise ValueError(f"{perm} is not an order of the {len(GROUP_NAMES[tk['lattice']])} groups")
+            stack.enter_context(mock.patch.object(baselines, "certified_groups", certified_groups))
         yield
 
 
@@ -199,9 +213,9 @@ def group_order(names, middle):
     return names
 
 
-def unit_rows(tk, order, middle, expansion=EXPANSION, cap=10 ** 9, grouping=GROUPING):
+def unit_rows(tk, order, middle, expansion=EXPANSION, cap=10 ** 9, grouping=GROUPING, perm=None):
     """One step of the formula at the task's whole time, the rows of its bound, and the work they took."""
-    with patched(tk, expansion):
+    with patched(tk, expansion, perm):
         unit = baselines.certified_formula(tk, None, order=order, grouping=grouping, middle=middle, steps=1,
                                            precision=None)
     work = certified._Work(cap)
@@ -237,11 +251,12 @@ def _order(text):
     return int(text) if text.isdigit() else text
 
 
-def measure(tk, order, middle, expansion, cap, names, grouping=GROUPING):
+def measure(tk, order, middle, expansion, cap, names, grouping=GROUPING, perm=None):
     t0 = time.perf_counter()
-    label = f"{tk['id']} {order} order {','.join(group_order(names, middle))} expansion {expansion}"
+    met = [names[k] for k in perm] if perm is not None else group_order(names, middle)
+    label = f"{tk['id']} {order} order {','.join(met)} expansion {expansion}"
     try:
-        unit, rows, done = unit_rows(tk, order, middle, expansion, cap, grouping)
+        unit, rows, done = unit_rows(tk, order, middle, expansion, cap, grouping, perm)
     except certified.WorkCap:
         print(f"{label}: over {cap:,} units after {time.perf_counter() - t0:.0f} s", flush=True)
         return None
@@ -253,23 +268,27 @@ def measure(tk, order, middle, expansion, cap, names, grouping=GROUPING):
     return done, r_half, r_full
 
 
-def work(lattices, us, orders, middles, expansions, cap):
+def work(lattices, us, orders, middles, expansions, cap, perms=()):
     for lattice, u in itertools.product(lattices, us):
         tk = task(lattice, u)
         print(f"{lattice} U = {u:g}: {len(tk['terms'])} terms, lambda_1 t = {tk['lambda1_t']}", flush=True)
-        for order, expansion, middle in itertools.product(orders, expansions, middles):
-            measure(tk, order, middle, expansion, cap, GROUP_NAMES[lattice])
+        for order, expansion in itertools.product(orders, expansions):
+            for middle in () if perms else middles:
+                measure(tk, order, middle, expansion, cap, GROUP_NAMES[lattice])
+            for perm in perms:
+                measure(tk, order, 0, expansion, cap, GROUP_NAMES[lattice], perm=perm)
 
 
 def distinct_angles(formula):
     return len({abs(c) for f in formula.factors for _, _, c, _ in f})
 
 
-def report(tk, formula, recipe, seconds):
+def report(tk, formula, recipe, seconds, perm=None):
     formula = certified.parse(certified.dumps(tk["id"], formula), "the tuned formula")["formula"]  # as a file reads
     certified.structure(formula, tk)
     res = certified.resources(formula, tk["target_qubits"])
-    names = group_order(GROUP_NAMES[tk["lattice"]], recipe["middle"])
+    names = GROUP_NAMES[tk["lattice"]]
+    names = [names[k] for k in perm] if perm is not None else group_order(names, recipe["middle"])
     head = (f"  {recipe['order']} order {','.join(names)}: steps {res['steps']}, precision "
             f"{recipe['rotation_precision']:.3e}, factors {res['factors']}, T {res['t_count']:,}, T-depth "
             f"{res['t_depth']:,}, rotations {res['rotations']:,}, distinct angles a step {distinct_angles(formula)}")
@@ -284,19 +303,32 @@ def report(tk, formula, recipe, seconds):
     return res, cert
 
 
-def tune(lattices, us, orders, expansion, cap):
-    """tune_certified, free to expand every order of the groups up to `cap`; the result is certified under MAX_WORK."""
+def tune(lattices, us, orders, expansion, cap, perm=None):
+    """tune_certified, free to expand every order of the groups up to `cap`; the result is certified under MAX_WORK.
+
+    With `perm` the groups keep that one order. tune_certified still loops over its `middle`, which then changes
+    nothing, so the rows of the one formula are computed once and kept.
+    """
+    rows_of, kept = certified.formula_rows, {}
+
+    def formula_rows(factors, H, order, work):
+        key = repr(factors)
+        if key not in kept:
+            kept[key] = rows_of(factors, H, order, work)
+        return kept[key]
     for lattice, u, order in itertools.product(lattices, us, orders):
         tk = task(lattice, u)
         print(f"{tk['id']} U = {u:g}: {len(tk['terms'])} terms, expansion {expansion}, formula {order}", flush=True)
         t0 = time.perf_counter()
-        with patched(tk, expansion):
+        kept.clear()
+        with patched(tk, expansion, perm), \
+                mock.patch.object(certified, "formula_rows", formula_rows if perm is not None else rows_of):
             best = baselines.tune_certified(dict(tk, max_work=cap), order, GROUPING,
                                             log=lambda m: print(m, flush=True))
         if not best:
             print("  no formula found", flush=True)
             continue
-        report(tk, *best, time.perf_counter() - t0)
+        report(tk, *best, time.perf_counter() - t0, perm)
 
 
 def census():
@@ -335,16 +367,21 @@ def main():
     ap.add_argument("--middle", type=int, nargs="+", default=[1],
                     help="the group that certified_groups moves to second place; 1 keeps the order of the builder, "
                          "with the on-site term at the centre")
+    ap.add_argument("--perm", nargs="+", default=[],
+                    help="orders of the groups that --middle cannot reach, each as the builder's group numbers, "
+                         "outermost first, such as 40123 for the on-site term outermost on the square lattice; "
+                         "tune takes the first only")
     ap.add_argument("--expansion", type=int, nargs="+", default=[EXPANSION])
     ap.add_argument("--cap", type=int, default=4 * MAX_WORK, help="stop a bound past this many units")
     a = ap.parse_args()
     orders = [_order(o) for o in a.order]
+    perms = [[int(ch) for ch in p] for p in a.perm]
     if a.command == "census":
         census()
     elif a.command == "work":
-        work(a.lattice, a.u, orders, a.middle, a.expansion, a.cap)
+        work(a.lattice, a.u, orders, a.middle, a.expansion, a.cap, perms)
     elif a.command == "tune":
-        tune(a.lattice, a.u, orders, a.expansion[0], a.cap)
+        tune(a.lattice, a.u, orders, a.expansion[0], a.cap, perms[0] if perms else None)
     else:
         kitaev(a.expansion, a.cap)
 
