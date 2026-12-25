@@ -1,0 +1,45 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.4.0",
+ "track_id": "lattice-evolution",
+ "family_id": "lattice-evolution.hubbard-chain-t0.97-eps1e-3",
+ "task_ids": [
+  "lattice-evolution.hubbard-chain-4q-t0.97-eps1e-3@0.4.0",
+  "lattice-evolution.hubbard-chain-6q-t0.97-eps1e-3@0.4.0",
+  "lattice-evolution.hubbard-chain-8q-t0.97-eps1e-3@0.4.0",
+  "lattice-evolution.hubbard-chain-10q-t0.97-eps1e-3@0.4.0"
+ ],
+ "submission_id": "hubbard-chain-family-fitted-splitting",
+ "authors": [
+  "@MathysRennela"
+ ],
+ "method": {
+  "name": "splitting weights fitted once per size on Hubbard chains with other U, then frozen; diagonalised hopping, equal rotations paired",
+  "tags": [
+   "trotter-product",
+   "commuting-groups",
+   "symmetry-reduction",
+   "rotation-merging",
+   "unitary-synthesis"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit-family",
+  "path": ".",
+  "sha256": "5413eedf62b3a030ef69c9b0e0cbc06a41a160f03c4d1965fa5fb6da0ddfb2fb",
+  "files": {
+   "circuit.10q.txt": "73e888330de45b224cfcd44ee0234de1e3d2046069af8db3cd0a784f05e65523",
+   "circuit.4q.txt": "2cf2ec2d3a80198f3e6aabc09db77b8121984b7e4d9404b289ea1d297db990b3",
+   "circuit.6q.txt": "d816863217214b7555876cd73da2ed5019523e09186a3abcdd8b064ca44e1c10",
+   "circuit.8q.txt": "cb55267e1637a4097b2671fbecde1fe6862660f86bcfdeef5607ba9f638a9dbe"
+  }
+ },
+ "provenance": {
+  "source_repository": "https://github.com/unitaryfoundation/synthesis-challenge",
+  "source_revision": "fc42a1da86529fa1ef019aadb09af6eb6ac0c234",
+  "agent_model": "Claude Opus 5.5",
+  "agent_harness": "Claude Code"
+ },
+ "training_regime": "instance_specific"
+}
