@@ -1,5 +1,5 @@
 {
- "suite_version": "0.3.0",
+ "suite_version": "0.4.0",
  "tasks": {
   "molecular-evolution.h2-4q-uncontrolled-t1.5-eps1e-3": {
    "sha256": "f92fff0ac1f98ac5977e61c97326c73f247dda60f65e82baf2e62d47a9d9ec5f",
@@ -134,6 +134,32 @@
    "max_work": 60000000,
    "num_terms": 347,
    "t": 0.97,
+   "epsilon": 0.001
+  },
+  "lattice-evolution.heisenberg-ring-100q-t100-eps1e-3": {
+   "sha256": "271c8f777082acc73bed037056402b64e0c881957d902f414aed55d910e8b298",
+   "track": "lattice-evolution",
+   "role": "scored",
+   "target_qubits": 100,
+   "max_ancillas": 0,
+   "check": "bound",
+   "max_terms": 20000,
+   "max_work": 60000000,
+   "num_terms": 400,
+   "t": 100,
+   "epsilon": 0.001
+  },
+  "lattice-evolution.tfim-10x10-100q-t0.4-eps1e-3": {
+   "sha256": "a8cabc3460b9281d712bedc823bf42cb9e6ee708627d22456794feee62bb1217",
+   "track": "lattice-evolution",
+   "role": "scored",
+   "target_qubits": 100,
+   "max_ancillas": 0,
+   "check": "bound",
+   "max_terms": 20000,
+   "max_work": 60000000,
+   "num_terms": 280,
+   "t": 0.4,
    "epsilon": 0.001
   },
   "lattice-evolution.heisenberg-chain-4q-t0.4-eps1e-3": {

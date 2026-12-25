@@ -46,6 +46,8 @@ MODEL_NAME = {
     "heisenberg_10q_obc_disordered": "Heisenberg chain",
     "heisenberg_chain": "Heisenberg chain",
     "hubbard_chain": "Hubbard chain",
+    "heisenberg_ring": "Heisenberg ring",
+    "tfim_grid": "Ising lattice 10x10",
 }
 
 

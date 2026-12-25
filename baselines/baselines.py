@@ -568,7 +568,9 @@ def split_terms(terms, grouping):
     couplings. "even-odd": the bonds of a spin chain that start on an even site,
     those that start on an odd site, then the single-qubit terms.
     "even-odd-hopping": the same split of the hopping terms of a Hubbard chain
-    with two qubits per site, then the on-site terms.
+    with two qubits per site, then the on-site terms. "even-odd-ring": "even-odd"
+    for a ring of an even number of sites, with the closing bond between the last
+    site and site 0 among the odd bonds, since it shares site 0 with bond (0, 1).
     """
     def key(p):
         support = [q for q, ch in enumerate(p) if ch != "I"]
@@ -579,6 +581,10 @@ def split_terms(terms, grouping):
             return "XYZ".index(letters.pop())
         if grouping == "even-odd":
             return 2 if len(support) == 1 else support[0] % 2
+        if grouping == "even-odd-ring":
+            if len(p) % 2:
+                raise ValueError("even-odd-ring grouping needs an even number of sites")
+            return 2 if len(support) == 1 else 1 if support == [0, len(p) - 1] else support[0] % 2
         if grouping == "even-odd-hopping":
             return 2 if support[0] // 2 == support[-1] // 2 else (support[0] // 2) % 2
         raise ValueError(f"unknown grouping {grouping!r}")
@@ -1298,7 +1304,8 @@ def run_layered(task_id, groupings, source_revision, out=SUBMISSIONS):
 
 # --- tasks checked by a bound ---
 
-CERTIFIED_GROUPING = {"heisenberg_chain": "even-odd", "hubbard_chain": "even-odd-hopping"}
+CERTIFIED_GROUPING = {"heisenberg_chain": "even-odd", "hubbard_chain": "even-odd-hopping", "heisenberg_ring": "even-odd-ring",
+                      "tfim_grid": "pauli-type"}
 CERTIFIED_EXPANSION = 6  # the order the bound is expanded to; one above the formula's own order is the least useful
 
 
