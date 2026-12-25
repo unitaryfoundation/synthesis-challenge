@@ -239,7 +239,8 @@ def test_workflow_trust_boundary(path):
     assert "pull_request_target" not in text
     assert re.search(r"^permissions:\n  contents: read\n", text, re.M), "default permissions must be read-only"
     for uses in re.findall(r"uses:\s*(\S+)", text):
-        assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", uses), f"action not pinned by commit: {uses}"
+        # An action in a subdirectory of its repository, such as actions/cache/save, is pinned the same way.
+        assert re.fullmatch(r"[\w.-]+/[\w.-]+(?:/[\w.-]+)*@[0-9a-f]{40}", uses), f"action not pinned by commit: {uses}"
     assert text.count("persist-credentials: false") == text.count("actions/checkout@")
     # A cache a pull request could seed must never reach a trusted step: uv's cache stays off.
     assert "enable-cache: true" not in text
@@ -344,33 +345,16 @@ def test_validator_integrity_rejects_out_of_tree_and_symlink_manifest_keys(tmp_p
     assert "symlink" in capsys.readouterr().out
 
 
-def test_the_merge_queue_runs_both_required_jobs():
+def test_pull_requests_run_both_required_jobs():
+    """Pull requests and pushes to main, nothing else: there is no merge queue (CONTRIBUTING.md, "Merging")."""
     text = (ROOT / ".github" / "workflows" / "pr-checks.yml").read_text()
-    triggers = "\n" + text.split("\non:\n", 1)[1].split("\n\n", 1)[0]
-    assert "\n  merge_group:" in triggers and "\n  pull_request:" in triggers
+    triggers = text.split("\non:\n", 1)[1].split("\n\n", 1)[0]
+    assert re.findall(r"^  ([a-z_]+):", triggers, re.M) == ["pull_request", "push"]
     tests_job = text.split("\n  tests:\n", 1)[1].split("\n  checks:\n", 1)[0]
     assert "\n    if: always()\n" in tests_job.split("\n    steps:", 1)[0]
     checks_job = text.split("\n  checks:\n", 1)[1]
-    assert "    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'\n" in checks_job
-    assert "github.event.merge_group.base_sha" in checks_job.split("\n    steps:", 1)[0]
-    # The queue runs the same eight checks: author and current body come from the API, by PR number.
-    assert "--merge-group" not in checks_job and checks_job.count("verify/run_pr_checks.py --root") == 1
-    queue = checks_job.split('if [ "$EVENT" = "merge_group" ]; then', 1)[1].split("\n            fi\n", 1)[0]
-    assert "--jq '.user.login'" in queue and '> "$RUNNER_TEMP/pr_body.md"' in queue
-    assert queue.count("exit 1") == 2  # no PR number, or no author: fail closed
-
-
-@pytest.mark.parametrize("ref,number", [
-    ("refs/heads/gh-readonly-queue/main/pr-84-b8390f0a1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f", "84"),
-    ("refs/heads/gh-readonly-queue/main/pr-7-0123456789abcdef0123456789abcdef01234567", "7"),
-    ("refs/heads/main", ""),
-    ("refs/heads/gh-readonly-queue/main/pr-x-abc", ""),
-])
-def test_the_queue_ref_yields_the_pr_number(ref, number):
-    text = (ROOT / ".github" / "workflows" / "pr-checks.yml").read_text()
-    cmd = re.search(r"PR_NUMBER=\$\(printf '%s' \"\$QUEUE_REF\" \| (sed .+)\)$", text, re.M).group(1)
-    out = subprocess.run(["sh", "-c", cmd], input=ref, capture_output=True, text=True, check=True).stdout
-    assert out.strip() == number
+    assert "    if: github.event_name == 'pull_request'\n" in checks_job
+    assert checks_job.count("verify/run_pr_checks.py --root") == 1
 
 
 @pytest.mark.skipif(H2_BASELINE is None, reason="needs baselines")
