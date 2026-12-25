@@ -1,12 +1,28 @@
-"""Inline SVG charts: a task's entries on its two cost axes and its best T-count after each merge, and a family's cost
-against size."""
+"""Inline SVG charts: a task's entries on its two cost axes, the best value of each ranked axis over time, and a family's
+cost against size."""
 
+from datetime import datetime, timezone
 import html
 import math
 
 # Series colours of the size chart, in fixed order; entries past the last share the grey of "other".
 SERIES = ("#2a78d6", "#eb6834", "#1baa7a", "#8a4fd0")
 OTHER = "#8a8a8a"
+
+# How the progress charts tell a family's sizes apart: (line dash, point shape), in the order of the sizes. Colour is
+# left to the entries, as in "Cost against size" on the same page, and no dash is the baselines' 6 4 there.
+SIZE_STYLES = (("", "circle"), ("2 4", "square"), ("10 3 2 3", "diamond"), ("16 5", "triangle"))
+
+# Point shapes around 0,0, each about as large as a circle of radius 5.
+SHAPES = {"square": "m-4.5,-4.5h9v9h-9z", "diamond": "m0,-6.5l6.5,6.5l-6.5,6.5l-6.5,-6.5z", "triangle": "m0,-6.5l7,12h-14z"}
+
+
+def marker(shape, x, y, cls, inner=""):
+    """A point of `shape` (a key of SHAPES, or "circle") centred on x, y, with the class attribute `cls`."""
+    if shape == "circle":
+        return f"<circle class={cls} cx={x:.1f} cy={y:.1f} r=5>{inner}</circle>"
+    return f'<path class={cls} d="M{x:.1f},{y:.1f}{SHAPES[shape]}">{inner}</path>'
+
 
 # How the scatter draws each kind of entry: (colour, marker path around 0,0). The shape repeats what the colour says.
 KINDS = {
@@ -170,61 +186,109 @@ def _axis_titles(x_title, y_title, x_mid, x_base, y_mid):
             f'<text class=title transform="translate(12,{y_mid:.0f}) rotate(-90)" text-anchor=middle>{html.escape(y_title)}</text>')
 
 
-def running_best_svg(task_board, width=720, height=260, axis="t_count"):
-    """Best value of `axis` over the merge sequence, baselines first.
+def _month_starts(lo, hi, months):
+    """The first of each month from `lo` to `hi`, in seconds since the epoch, keeping one month in `months`: every month
+    for 1, January, April, July and October for 3, each January for 12, every other January (even years) for 24."""
+    first = datetime.fromtimestamp(lo, timezone.utc)
+    n, out = first.year * 12 + first.month - 1, []
+    while (t := datetime(n // 12, n % 12 + 1, 1, tzinfo=timezone.utc).timestamp()) <= hi:
+        if t >= lo and n % months == 0:
+            out.append(round(t))
+        n += 1
+    return out
 
-    Each merged valid entry is a point at its own value; the line is the best
-    value so far, and the dashed line the best baseline. Significant records
-    are drawn highlighted. The chart is a view of the same receipts as the
-    tables; it ranks nothing.
+
+def _time_ticks(lo, hi):
+    """Round UTC times from `lo` to `hi`, in seconds since the epoch, at most seven of them, and their labels.
+
+    Up to about fourteen weeks, ticks are whole hours or days apart. Past that they fall on the first of each month, or
+    of each quarter or year when months would crowd, and name the month and year, so no two labels are the same.
     """
-    bases = [e for e in task_board["baselines"] if e["receipt"].get("passed")]
-    subs = [e for e in task_board["submissions"] if e["receipt"].get("passed")]
-    if not subs:
-        return ""
-    label = {"t_count": "T-count", "t_depth": "T-depth", "rotation_count": "rotation count",
-             "rotation_depth": "rotation depth"}[axis]
-    pts = [(0, min(e["receipt"]["resources"][axis] for e in bases), "best baseline", False)] if bases else []
-    for i, e in enumerate(subs, start=1):
-        pts.append((i, e["receipt"]["resources"][axis], e["id"], e.get("level") == "significant_record"))
-    f, ticks, is_log = _axis([p[1] for p in pts])
+    for hours in (1, 2, 3, 6, 12, 24, 48, 72, 168, 336):
+        step = hours * 3600
+        ticks = list(range(math.ceil(lo / step) * step, math.floor(hi) + 1, step))
+        if len(ticks) <= 7:
+            break
+    else:
+        hours = None
+        for months in (1, 3, 12, 24, 60, 120, 600):
+            ticks = _month_starts(lo, hi, months)
+            if len(ticks) <= 7:
+                break
+    ticks = ticks or [round(lo)]
+
+    def text(i, t):
+        when = datetime.fromtimestamp(t, timezone.utc)
+        if hours is None:
+            return when.strftime("%b %Y" if months < 12 else "%Y")
+        day = when.strftime("%d %b").lstrip("0")
+        # Within a day, a tick names the day only at midnight and at the first tick.
+        return day if hours >= 24 or t % 86400 == 0 else f"{day} {when:%H:%M}" if i == 0 else f"{when:%H:%M}"
+
+    return [(t, text(i, t)) for i, t in enumerate(ticks)]
+
+
+def _when(x, timed):
+    return datetime.fromtimestamp(x, timezone.utc).strftime("%Y-%m-%d %H:%M UTC") if timed else f"merge {x}"
+
+
+def progress_svg(series, label, *, start, end, timed, what="task", width=720, height=230):
+    """The best value of one ranked axis so far, against when each entry merged, or against merge order.
+
+    `series` is [{"name", "base", "points": [(x, value, id, significant)]}], with x in seconds since the epoch when
+    `timed`, else an entry's place in merge order (1, 2, ...). A series may also give a "dash" pattern for its line and
+    a "shape" of SHAPES for its points, as a family's sizes do. Every series is drawn in the board's accent, because on
+    a family page the colours stand for entries. Each series is a step line that starts at its best baseline `base` (or
+    its first point) at `start` and runs on to `end`, a point for each entry at its own value. One series alone also
+    gets a dashed line at its best baseline. Significant records are drawn highlighted. The chart is a view of the same
+    receipts as the tables; it ranks nothing.
+    """
+    values = [v for s in series for _, v, _, _ in s["points"]] + [s["base"] for s in series if s["base"] is not None]
+    f, ticks, is_log = _axis(values)
     pad_l, pad_r, pad_t, pad_b = 72, 16, 12, 46
     w, h = width - pad_l - pad_r, height - pad_t - pad_b
-    first = 0 if bases else 1
+    span = max(end - start, 1)
 
-    def sx(i):
-        return pad_l + 30 + (w - 60) * (i - first) / max(len(subs) - first, 1)
+    def sx(x):
+        return pad_l + 14 + (w - 28) * (x - start) / span
 
     def sy(v):
         return pad_t + 8 + (h - 16) * (1 - f(v))
 
-    out = [f'<svg class=chart viewBox="0 0 {width} {height}" role=img '
-           f'aria-label="Best {label} after each merge">']
+    out = [f'<svg class="chart progress" viewBox="0 0 {width} {height}" role=img '
+           f'aria-label="Best {html.escape(label)} so far, against {"the date of each merge" if timed else "merge order"}">']
     for t in ticks:
         out.append(f"<line class=grid x1={pad_l} y1={sy(t):.1f} x2={pad_l + w} y2={sy(t):.1f} />"
                    f"<text x={pad_l - 8} y={sy(t) + 4:.1f} text-anchor=end>{t:,}</text>")
-    if bases:
-        out.append(f"<text x={sx(0):.1f} y={pad_t + h + 16} text-anchor=middle>baseline</text>"
-                   f"<line class=ref x1={pad_l} y1={sy(pts[0][1]):.1f} x2={pad_l + w} y2={sy(pts[0][1]):.1f} />")
-    every = _ceiling(len(subs) / 12)
-    out += [f"<text x={sx(i):.1f} y={pad_t + h + 16} text-anchor=middle>{i}</text>"
-            for i in range(1, len(subs) + 1) if i == 1 or i % every == 0]
-    out.append(_axis_titles("Entries to this task, in merge order",
+    if timed:
+        marks = [(x, text) for x, text in _time_ticks(start, end) if start <= x <= end]
+    else:
+        every = _ceiling(end / 12)
+        marks = [(0, "baseline")] if start == 0 else []
+        marks += [(i, str(i)) for i in range(1, end + 1) if i == 1 or i % every == 0]
+    out += [f"<line class=ax x1={sx(x):.1f} y1={pad_t + h} x2={sx(x):.1f} y2={pad_t + h + 4} />"
+            f"<text x={sx(x):.1f} y={pad_t + h + 16} text-anchor=middle>{html.escape(text)}</text>" for x, text in marks]
+    out.append(_axis_titles("Merged on main (UTC)" if timed else f"Entries to this {what}, in merge order",
                             label[0].upper() + label[1:] + (" (log scale)" if is_log else ""),
                             pad_l + w / 2, height - 8, pad_t + h / 2))
-    path, best = [], None
-    for x, v, _, _ in pts:
-        if best is None:
-            path.append(f"M{sx(x):.1f},{sy(v):.1f}")
-            best = v
-        else:
-            path.append(f"L{sx(x):.1f},{sy(best):.1f}")
+    if len(series) == 1 and series[0]["base"] is not None:
+        y = sy(series[0]["base"])
+        out.append(f"<line class=ref x1={pad_l} y1={y:.1f} x2={pad_l + w} y2={y:.1f} />")
+    for s in series:
+        dash = f' stroke-dasharray="{s["dash"]}"' if s.get("dash") else ""
+        best = s["base"] if s["base"] is not None else s["points"][0][1]
+        path = [f"M{sx(start):.1f},{sy(best):.1f}"]
+        for x, v, _, _ in s["points"]:
             if v < best:
-                path.append(f"L{sx(x):.1f},{sy(v):.1f}")
+                path.append(f"H{sx(x):.1f}V{sy(v):.1f}")
                 best = v
-    out.append(f'<path class=run d="{" ".join(path)}" />')
-    for x, y, sid, sig in pts:
-        out.append(f'<circle class="pt{" sig" if sig else ""}" cx={sx(x):.1f} cy={sy(y):.1f} r=5>'
-                   f"<title>{html.escape(sid)}: {label} {y:,}{', a significant record' if sig else ''}</title></circle>")
+        path.append(f"H{sx(end):.1f}")
+        out.append(f'<path class=run d="{"".join(path)}"{dash} />')
+    for s in series:
+        for x, v, sid, sig in s["points"]:
+            name = f"{s['name']}, " if len(series) > 1 else ""
+            out.append(marker(s.get("shape", "circle"), sx(x), sy(v), f'"pt{" sig" if sig else ""}"',
+                              f"<title>{html.escape(sid)}: {name}{html.escape(label)} {v:,}, {_when(x, timed)}"
+                              f"{', a significant record' if sig else ''}</title>"))
     out.append("</svg>")
     return "".join(out)
