@@ -570,8 +570,11 @@ def ask(tasks, family=False):
     return f"{each} a Clifford+T circuit for U = {target(task)} with t = {task['t']}. {goal}"
 
 
-def block(tasks, *, max_total_qubits, best="", related="", family=None, worked_entry=None, rel="../"):
-    """The "The problem" section. `best` and `related` are HTML from the board; `family` is given on a family's page."""
+def block(tasks, *, max_total_qubits, best="", related="", family=None, worked_entry=None, rel="../", picture=""):
+    """The "The problem" section. `best` and `related` are HTML from the board; `family` is given on a family's page.
+
+    `picture` is the drawing of site_pictures, shown above the facts.
+    """
     task, problem = tasks[0], PROBLEMS.get(tasks[0].get("model", ""))
     bound = task.get("check") == "bound"
     rows = []
@@ -604,7 +607,7 @@ def block(tasks, *, max_total_qubits, best="", related="", family=None, worked_e
     if related:
         rows.append(("Not to confuse with", related))
     out = [f"<section class=problem><h2 id=problem>The problem</h2><p>{ask(tasks, bool(family))} <a href='#{'cost' if family else 'frontier'}'>"
-           f"Go straight to the {'costs' if family else 'frontier'}</a>.</p><dl class=facts>"
+           f"Go straight to the {'costs' if family else 'frontier'}</a>.</p>{picture}<dl class=facts>"
            + "".join(f"<dt>{name}</dt><dd>{text}</dd>" for name, text in rows) + "</dl>"]
     in_a_clone = ""
     if command := first_command(tasks, family, worked_entry):

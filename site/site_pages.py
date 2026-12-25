@@ -12,6 +12,7 @@ import pathlib
 import re
 from fractions import Fraction
 
+import site_pictures
 import site_problems
 from datetime import datetime
 
@@ -546,7 +547,7 @@ def home_page(board):
             task = tb["task"]
             n_sig = sum(1 for e in tb["submissions"] if e["level"] == "significant_record")
             role = "smoke test, not ranked" if task["role"] != "scored" else "scored"
-            P.append("<div class=taskcard>"
+            P.append("<div class=taskcard>" + site_pictures.thumbnail(task) +
                      f"<h3><a href='{task_href(tid)}'>{esc(task_title(task))}</a></h3>"
                      f"<p class=taskid><code>{esc(tid)}</code></p>"
                      f"<p>{problem_lead([task]) or prose(task['description'])}</p>"
@@ -877,7 +878,8 @@ def task_page(board, tid):
     worked = cheapest_reference({"baselines": tb["baselines"], "submissions": []}, axes)
     P.append(site_problems.block([task], max_total_qubits=suite["max_total_qubits"], best=best_so_far(tb, axes, rel),
                                  related=related_boards(board, tid, rel),
-                                 worked_entry=worked[axes[0]]["id"] if worked else None, rel=rel))
+                                 worked_entry=worked[axes[0]]["id"] if worked else None, rel=rel,
+                                 picture=site_pictures.figure(task)))
     energy = site_problems.lowest_energy(task)
     P.append("<details class=more><summary>Qubit order, scenario, every Pauli term and the task file</summary><dl class=facts>"
              + f"<dt>Qubit order</dt><dd>{site_problems.qubit_order(task)}</dd>" + _pauli_rule_fact(task)
