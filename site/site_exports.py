@@ -8,7 +8,7 @@ import json
 from xml.sax.saxutils import escape
 
 from site_data import declared_source, frontier, source_status
-from site_ledger import LEDGER_FIELDS, figures_text, ledger_records
+from site_ledger import LEDGER_FIELDS, comparison_text, figures_text, ledger_records
 from site_pages import family_title, task_title
 from site_render import REPO_ROOT, SITE_NAME, SITE_URL
 
@@ -142,7 +142,7 @@ def stats_json(board):
 
 
 def ledger_json(board):
-    """Every merged entry in merge order, with its figures, the best earlier value on each axis and what it displaced."""
+    """Every merged entry in merge order, with its figures, the earlier values they are compared with and what it displaced."""
     return json.dumps({"challenge": SITE_NAME, "suite_version": board["suite"]["version"],
                        "draft": board["suite"].get("status") != "frozen", "fields": LEDGER_FIELDS,
                        "records": ledger_records(board)}, indent=1, sort_keys=True) + "\n"
@@ -163,8 +163,7 @@ def _feed_text(board, rec):
     moved = ("Moved the frontier" + (", removing " + ", ".join(rec["removed_from_frontier"]) if rec["removed_from_frontier"]
                                      else "") + "." if rec["board_advancing"] else "Did not move the frontier.")
     figures = figures_text(rec)
-    return (f"{_board_title(board, rec)}. {figures[:1].upper()}{figures[1:]}. Each change is against the best earlier "
-            f"value on that axis. {moved}")
+    return f"{_board_title(board, rec)}. {figures[:1].upper()}{figures[1:]}. {comparison_text(rec)} {moved}"
 
 
 def feed_xml(board):
@@ -208,8 +207,9 @@ def llms_txt(board):
              "tags for which this is the first valid entry on its task or family that a maintainer confirmed uses "
              "them. None of them is ranked.)",
              f"- Ledger: {SITE_URL}/ledger.json, one record per merged entry in merge order, with every ranked "
-             "figure, the best earlier value on each axis, the change against it and the entries it removed from the "
-             f"frontier. {SITE_URL}/changes.html lists the merges that moved a frontier, newest first, and "
+             "figure, the earlier value and entry it is compared with (a significant record's significance witness, "
+             "otherwise the lowest earlier value on that axis among entries with no more ancillas), the change against "
+             "it and the entries it removed from the frontier. {SITE_URL}/changes.html lists the merges that moved a frontier, newest first, and "
              f"{SITE_URL}/feed.xml the latest 50 merges.",
              f"- Contributors, with what credits each: {SITE_URL}/contributors.html, and `contributors` in "
              "leaderboard.json",
