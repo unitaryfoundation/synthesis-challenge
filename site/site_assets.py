@@ -435,6 +435,9 @@ dl.facts .hint{{color:#666;margin-left:8px}}
 .problem dl.facts{{grid-template-columns:minmax(0,1fr);gap:0}}
 .problem dl.facts dd{{margin-bottom:10px}}}}
 .about{{display:block;color:var(--mut);font-size:12px;font-weight:400}}
+.chg,.chgsize{{display:block}}
+.chgsize{{font-weight:700;margin-top:4px}}
+.chgsize:first-child{{margin-top:0}}
 .nobr{{white-space:nowrap}}
 a.term{{color:inherit;text-decoration:underline dotted;text-underline-offset:3px}}
 a.term:hover{{color:{ACCENT};text-decoration-style:solid}}
