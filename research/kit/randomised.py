@@ -55,14 +55,16 @@ def pack(samples):
     return runs
 
 
-def qdrift(task, samples, seed, *, t=None):
+def qdrift(task, samples, seed):
     """The factors of one qDRIFT sample: `samples` strings, string j drawn with probability |c_j| / lambda.
 
     Each is applied for the same time, sign(c_j) lambda t / samples, so every rotation has the same size, which suits the
     paired and Hamming-weight layers and lets a synthesizer reuse one word. lambda is the sum of |c_j| over sampled_terms.
+    t is the task's: formulas.opening applies the conserved terms, and a controlled task's identity phase, for task["t"],
+    so for another time change the task.
     """
     terms = sampled_terms(task)
-    t = float(task["t"]) if t is None else t
+    t = float(task["t"])
     lam = math.fsum(abs(c) for _, c in terms)
     tau = lam * t / samples
     rng, edges = random.Random(seed), list(itertools.accumulate(abs(c) for _, c in terms))
@@ -82,14 +84,13 @@ def sparsify(terms, threshold, rng):
     return kept
 
 
-def sparsified(task, *, formula, steps, threshold, seed, t=None):
+def sparsified(task, *, formula, steps, threshold, seed):
     """The factors of `steps` steps of `formula`, each over its own sparsified sample of H, in greedy groups.
 
     `threshold` = 0 keeps every term in every step: the deterministic formula. A threshold above the largest |c| makes
-    every step a random sample of the whole Hamiltonian.
+    every step a random sample of the whole Hamiltonian. t is the task's, as in qdrift.
     """
-    terms, rng = sampled_terms(task), random.Random(seed)
-    t = float(task["t"]) if t is None else t
+    terms, rng, t = sampled_terms(task), random.Random(seed), float(task["t"])
     factors = []
     for _ in range(steps):
         groups = grouping.commuting_groups(sparsify(terms, threshold, rng))
