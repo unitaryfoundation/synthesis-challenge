@@ -3,6 +3,7 @@
     python spikes/tv_grid.py census                          terms, spreads, times, and the free-fermion transform
     python spikes/tv_grid.py formula --time T [--order N]    each technique's error with exact rotations, by steps
     python spikes/tv_grid.py tune <technique> --time T --order N [--under <technique>] [--steps S] [--ancillas A]
+    python spikes/tv_grid.py scan <technique> --time T --order N --steps S    the error at a range of precisions
     python spikes/tv_grid.py general --time T                the kit's fixed general recipe
     python spikes/tv_grid.py report                          the saved results as a table
 
@@ -15,7 +16,8 @@ for that row-major task:
     swapnet    fermionic swaps interleave two rows, so that their vertical hops have no strings
     cancel     the five groups, each behind one Clifford that puts its strings on distinct qubits
     ffft       all 24 hopping terms diagonalised by Givens rotations on rows and columns, each two T gates
-    ffft-share ffft with the equal angles of a layer shared through ancillas (Hamming-weight phasing)
+    rowmajor-share  the baseline with ancillas of the candidates note: equal angles shared three at a time
+    ffft-share      ffft with the equal angles of a layer shared the same way (Hamming-weight phasing)
 
 `tune` runs baselines.tune_suzuki, and checks its circuit with verify/verify.py. `--under X` takes the verified error
 of technique X, at the same time and order, as the error limit. `--steps S` tunes the precision at that step count
@@ -24,10 +26,12 @@ fieldnotes/2026-12-25-tv-3x3-grid-pilot.md. One `tune` takes from under a minute
 """
 
 import argparse
+import fcntl
 import json
 import math
 import pathlib
 import sys
+import tempfile
 import time
 from unittest import mock
 
@@ -46,9 +50,10 @@ ROW_MAJOR = list(range(N))
 SNAKE = [0, 1, 2, 5, 4, 3, 6, 7, 8]  # the mode on each qubit
 SPECTRAL_TIME = 0.21
 PROPOSED_TIME = 1.0
+EPSILON = cand.EPSILON
 CAPS = cand.REFERENCE_CAPS[N]  # dense ops with 0, 1 and 2 ancillas: those of the 10-qubit family members
 RESULTS = pathlib.Path(__file__).with_name("tv_grid_results.json")
-TECHNIQUES = ("rowmajor", "snake", "swapnet", "cancel", "ffft", "ffft-share")
+TECHNIQUES = ("rowmajor", "snake", "swapnet", "cancel", "ffft", "rowmajor-share", "ffft-share")
 
 
 def task_at(t=None, rows=ROWS, cols=COLS):
@@ -245,6 +250,10 @@ def build(task, synth, technique, *, order, steps, precision=None, ancillas=0):
     if baselines.conserved_single_qubit_terms(task):
         raise ValueError("the builders here assume no conserved single-qubit term")
     n = task["target_qubits"]
+    if technique == "rowmajor-share":  # the ancilla baseline of the candidates note, by its own builder
+        c = cand.build(task, synth, groups=jw_groups(ROW_MAJOR), order=order, steps=steps, mode="share",
+                       ancillas=ancillas, precision=precision)
+        return {**c, "submission_id": "pilot"}
     before, parts, after = factors(technique)
     free = list(range(n, n + ancillas))
     gates = list(before)
@@ -358,6 +367,24 @@ def general_recipe(task, log=print, synth=None, formula="O4", scan=(0.0, -0.2, -
     return None
 
 
+def scan(task, technique, order, steps, exponents, ancillas=0, log=print):
+    """[{precision, error, t_count, t_depth, gates}] at one step count: how the error moves with the shared precision.
+
+    The error is the verifier's norm by the tuner's fast route, not a receipt."""
+    synth, U, n = baselines.GridSynth(), verify.target_unitary(task), task["target_qubits"]
+    points = []
+    for x in exponents:
+        c = build(task, synth, technique, order=order, steps=steps, precision=10.0 ** x, ancillas=ancillas)
+        gates = [(g[0], tuple(g[1:])) for g in c["gates"]]
+        r = verify.count_resources(n + ancillas, ancillas, gates)
+        point = {"precision": 10.0 ** x, "error": baselines._circuit_error(n + ancillas, gates, U),
+                 "t_count": r["t_count"], "t_depth": r["t_depth"], "gates": len(gates)}
+        log(f"    steps={steps} precision=1e{x:g}: error/eps={point['error'] / task['epsilon']:.4f} "
+            f"T={point['t_count']} D={point['t_depth']} gates={point['gates']}")
+        points.append(point)
+    return points
+
+
 # --- the record ---
 
 def row_of(receipt, **fields):
@@ -374,25 +401,36 @@ def load_results():
 
 
 def save(key, row):
-    results = load_results()
-    results[key] = row
-    RESULTS.write_text(json.dumps(dict(sorted(results.items())), indent=1) + "\n")
+    """Add one result to the file. Locked, since two runs may finish together."""
+    with open(pathlib.Path(tempfile.gettempdir()) / "tv_grid_results.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        results = load_results()
+        results[key] = row
+        RESULTS.write_text(json.dumps(dict(sorted(results.items())), indent=1) + "\n")
 
 
-def key_of(technique, t, order, ancillas=0, steps=None):
-    return f"{technique} t={t:g} order={order} ancillas={ancillas} " + ("tuned" if steps is None else f"steps={steps}")
+def key_of(technique, t, order, ancillas=0, steps=None, under=None):
+    return (f"{technique} t={t:g} order={order} ancillas={ancillas} " + ("tuned" if steps is None else f"steps={steps}")
+            + (f" under={under}" if under else ""))
 
 
 def report():
-    rows = sorted(load_results().values(), key=lambda r: (r["t"], str(r["order"]), r["ancillas"],
-                                                          TECHNIQUES.index(r["technique"])
-                                                          if r["technique"] in TECHNIQUES else 99, r["steps"]))
-    print("technique   t     order steps anc  T-count  T-depth  error      dense/cap    gates   how    limit      precision")
+    results = load_results()
+    rows = sorted((r for r in results.values() if "points" not in r),
+                  key=lambda r: (r["t"], r["ancillas"], str(r["order"]),
+                                 TECHNIQUES.index(r["technique"]) if r["technique"] in TECHNIQUES else 99,
+                                 r["steps"], bool(r.get("under"))))
+    print("technique      t     order steps anc  T-count  T-depth  error      dense/cap    gates   how    limit      "
+          "precision  seconds")
     for r in rows:
         limit = f"{r['limit']:.4e}" if r.get("limit") else "0.98 eps  "
-        print(f"{r['technique']:<11} {r['t']:<5g} {r['order']!s:<5} {r['steps']:<5} {r['ancillas']:<3} "
+        print(f"{r['technique']:<14} {r['t']:<5g} {r['order']!s:<5} {r['steps']:<5} {r['ancillas']:<3} "
               f"{r['t_count']:>8,} {r['t_depth']:>8,}  {r['error']:.4e} {r['dense_ops']:>5,}/{r['dense_op_cap']:<5,} "
-              f"{r['gates']:>7,}  {r['how']:<6} {limit} {r['precision']:.3e}")
+              f"{r['gates']:>7,}  {r['how']:<6} {limit} {r['precision']:.3e}  {r['seconds']}")
+    for key, r in results.items():
+        if "points" in r:
+            print(key + ": " + "  ".join(f"{p['precision']:.1e}: {p['error'] / EPSILON:.3f} eps, T={p['t_count']:,}"
+                                         for p in r["points"]))
 
 
 def census():
@@ -425,7 +463,7 @@ def census():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("command", choices=("census", "formula", "tune", "general", "report"))
+    parser.add_argument("command", choices=("census", "formula", "tune", "scan", "general", "report"))
     parser.add_argument("technique", nargs="?", choices=TECHNIQUES)
     parser.add_argument("--time", type=float, default=SPECTRAL_TIME)
     parser.add_argument("--order", type=int, choices=(2, 4))
@@ -433,6 +471,8 @@ def main():
     parser.add_argument("--max-steps", type=int, default=8)
     parser.add_argument("--ancillas", type=int, default=0)
     parser.add_argument("--under", choices=TECHNIQUES, help="take this technique's verified error as the limit")
+    parser.add_argument("--exponents", type=float, nargs="+", default=(-4.0, -4.4, -4.8, -5.0, -5.2, -5.4, -5.6),
+                        help="for scan: log10 of the precisions")
     args = parser.parse_args()
     command = "uv run --frozen --group dev python spikes/tv_grid.py " + " ".join(sys.argv[1:])
     start = time.time()
@@ -467,10 +507,18 @@ def main():
         print(json.dumps({k: v for k, v in row.items() if k != "log"}), flush=True)
         return None
     if args.technique is None or args.order is None:
-        parser.error("tune needs a technique and --order")
+        parser.error(f"{args.command} needs a technique and --order")
+    if args.command == "scan":
+        if not args.steps:
+            parser.error("scan needs --steps")
+        points = scan(task, args.technique, args.order, args.steps, args.exponents, args.ancillas, log=log)
+        save(f"scan {args.technique} t={args.time:g} order={args.order} ancillas={args.ancillas} steps={args.steps}",
+             {"points": points, "command": command, "seconds": round(time.time() - start)})
+        return None
     limit = None
     if args.under:
-        reference = load_results().get(key_of(args.under, args.time, args.order, 0))
+        reference = load_results().get(key_of(args.under, args.time, args.order,
+                                              args.ancillas if args.under.endswith("-share") else 0))
         if reference is None:
             parser.error(f"tune {args.under} at this time and order first")
         limit = reference["error"]
@@ -483,9 +531,10 @@ def main():
         return None
     _, receipt, steps, precision = out
     row = row_of(receipt, technique=args.technique, t=args.time, order=args.order, steps=steps,
-                 ancillas=args.ancillas, how="fixed" if args.steps else "tuned", limit=limit, precision=precision,
+                 ancillas=args.ancillas, how="fixed" if args.steps else "tuned", limit=limit, under=args.under,
+                 precision=precision,
                  command=command, log=lines, seconds=round(time.time() - start))
-    save(key_of(args.technique, args.time, args.order, args.ancillas, args.steps), row)
+    save(key_of(args.technique, args.time, args.order, args.ancillas, args.steps, args.under), row)
     print(json.dumps({k: v for k, v in row.items() if k != "log"}), flush=True)
     return None
 

@@ -110,4 +110,4 @@ def test_a_tuned_circuit_passes_the_verifier_under_a_limit():
     row = pilot.row_of(receipt, technique="ffft", ancillas=0)
     assert row["t_count"] == receipt["resources"]["t_count"] and row["dense_op_cap"] == 5800
     assert pilot.key_of("ffft", 0.21, 4) == "ffft t=0.21 order=4 ancillas=0 tuned"
-    assert pilot.key_of("ffft", 1.0, 4, 2, 3) == "ffft t=1 order=4 ancillas=2 steps=3"
+    assert pilot.key_of("ffft", 1.0, 4, 2, 3, "rowmajor") == "ffft t=1 order=4 ancillas=2 steps=3 under=rowmajor"
