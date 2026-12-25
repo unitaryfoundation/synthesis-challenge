@@ -28,6 +28,14 @@ def test_pauli_norm_reproduces_the_verifier():
     a = certified.formula_rows(rs.suzuki4(parts), H, 6, certified._Work(10 ** 9))
     b = spike.formula_rows(rs.suzuki4(parts), H, 6, certified._Work(10 ** 9))
     assert a == b
+    # The rows' error bounds and the bound with its rounding allowance, to the last bit, H's own error included.
+    H_error = 1e-15
+    rows, errors = certified._expansion(rs.suzuki4(parts), H, 6, certified._Work(10 ** 9), H_error)
+    assert spike.formula_expansion(rs.suzuki4(parts), H, 6, certified._Work(10 ** 9), H_error=H_error) == (rows, errors)
+    assert all(e > 0 for e in errors)
+    bound = certified.formula_bound(rs.suzuki4(parts), H, 6, certified._Work(10 ** 9), H_error)
+    assert spike.formula_bound(rs.suzuki4(parts), H, 6, certified._Work(10 ** 9), H_error) == bound
+    assert spike.scaled_bound(rows, 1, 1, errors) == bound > spike.scaled_bound(rows, 1, 1)
 
 
 def test_local_matrix_is_the_operator():
@@ -113,7 +121,8 @@ def test_fewest_steps_rescales_rows():
 def test_split_expansion_matches_the_verifier():
     parts = rs.ops(rs.chain(6))
     H = hamiltonian(parts)
-    a = certified.formula_rows(rs.suzuki4(parts), H, 6, certified._Work(10 ** 9))
-    rows, pieces = spike.formula_rows_split(rs.suzuki4(parts), H, 6, certified._Work(10 ** 9),
-                                            {"pauli": certified._norm}, {"pauli": certified._norm})
+    a, errors = certified._expansion(rs.suzuki4(parts), H, 6, certified._Work(10 ** 9), 1e-15)
+    rows, pieces, e = spike.formula_rows_split(rs.suzuki4(parts), H, 6, certified._Work(10 ** 9),
+                                               {"pauli": certified._norm}, {"pauli": certified._norm}, 1e-15)
     assert spike.combine(rows, pieces, "pauli", "pauli") == a
+    assert e == errors

@@ -126,6 +126,10 @@ A test may read the committed entries, but it must not assume who wrote them, ho
 
 `site/build.py` builds the board into a directory (`make site`), with system fonts; `--fonts`, which the deploy passes, also downloads the pinned web fonts (`site/site_fonts.py`) and serves them with the pages. It re-verifies every submission and replays each task's levels in merge order, read from `main`'s first-parent history. `.github/workflows/site.yml` builds it on every push to `main` and deploys it to GitHub Pages. The built site is never committed.
 
+### Changes
+
+`ledger.json` (`site/site_ledger.py`) has one record per merged entry, in merge order: its `merged_at`, task or family, level and ranked figures, the earlier value each figure is compared with, the entry it is from and the change against it, and the entries it pushed off the frontier. A significant record is compared with its significance witness, as the replay gives it; any other entry, on each axis alone, with the lowest earlier value among entries with no more ancillas, as the board's ancilla cells group them. It reads the levels and the board-advancing flag the replay gave, and computes the frontier before each merge with `verify/frontier.py`, so it never disagrees with the board. The Changes page (`changes.html`) lists the merges that moved a frontier, newest first, and each `feed.xml` item carries the same figures. Like the rest of the site, the ledger is rebuilt from `main` on each build and never committed.
+
 ### Credit
 
 The contributors page (`contributors.html`) lists every handle that an entry's `authors`, a write-up's entry or a fieldnote's `author:` line credits, in alphabetical order, never ranked. An entry page shows the entries it builds on, from the optional `builds_on` field of `submission.json` (see [`SUBMIT.md`](SUBMIT.md)), and the entries that build on it. The field is not in the shared envelope schema, which allows extra fields: `site/site_data.py` is the only code that reads it, and it ignores a malformed one with a warning rather than fail the build, as the board does for its other optional fields.

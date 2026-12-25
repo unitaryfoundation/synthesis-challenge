@@ -5,6 +5,16 @@ import baselines as b
 commuting_groups = b.commuting_groups  # greedy, in the order given
 split_terms = b.split_terms  # by a rule: "pauli-type", "even-odd" or "even-odd-hopping"
 inverse = b._inverse
+_CONSERVED = {}
+
+
+def conserved(task):
+    """The conserved single-qubit terms of baselines.conserved_single_qubit_terms, kept per Hamiltonian: the check
+    takes a dense commutator, which is slow at 10 qubits."""
+    key = (task["system_qubits"], tuple((p, float(c)) for p, c in task["terms"]))
+    if key not in _CONSERVED:
+        _CONSERVED[key] = b.conserved_single_qubit_terms(task)
+    return list(_CONSERVED[key])
 
 
 def partition(task):
@@ -13,7 +23,7 @@ def partition(task):
     Greedy in task-file order. Of three groups the smallest goes second, because a symmetric formula applies
     that one most often. The rule reads only the terms, so it leaves an entry "general".
     """
-    once = b.conserved_single_qubit_terms(task)
+    once = conserved(task)
     done = {p for p, _ in once}
     groups = commuting_groups([(p, float(c)) for p, c in task["terms"] if set(p) != {"I"} and p not in done])
     if len(groups) == 3:
