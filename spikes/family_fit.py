@@ -12,7 +12,7 @@ groups of spikes/paired_rotations.py. Every ramp is free apart from their sum; n
 
 Training draws are never scored members: Heisenberg fields uniform in [-1, 1] from seeds [285, n, k] with k = 1 to
 16 (8 qubits) or 8 (10 qubits), Hubbard U = 1, 1.5, 2.5 and 3. The held-out draws, k = 101 on and U = 1.75 and 2.25,
-serve neither the fit nor any choice. The criteria are those of fieldnotes/2026-12-24-family-fitted-splitting-pilot.md.
+serve neither the fit nor any choice. The criteria are those of fieldnotes/2026-12-25-family-fitted-splitting-pilot.md.
 """
 
 import argparse
