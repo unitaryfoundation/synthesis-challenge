@@ -2,6 +2,7 @@ name: main-health
 
 # One tracking issue while pr-checks, hygiene, site or the weekly reverify is
 # failing on main, opened on the first failure and closed once they all pass.
+# A workflow with no decided run on main yet is not counted either way.
 # pr-diagnosis.yml covers pull requests only, and a submission pull request
 # skips the Python self-tests, so a failure can first appear on main. Runs from
 # main under workflow_run and checks out main only. The script reads the state
