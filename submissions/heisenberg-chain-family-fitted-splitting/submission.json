@@ -1,18 +1,18 @@
 {
  "schema_version": "0.1.0",
  "challenge_id": "ft.block-synthesis",
- "challenge_version": "0.4.0",
+ "challenge_version": "0.5.0",
  "track_id": "lattice-evolution",
  "family_id": "lattice-evolution.heisenberg-chain-t0.4-eps1e-3",
  "task_ids": [
-  "lattice-evolution.heisenberg-chain-4q-t0.4-eps1e-3@0.4.0",
-  "lattice-evolution.heisenberg-chain-6q-t0.4-eps1e-3@0.4.0",
-  "lattice-evolution.heisenberg-chain-8q-f1-t0.4-eps1e-3@0.4.0",
-  "lattice-evolution.heisenberg-chain-8q-f2-t0.4-eps1e-3@0.4.0",
-  "lattice-evolution.heisenberg-chain-8q-f3-t0.4-eps1e-3@0.4.0",
-  "lattice-evolution.heisenberg-chain-10q-f1-t0.4-eps1e-3@0.4.0",
-  "lattice-evolution.heisenberg-chain-10q-f2-t0.4-eps1e-3@0.4.0",
-  "lattice-evolution.heisenberg-chain-10q-f3-t0.4-eps1e-3@0.4.0"
+  "lattice-evolution.heisenberg-chain-4q-t0.4-eps1e-3@0.5.0",
+  "lattice-evolution.heisenberg-chain-6q-t0.4-eps1e-3@0.5.0",
+  "lattice-evolution.heisenberg-chain-8q-f1-t0.4-eps1e-3@0.5.0",
+  "lattice-evolution.heisenberg-chain-8q-f2-t0.4-eps1e-3@0.5.0",
+  "lattice-evolution.heisenberg-chain-8q-f3-t0.4-eps1e-3@0.5.0",
+  "lattice-evolution.heisenberg-chain-10q-f1-t0.4-eps1e-3@0.5.0",
+  "lattice-evolution.heisenberg-chain-10q-f2-t0.4-eps1e-3@0.5.0",
+  "lattice-evolution.heisenberg-chain-10q-f3-t0.4-eps1e-3@0.5.0"
  ],
  "submission_id": "heisenberg-chain-family-fitted-splitting",
  "authors": [
