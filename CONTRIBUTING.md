@@ -136,6 +136,15 @@ The contributors page (`contributors.html`) lists every handle that an entry's `
 
 **First with a tag.** On each task or family, the board marks the first valid entry in merge order that uses a method tag, but only once a maintainer has confirmed that the entry does use it: tags are the submitter's own words, and an unconfirmed tag earns nothing. To confirm one, a maintainer adds the entry's id and the tags to `site/confirmed_tags.json` in a pull request of its own, and re-pins the manifest as for any change under `site/`. The build fails on a confirmation that names an entry that is not merged, or a tag its `submission.json` does not declare. Confirming an earlier entry's tag later moves the mark to it.
 
+### Background
+
+The Background page (`background.html`, built by `site/site_background.py`) introduces the problem to a newcomer: why Hamiltonian simulation matters, why T gates are the cost, and how a Hamiltonian becomes a Clifford+T circuit.
+
+- **No figure of the board.** The page reads the suite and its task list, never the entries, so no merge changes it. A test builds it with and without entries.
+- **No rule of its own.** Where it paraphrases a rule, "What counts" in [`README.md`](README.md#what-counts) stays the binding wording. A change to a rule may need a change to the page.
+- **Every claim cites `refs.bib`.** A citation of a key that is missing there fails the build. Copy a new entry's title, authors, journal, DOI and arXiv id from its arXiv or publisher page, never from memory.
+- **One figure, drawn twice.** The pipeline is laid out side by side for a wide screen and top to bottom for a narrow one, and a style rule shows one of the two.
+
 ## Copied files
 
 Files copied from unitaryfoundation/qldpc-challenge start with a provenance header naming the source path, the commit and what was adapted. Keep the header accurate when you change such a file.

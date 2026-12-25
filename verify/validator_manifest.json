@@ -54,19 +54,20 @@
     "verify/verify.py": "61f32a8aeb88d91639c1d3bf5281ab8e011a60249d242dd2069bb91f1a03f354",
     "verify/verify_changed.py": "28c45b5a36800544350d236d3a7efb61157518cf48c56c8c7ef7bd33e1766d02",
     "verify/worker_pool.py": "c83c875333c9273fca96e0fec43e75019dbe240fc949a97f8f09adaed51b0f11",
-    "site/build.py": "0311e44cc4b084e3863a31557bd7f068c3cfb76948d164c892bbc59e38e6b291",
+    "site/build.py": "e2be0a2124e341b6dc0b21984e6d49b8e93e4577d8166530475fc64634ccbf51",
     "site/confirmed_tags.json": "3cb029722c2083b7e154adc1d2d700aeaf2ac18eeaddb69b22b13e271a2110bf",
     "site/fonts-OFL.txt": "77d1c93f61683385f810f4ff6a12d4169c2c61a2c12d60d84ee9e23f8592ff0b",
-    "site/site_assets.py": "820f92cfb24dc8d45de397d91c3f068802f59b241c74a527b07e71e232534681",
+    "site/site_assets.py": "bc205a1cfaf51367b40fe3f5b8d6623eca7afefcb61281f1cf73e59f01f78ca4",
+    "site/site_background.py": "b39d13c3b592533c93361a585a991f17748f71b961321c0235a70e852e868ed9",
     "site/site_charts.py": "2e15eac59d64b8bbf08eb89bfeca69f513dc056e6d5200cba0751f9e4670463e",
     "site/site_data.py": "276ca4aec8031c36e3f8996d0de17caf6fef4adb2a3625dff2caccc3aeac611c",
-    "site/site_exports.py": "3ab05667535ef53c97aae228e399aee672361f102ca43223dee75a3e772f05c4",
+    "site/site_exports.py": "f88e0398afe131b99fe2992e4a88a26ae41a692a9e7114cbc94c724ace5f37d9",
     "site/site_fonts.py": "afe9b55519f461ec698e9ca15818a56fc3c8c748fc7cc77348b1d9edf5d50216",
     "site/site_ledger.py": "391eacdfbd1b6ac7a26c6db373d009997a6cc5618e2421802dbaf27e6e2de539",
     "site/site_og_image.py": "b7e0a607d4c6207779876acb4f380ed54eaf497d3fdd0492068b11ad61956d08",
-    "site/site_pages.py": "65d72f41f5da9f29d13e801e98449524ca70fc7633d66edd713229d3a94a76c6",
+    "site/site_pages.py": "e69bfd4f7a5dfaa94300cfa0069017d0efa268fff9268e2ddb60ac2a3f86c539",
     "site/site_problems.py": "e18401e4d57f65112b71471706e40bbc067b48003a3f08c60c6c4f0b11ebc369",
     "site/site_refs.py": "faa19f9ff9144dbf0e042ed96c1a53b8afd5f0cbfc9a2e29725927ad7b0aca80",
-    "site/site_render.py": "9e6383721258bd8836242703e19b7936658dba71540d238f3d702256ee7b8eb3"
+    "site/site_render.py": "789267560929662f316cfa50839e85e7512d443d5133e1576486d90e49e78b45"
   }
 }

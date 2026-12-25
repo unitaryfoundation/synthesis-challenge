@@ -520,7 +520,8 @@ def participate_block():
                     for t, d, a in PARTICIPATE)
     return ("<p class=goal>A good entry runs the same simulation of a molecule or a material as the others, just as "
             "accurately, with fewer T gates: the operations expected to take most of the time and hardware on an "
-            "error-corrected quantum computer.</p>"
+            "error-corrected quantum computer. New to the subject? <a href='background.html'>The background</a> explains "
+            "the problem and its terms in five minutes.</p>"
             f"<section class=participate><h2>Participate</h2><ol class=steps>{items}</ol>"
             "<p>Questions: <a href='faq.html'>FAQ</a> &middot; <a href='rules.html'>rules</a> &middot; "
             "<a href='rules.html#glossary'>glossary</a>.</p></section>")
