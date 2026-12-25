@@ -1,6 +1,7 @@
 """Progress over time: the charts by merge date on every ranked axis, on task and family pages, and the home-page table."""
 
 import re
+from datetime import datetime, timezone
 
 import site_charts
 import site_pages
@@ -43,11 +44,12 @@ def test_the_chart_is_drawn_against_merge_dates_and_runs_on_to_the_latest_merge(
     # Flat at the baseline until the first entry, down to it, then flat to the last merge on the board: nothing after
     # "first" was lower.
     assert run.count("V") == 1 and run.endswith("H690.0") and "class=ref" in svg
-    # Several series, as on a family page: each in its own colour, and no single baseline line.
-    two = site_charts.progress_svg([{**series[0], "name": "8 qubits", "colour": "#2a78d6"},
-                                    {**series[0], "name": "10 qubits", "colour": "#eb6834", "base": 3000}],
+    # Several series, as on a family page: each in its own line style and point shape, and no single baseline line.
+    two = site_charts.progress_svg([{**series[0], "name": "8 qubits"},
+                                    {**series[0], "name": "10 qubits", "dash": "2 4", "shape": "square", "base": 3000}],
                                    "T-count", start=t0, end=t0 + 6 * day, timed=True)
-    assert "stroke:#eb6834" in two and "class=ref" not in two and "worse: 10 qubits, T-count 900" in two
+    assert 'stroke-dasharray="2 4"' in two and "class=ref" not in two and "style=" not in two
+    assert re.search(r'<path class="pt" d="M[\d.]+,[\d.]+m-4.5,-4.5h9v9h-9z"><title>worse: 10 qubits, T-count 900', two)
 
 
 def test_the_time_ticks_are_round_and_few():
@@ -103,10 +105,90 @@ def test_the_home_page_table_compares_each_task_with_its_baselines(built):  # no
     row = re.search(r"<tbody>(.*?)</tbody>", table).group(1)
     assert "<td class=num data-label='Best baseline'>1,000</td>" in row and "entries/one.html'>800</a>" in row
     assert "<td class=num data-label=Reduction>20.0%</td>" in row
-    assert "<td data-label='Last change'><time datetime='2026-12-23T08:00:00Z'>2026-12-23</time></td>" in row
+    # Last change is when the 800 shown merged, not when "two" moved the frontier on T-depth.
+    assert "<td data-label='Last change'><time datetime='2026-12-20T10:00:00Z'>2026-12-20</time></td>" in row
     assert "<h2 id=progress>" in site_pages.home_page(board)
     # An entry above the baselines is no reduction, and the smoke test has no row.
     worse = _task(built, [_entry("base", (100, 300, 0), baseline=True)], [_entry("one", (800, 320, 0))])
     assert "data-label=Reduction>none</td>" in site_pages.progress_table(worse)
-    assert "Last change'>-</td>" in site_pages.progress_table(worse)
+    assert "Last change'>merge 1</td>" in site_pages.progress_table(worse)
+    assert "Last change'>-</td>" in site_pages.progress_table(_task(built, [_entry("base", (100, 300, 0), baseline=True)], []))
     assert site_pages.progress_table(_task(built, [], [], role="smoke")) == ""
+
+
+def _utc(*day):
+    return round(datetime(*day, tzinfo=timezone.utc).timestamp())
+
+
+def test_long_spans_tick_on_the_first_of_each_month_or_quarter_and_never_repeat_a_label():
+    # 15 March to 10 August 2027: the first of each month, each named once.
+    assert site_charts._time_ticks(_utc(2027, 3, 15), _utc(2027, 8, 10)) == [
+        (_utc(2027, m, 1), f"{name} 2027") for m, name in ((4, "Apr"), (5, "May"), (6, "Jun"), (7, "Jul"), (8, "Aug"))]
+    # Fifteen months would crowd: the first of each quarter. Over years, each 1 January.
+    assert site_charts._time_ticks(_utc(2027, 3, 15), _utc(2028, 6, 10)) == [
+        (_utc(y, m, 1), f"{name} {y}") for y, m, name in ((2027, 4, "Apr"), (2027, 7, "Jul"), (2027, 10, "Oct"),
+                                                         (2028, 1, "Jan"), (2028, 4, "Apr"))]
+    assert [text for _, text in site_charts._time_ticks(_utc(2027, 3, 15), _utc(2032, 6, 1))] == [
+        "2028", "2029", "2030", "2031", "2032"]
+    for days in range(60, 4000, 3):
+        lo = _utc(2026, 12, 25) + days * 3600
+        ticks = site_charts._time_ticks(lo, lo + days * 86400)
+        labels = [text for _, text in ticks]
+        assert 1 <= len(ticks) <= 7 and len(set(labels)) == len(labels), (days, labels)
+        if days > 100:
+            assert all(datetime.fromtimestamp(t, timezone.utc).strftime("%d %H:%M") == "01 00:00" for t, _ in ticks)
+
+
+def test_a_family_pages_sizes_differ_in_line_style_not_in_the_colours_of_its_entries(built):  # noqa: F811
+    _, board = built
+    fid, fb = next(iter(board["families"].items()))
+    counts = {m["size"]: m["scored"] for m in fb["family"]["members"]}
+    scored = sorted(n for n in counts if counts[n])
+    fb = {**fb, "family": {**fb["family"], "status": "open"},
+          "baselines": [_entry("fam-base", {n: (100 * n, 50, 0) for n in counts}, baseline=True, scored=counts)],
+          "submissions": [_entry("fam-one", {n: (90 * n, 60, 0) for n in counts}, merged_at="2026-12-21T00:00:00Z",
+                                 scored=counts, level="significant_record"),
+                          _entry("fam-two", {n: (80 * n, 70, 0) for n in counts}, merged_at="2026-12-22T00:00:00Z",
+                                 scored=counts, merge_index=1)],
+          "frontier": ["fam-one", "fam-two"]}
+    board = {**board, "families": {fid: fb}, "entries": {e["id"]: e for e in fb["baselines"] + fb["submissions"]}}
+    page = site_pages.family_page(board, fid)
+    cost, section = page.split("<h2 id=progress>Progress over time</h2>")
+    section = section.split("<h2")[0]
+    assert len(scored) >= 2 and site_charts.SERIES[0] in cost  # the cost charts colour the entries
+    # No colour of its own: the entries' colours mean entries on this page.
+    assert re.findall(r"#[0-9a-fA-F]{3,6}\b", section) == [] and "style='stroke" not in section
+    for chart in section.split("<h3>")[1:]:
+        key, svg = chart.split("<svg class=\"chart progress\"")
+        runs = re.findall(r'<path class=run d="[^"]+"( stroke-dasharray="([^"]+)")? />', svg)
+        assert len(runs) == len(scored) and len({dash for _, dash in runs}) == len(scored)
+        for (_, dash), n in zip(runs, scored):
+            # The key shows each size's line style, and its points have a shape of their own.
+            sample = "d='M-13,0H13'" + (f" stroke-dasharray='{dash}'" if dash else "") + " />"
+            assert re.search(re.escape(sample) + r"<(circle|path) class=pt [^>]*></(circle|path)></svg>" + f"{n} qubits: ", key)
+        shapes = {n: {m.group(1) for m in re.finditer(r'<(circle|path) class="pt[^"]*"[^>]*><title>fam-\w+: ' + f"{n} qubits", svg)}
+                  for n in scored}
+        assert all(len(v) == 1 for v in shapes.values()) and "circle" in shapes[scored[0]]
+        assert "other entry, in its size's shape" in key and "significant record when it merged" in key
+
+
+def test_last_change_is_when_the_figure_shown_was_set_at_that_size(built):  # noqa: F811
+    _, board = built
+    fid, fb = next(iter(board["families"].items()))
+    counts = {m["size"]: m["scored"] for m in fb["family"]["members"]}
+    top, other = max(n for n in counts if counts[n]), min(n for n in counts if counts[n])
+
+    def at(big, small):
+        return {n: (big if n == top else small if n == other else 10, 5, 0) for n in counts}
+    # "big" sets the figure at the largest size on 20 December. "small" improves only the smaller scored size, on 23
+    # December, and moves the frontier there. A later tie at the largest size sets nothing.
+    subs = [_entry("big", at(1500, 990), merged_at="2026-12-20T09:00:00Z", scored=counts, advancing=True),
+            _entry("small", at(1900, 500), merged_at="2026-12-23T09:00:00Z", scored=counts, advancing=True,
+                   merge_index=1),
+            _entry("tie", at(1500, 995), merged_at="2026-12-24T09:00:00Z", scored=counts, merge_index=2)]
+    fb = {**fb, "family": {**fb["family"], "status": "open"}, "submissions": subs,
+          "baselines": [_entry("fam-base", at(2000, 1000), baseline=True, scored=counts)]}
+    board = {**board, "tasks": {}, "families": {fid: fb}, "entries": {e["id"]: e for e in fb["baselines"] + subs}}
+    row = re.search(r"<tbody>(.*?)</tbody>", site_pages.progress_table(board)).group(1)
+    assert f"at {top} qubits" in row and "entries/big.html'>1,500</a>" in row
+    assert "<td data-label='Last change'><time datetime='2026-12-20T09:00:00Z'>2026-12-20</time></td>" in row

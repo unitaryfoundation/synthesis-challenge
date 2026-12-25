@@ -9,6 +9,21 @@ import math
 SERIES = ("#2a78d6", "#eb6834", "#1baa7a", "#8a4fd0")
 OTHER = "#8a8a8a"
 
+# How the progress charts tell a family's sizes apart: (line dash, point shape), in the order of the sizes. Colour is
+# left to the entries, as in "Cost against size" on the same page, and no dash is the baselines' 6 4 there.
+SIZE_STYLES = (("", "circle"), ("2 4", "square"), ("10 3 2 3", "diamond"), ("16 5", "triangle"))
+
+# Point shapes around 0,0, each about as large as a circle of radius 5.
+SHAPES = {"square": "m-4.5,-4.5h9v9h-9z", "diamond": "m0,-6.5l6.5,6.5l-6.5,6.5l-6.5,-6.5z", "triangle": "m0,-6.5l7,12h-14z"}
+
+
+def marker(shape, x, y, cls, inner=""):
+    """A point of `shape` (a key of SHAPES, or "circle") centred on x, y, with the class attribute `cls`."""
+    if shape == "circle":
+        return f"<circle class={cls} cx={x:.1f} cy={y:.1f} r=5>{inner}</circle>"
+    return f'<path class={cls} d="M{x:.1f},{y:.1f}{SHAPES[shape]}">{inner}</path>'
+
+
 # How the scatter draws each kind of entry: (colour, marker path around 0,0). The shape repeats what the colour says.
 KINDS = {
     "instance_specific": (SERIES[0], "M-5,0A5,5 0 1 0 5,0A5,5 0 1 0 -5,0Z"),
@@ -171,19 +186,41 @@ def _axis_titles(x_title, y_title, x_mid, x_base, y_mid):
             f'<text class=title transform="translate(12,{y_mid:.0f}) rotate(-90)" text-anchor=middle>{html.escape(y_title)}</text>')
 
 
+def _month_starts(lo, hi, months):
+    """The first of each month from `lo` to `hi`, in seconds since the epoch, keeping one month in `months`: every month
+    for 1, January, April, July and October for 3, each January for 12, every other January (even years) for 24."""
+    first = datetime.fromtimestamp(lo, timezone.utc)
+    n, out = first.year * 12 + first.month - 1, []
+    while (t := datetime(n // 12, n % 12 + 1, 1, tzinfo=timezone.utc).timestamp()) <= hi:
+        if t >= lo and n % months == 0:
+            out.append(round(t))
+        n += 1
+    return out
+
+
 def _time_ticks(lo, hi):
-    """Round UTC times from `lo` to `hi`, in seconds since the epoch, at most seven of them, and their labels."""
-    for hours in (1, 2, 3, 6, 12, 24, 48, 72, 168, 336, 720, 2160, 8760, 87600):
+    """Round UTC times from `lo` to `hi`, in seconds since the epoch, at most seven of them, and their labels.
+
+    Up to about fourteen weeks, ticks are whole hours or days apart. Past that they fall on the first of each month, or
+    of each quarter or year when months would crowd, and name the month and year, so no two labels are the same.
+    """
+    for hours in (1, 2, 3, 6, 12, 24, 48, 72, 168, 336):
         step = hours * 3600
         ticks = list(range(math.ceil(lo / step) * step, math.floor(hi) + 1, step))
         if len(ticks) <= 7:
             break
+    else:
+        hours = None
+        for months in (1, 3, 12, 24, 60, 120, 600):
+            ticks = _month_starts(lo, hi, months)
+            if len(ticks) <= 7:
+                break
     ticks = ticks or [round(lo)]
 
     def text(i, t):
         when = datetime.fromtimestamp(t, timezone.utc)
-        if hours >= 720:
-            return when.strftime("%b %Y")
+        if hours is None:
+            return when.strftime("%b %Y" if months < 12 else "%Y")
         day = when.strftime("%d %b").lstrip("0")
         # Within a day, a tick names the day only at midnight and at the first tick.
         return day if hours >= 24 or t % 86400 == 0 else f"{day} {when:%H:%M}" if i == 0 else f"{when:%H:%M}"
@@ -198,11 +235,13 @@ def _when(x, timed):
 def progress_svg(series, label, *, start, end, timed, what="task", width=720, height=230):
     """The best value of one ranked axis so far, against when each entry merged, or against merge order.
 
-    `series` is [{"name", "colour", "base", "points": [(x, value, id, significant)]}], with x in seconds since the
-    epoch when `timed`, else an entry's place in merge order (1, 2, ...). A colour of None draws in the board's accent.
-    Each series is a step line that starts at its best baseline `base` (or its first point) at `start` and runs on to
-    `end`, a point for each entry at its own value. One series also gets a dashed line at its best baseline.
-    Significant records are drawn highlighted. The chart is a view of the same receipts as the tables; it ranks nothing.
+    `series` is [{"name", "base", "points": [(x, value, id, significant)]}], with x in seconds since the epoch when
+    `timed`, else an entry's place in merge order (1, 2, ...). A series may also give a "dash" pattern for its line and
+    a "shape" of SHAPES for its points, as a family's sizes do. Every series is drawn in the board's accent, because on
+    a family page the colours stand for entries. Each series is a step line that starts at its best baseline `base` (or
+    its first point) at `start` and runs on to `end`, a point for each entry at its own value. One series alone also
+    gets a dashed line at its best baseline. Significant records are drawn highlighted. The chart is a view of the same
+    receipts as the tables; it ranks nothing.
     """
     values = [v for s in series for _, v, _, _ in s["points"]] + [s["base"] for s in series if s["base"] is not None]
     f, ticks, is_log = _axis(values)
@@ -236,7 +275,7 @@ def progress_svg(series, label, *, start, end, timed, what="task", width=720, he
         y = sy(series[0]["base"])
         out.append(f"<line class=ref x1={pad_l} y1={y:.1f} x2={pad_l + w} y2={y:.1f} />")
     for s in series:
-        colour = f' style="stroke:{s["colour"]}"' if s["colour"] else ""
+        dash = f' stroke-dasharray="{s["dash"]}"' if s.get("dash") else ""
         best = s["base"] if s["base"] is not None else s["points"][0][1]
         path = [f"M{sx(start):.1f},{sy(best):.1f}"]
         for x, v, _, _ in s["points"]:
@@ -244,13 +283,12 @@ def progress_svg(series, label, *, start, end, timed, what="task", width=720, he
                 path.append(f"H{sx(x):.1f}V{sy(v):.1f}")
                 best = v
         path.append(f"H{sx(end):.1f}")
-        out.append(f'<path class=run d="{"".join(path)}"{colour} />')
+        out.append(f'<path class=run d="{"".join(path)}"{dash} />')
     for s in series:
-        fill = f' style="fill:{s["colour"]}"' if s["colour"] else ""
         for x, v, sid, sig in s["points"]:
             name = f"{s['name']}, " if len(series) > 1 else ""
-            out.append(f'<circle class="pt{" sig" if sig else ""}" cx={sx(x):.1f} cy={sy(v):.1f} r=5{"" if sig else fill}>'
-                       f"<title>{html.escape(sid)}: {name}{html.escape(label)} {v:,}, {_when(x, timed)}"
-                       f"{', a significant record' if sig else ''}</title></circle>")
+            out.append(marker(s.get("shape", "circle"), sx(x), sy(v), f'"pt{" sig" if sig else ""}"',
+                              f"<title>{html.escape(sid)}: {name}{html.escape(label)} {v:,}, {_when(x, timed)}"
+                              f"{', a significant record' if sig else ''}</title>"))
     out.append("</svg>")
     return "".join(out)

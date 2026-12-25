@@ -15,7 +15,7 @@ from fractions import Fraction
 import site_problems
 from datetime import datetime
 
-from site_charts import KINDS, OTHER, SERIES, progress_svg, scatter_svg, size_chart_svg
+from site_charts import KINDS, OTHER, SERIES, SIZE_STYLES, marker, progress_svg, scatter_svg, size_chart_svg
 from site_data import BADGE_INFO, ROOT, SOURCE_STATUS, best, cheapest_reference, frontier, frontmatter, layout, \
     leading_sizes, source_status
 from site_render import REPO, SITE_NAME, SITE_URL, authors_compact, authors_html, draft_banner, formulas, head, \
@@ -534,7 +534,7 @@ def _merge_date(e):
 
 def progress_table(board, rel=""):
     """For each scored task and open family: the best baseline, the best entry and the reduction on the default axis,
-    and when the frontier last moved. A family's figures are at its largest scored size, as on its page."""
+    and when the best entry merged. A family's figures are at its largest scored size, as on its page."""
     rows = []
     boards = [(tb, _task_axes(tb["task"])[0], None, task_title(tb["task"]), task_href(tid, rel))
               for tid, tb in board["tasks"].items() if tb["task"]["role"] == "scored"]
@@ -550,8 +550,9 @@ def progress_table(board, rel=""):
         bases = [e for e in b["baselines"] if e["receipt"].get("passed")]
         subs = [e for e in b["submissions"] if e["receipt"].get("passed")]
         base = min(bases, key=value, default=None)
+        # `subs` is in merge order and min keeps the first of equals, so `top` is the entry that set the figure shown,
+        # on this axis and at this size, and its merge is the row's last change.
         top = min(subs, key=value, default=None)
-        moved = [e for e in subs if e.get("board_advancing")]
         cut = "-"
         if base and top:
             low, high = value(top), value(base)
@@ -562,14 +563,14 @@ def progress_table(board, rel=""):
                     f"<td class=num data-label='Best entry'>"
                     + (f"<a href='{entry_href(top['id'], rel)}'>{num(value(top))}</a>" if top else "-") + "</td>"
                     f"<td class=num data-label=Reduction>{cut}</td>"
-                    f"<td data-label='Last change'>{_merge_date(moved[-1]) if moved else '-'}</td></tr>")
+                    f"<td data-label='Last change'>{_merge_date(top) if top else '-'}</td></tr>")
     if not rows:
         return ""
     return ("<h2 id=progress>Progress against the baselines</h2><p>For each task and family, the best baseline and the "
             "best submitted entry on its first ranked axis, and how far the entry is below the baseline. Last change is "
-            "when an entry last moved the task's Pareto frontier, which also counts the other axes. A family's figures "
-            "are at its largest scored size.</p><table class=board><thead><tr><th>Task or family</th><th>Axis</th>"
-            "<th class=num>Best baseline</th><th class=num>Best entry</th><th class=num>Reduction</th>"
+            "when the best entry merged: the first to reach that figure, on that axis and, for a family, at that size. "
+            "A family's figures are at its largest scored size.</p><table class=board><thead><tr><th>Task or family</th>"
+            "<th>Axis</th><th class=num>Best baseline</th><th class=num>Best entry</th><th class=num>Reduction</th>"
             "<th>Last change</th></tr></thead><tbody>" + "".join(rows) + "</tbody></table>")
 
 
@@ -684,10 +685,11 @@ def progress(board, b, axes, sizes=None):
             return e["receipt"]["resources"][axis]
         return next(s["resources"][axis] for s in e["receipt"]["sizes"] if s["size"] == size)
 
-    line = "<svg viewBox='-8 -8 16 16' aria-hidden=true class=chart><path class=run d='M-8,0H8'{} /></svg>"
-    dot = "<svg viewBox='-8 -8 16 16' aria-hidden=true class=chart><circle class='{}' r=5{} /></svg>"
+    line = "<svg viewBox='-8 -8 16 16' aria-hidden=true class=chart><path class=run d='M-8,0H8' /></svg>"
+    dot = "<svg viewBox='-8 -8 16 16' aria-hidden=true class=chart><circle class='{}' r=5 /></svg>"
     P = [head, "<p>" + ("Each line is the lowest value so far at one scored size, on the family's own figures there: the "
-                        "worst of that size's members. " if sizes else "The line is the lowest value so far. ")
+                        "worst of that size's members. The sizes differ in line style and point shape, since colours "
+                        "stand for entries in the charts above. " if sizes else "The line is the lowest value so far. ")
          + f"It starts at {'the best baseline' if bases else 'the first entry'} and runs on to "
          + ("the latest merge on the board" if timed else "the latest entry") + ", so a flat stretch shows how long a "
          "record has stood. Each point is an entry, at its own value" + (" and merge time (UTC)" if timed else "")
@@ -696,25 +698,26 @@ def progress(board, b, axes, sizes=None):
         name = frontier.AXIS_NAME[axis]
         series = []
         for i, size in enumerate(sizes or [None]):
-            colour = None if size is None else SERIES[i] if i < len(SERIES) else OTHER
+            dash, shape = ("", "circle") if size is None else SIZE_STYLES[i % len(SIZE_STYLES)]
             base = min((figure(e, axis, size) for e in bases), default=None)
-            series.append({"name": f"{size} qubits" if size else name, "colour": colour, "base": base,
+            series.append({"name": f"{size} qubits" if size else name, "dash": dash, "shape": shape, "base": base,
                            "points": [(x, figure(e, axis, size), e["id"], e.get("level") == "significant_record")
                                       for x, e in zip(xs, subs)]})
         key = []
         for s in series:
             now = min([s["base"]] * (s["base"] is not None) + [v for _, v, _, _ in s["points"]])
-            style = f" style='stroke:{s['colour']}'" if s["colour"] else ""
-            key.append(line.format(style) + (f"{s['name']}: " if sizes else "") + f"best so far, now {num(now)}"
+            sample = line if not sizes else (
+                "<svg viewBox='-13 -8 26 16' aria-hidden=true class=chart style='width:26px'><path class=run d='M-13,0H13'"
+                + (f" stroke-dasharray='{s['dash']}'" if s["dash"] else "") + " />" + marker(s["shape"], 0, 0, "pt") + "</svg>")
+            key.append(sample + (f"{s['name']}: " if sizes else "") + f"best so far, now {num(now)}"
                        + (f"; best baseline, {num(s['base'])}" if sizes and s["base"] is not None else ""))
         if not sizes and series[0]["base"] is not None:
             key.append("<svg viewBox='-8 -8 16 16' aria-hidden=true class=chart><path class=ref d='M-8,0H8' /></svg>"
                        f"best baseline, {num(series[0]['base'])}")
         if any(e["level"] == "significant_record" for e in subs):
-            key.append(dot.format("pt sig", "") + "significant record when it merged")
+            key.append(dot.format("pt sig") + "significant record when it merged")
         if any(e["level"] != "significant_record" for e in subs):
-            key.append(dot.format("pt", " style='fill:#8a8a8a'" if sizes else "") + "other entry"
-                       + (", in its size's colour" if sizes else ""))
+            key.append(dot.format("pt") + "other entry" + (", in its size's shape" if sizes else ""))
         P.append(f"<h3>{'Fewest ancillas' if axis == 'ancillas' else f'Best {name}'} so far</h3><ul class=chartkey>" + "".join(f"<li>{k}</li>" for k in key) + "</ul>"
                  + chart_box(progress_svg(series, name, start=start, end=end, timed=timed, what=what)))
     return "".join(P)
