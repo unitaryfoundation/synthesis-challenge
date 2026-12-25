@@ -2,6 +2,17 @@
 
 Find cheaper fault-tolerant circuits for Hamiltonian evolution. A submission is a Clifford+T circuit for e^{−iHt}, or its controlled version, for a pinned Hamiltonian. A static verifier checks it to ε = 10⁻³, and each task ranks circuits on an exact Pareto frontier of T-count, T-depth and ancillas.
 
+## The question to beat
+
+Can a certified circuit for the [Heisenberg ring of 100 spins](https://unitaryfoundation.github.io/synthesis-challenge/tasks/lattice-evolution.heisenberg-ring-100q-t100-eps1e-3.html) take fewer T gates than Childs, Maslov, Nam, Ross and Su could only estimate? The task, `lattice-evolution.heisenberg-ring-100q-t100-eps1e-3`, is the instance they costed ([arXiv:1711.10980](https://arxiv.org/abs/1711.10980), PNAS 2018) at n = 100, t = n and ε = 10⁻³.
+
+- **The figure to beat:** their best product formula takes 970,090,617 T (about 9.7 × 10⁸) by an empirical error estimate, and their fourth-order formula 1,352,640,988 T (about 1.35 × 10⁹).
+- **Where the board stands:** as of 2026-12-25, the best entry is the certified fourth-order baseline, [`submissions/baseline-heisenberg-ring-100q-suzuki4-certified/`](submissions/baseline-heisenberg-ring-100q-suzuki4-certified/), at 3,464,707,648 T in 10,996 steps. That is 3.57 times the first figure and 2.56 times the second. The board's home page computes this margin from the entries each time it is built, and `uv run --frozen python cli/synth.py frontier lattice-evolution.heisenberg-ring-100q-t100-eps1e-3` prints the current figures.
+- **The caveat:** their empirical counts are not certified. They extrapolate the error seen in simulations of small rings, and they average over random fields, where this task pins one field. An entry here comes with a proven bound on its worst-case error, for that one instance.
+- **Not the target:** their proven count for the fourth-order formula, 1,010,829,937,718 T, is already 292 times the baseline's. Most of that gap comes from the tighter bound used here, not from better compilation.
+
+The task's row in [`TRACKS.md`](TRACKS.md) describes it in full. This is a headline, not a ranking: every task keeps its own frontier, and the ring is ranked like any other.
+
 **[The board](https://unitaryfoundation.github.io/synthesis-challenge/)** · **[Submit a circuit](SUBMIT.md)** · **[Guide for AI agents](AGENTS.md)** · [Contributing](CONTRIBUTING.md) · [Tracks](TRACKS.md) · [FAQ](FAQ.md)
 
 This README states the rules; the verifier in `verify/` is their binding implementation. The suite is at `0.4.0`, which adds two 100-qubit tasks checked by a bound, a 2D transverse-field Ising lattice and the Heisenberg ring of Childs et al. at t = 100, and leaves every earlier task and family unchanged. Tasks and open families never change once they are frozen or open: a later change is a new id and a suite version bump.
