@@ -49,21 +49,21 @@ LIH = "molecular-evolution.lih-8q-controlled-t0.63-eps1e-3"
 HUBBARD_1X4 = "lattice-evolution.hubbard-1x4-8q-controlled-t0.28-eps1e-3"
 ROWS = [
     (HUBBARD_2X2, "ncf-rzaxis", "S2", 8, 3.223709795470626e-05),
-    (HUBBARD_2X2, "per-term", "S2", 8, None),
+    (HUBBARD_2X2, "per-term", "S2", 8, 1.2474322869038032e-05),
     (HUBBARD_2X2, "per-term", "S2", 7, 1.0954451150103323e-05),
     (HUBBARD_2X2, "kit-groups", "S2", 7, 7.963619574048692e-06),
     (HEISENBERG, "ncf-rzaxis", "S2", 7, 2.0837551199977558e-05),
-    (HEISENBERG, "per-term", "S2", 7, None),
+    (HEISENBERG, "per-term", "S2", 7, 1.3029809331487845e-05),
     (HEISENBERG, "per-term", "S2", 6, 6.368293530756276e-06),
     (HEISENBERG, "kit-groups", "S2", 6, 6.368293530756276e-06),
     (LIH, "halving", "S2", 1, 5.8694712036306616e-05),
     (LIH, "kit-controlled", "S2", 1, 2.7749581703372582e-05),
-    (LIH, "halving", "O4", 1, None),
+    (LIH, "halving", "O4", 1, 2.1136136551200755e-05),
     (HUBBARD_1X4, "halving", "S2", 8, 1.927083462646653e-05),
     (HUBBARD_1X4, "halving-step", "S2", 8, 9.073635225472181e-06),
     (HUBBARD_1X4, "kit-controlled", "S2", 8, 1.3239003678587493e-05),
     (HUBBARD_1X4, "halving", "O4", 1, 5.509619725490644e-05),
-    (HUBBARD_1X4, "halving", "S4", 1, None),
+    (HUBBARD_1X4, "halving", "S4", 1, 5.790193987904957e-05),
 ]
 
 
