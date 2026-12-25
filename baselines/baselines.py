@@ -1360,15 +1360,26 @@ def tune_certified(task, order, grouping, log=print):
         log(f"    middle={middle}: fewest steps {first}")
     best = None
     for _, middle, steps, room, terms in sorted(candidates)[:2]:
-        lo = math.log10(room / terms)  # every word is within its precision, so this one fits
-        hi, found = lo + 0.6, None
-        for mid in [lo] + [None] * (PRECISION_ROUNDS - 2):
-            mid = 0.5 * (lo + hi) if mid is None else mid
+        def fits(exponent):
             f = certified_formula(task, synth, order=order, grouping=grouping, middle=middle, steps=steps,
-                                  precision=10.0 ** mid)
-            words = math.fsum(certified.word_error(w, c) + certified.WORD_SLACK for fac in f.factors
+                                  precision=10.0 ** exponent)
+            words = math.fsum(certified.word_error(w, c) + certified.word_slack(w) for fac in f.factors
                               for _, _, c, w in fac)
-            if words <= room:
+            return f if words <= room else None
+
+        # Every word is within its precision, so room / terms fits but for the verifier's allowance on each word,
+        # certified.word_slack, which grows with the word. Where that allowance matters (many steps, precise words),
+        # step down until a precision fits, then bisect above it.
+        lo, found = math.log10(room / terms), None
+        for _ in range(PRECISION_ROUNDS * 4):
+            if (f := fits(lo)) is not None:
+                found = (f, 10.0 ** lo)
+                break
+            lo -= 0.02
+        hi = lo + 0.6
+        for _ in range(PRECISION_ROUNDS - 2 if found else 0):
+            mid = 0.5 * (lo + hi)
+            if (f := fits(mid)) is not None:
                 lo, found = mid, (f, 10.0 ** mid)
             else:
                 hi = mid
