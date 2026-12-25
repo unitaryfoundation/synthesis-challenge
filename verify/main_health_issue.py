@@ -10,8 +10,19 @@ the next one.
   * something is failing, issue open:     rewrite its body in place;
   * nothing is failing, issue open:       comment and close it.
 
-A cancelled or skipped run decides nothing and is passed over: quick merges
-cancel each other's pr-checks runs. An API error stops the script with a
+A workflow is failing when its latest decided run on main failed. A cancelled
+or skipped run decides nothing and is passed over: quick merges cancel each
+other's pr-checks runs. A workflow with no decided run on main at all, such as
+a reverify that has not run yet, has no verdict: it can neither open nor keep
+open an issue. So the issue closes when every workflow that has a decided run
+passed in its latest one, and at least one workflow has one; with no decided
+run anywhere nothing changes. Counting such a workflow as failing would keep the issue open
+until a weekly or hand-started run happens, after every red-then-green episode.
+
+The verdict is only as new as the API's list of runs. A run the list does not
+show yet is not counted, whether its workflow has older runs or none, and the
+next completed run of any watched workflow corrects it; pr-checks runs on
+every push to main. An API error stops the script with a
 non-zero exit before it changes anything, so an unreadable state never closes
 the issue. Job logs are quoted as data, neutralised as in
 verify/pr_diagnosis_comment.py.
@@ -124,9 +135,13 @@ def main(argv=None):
             gh("api", "-X", "POST", f"repos/{repo}/issues", "-f", f"title={TITLE}", "-F", "body=@-", input_text=body)
         return 0
 
+    # Nothing is failing. A workflow with no decided run has no verdict and is left out.
+    decided = [w for w in WORKFLOWS if runs[w]]
     unknown = [w for w in WORKFLOWS if not runs[w]]
     if unknown:
-        print(f"no decided run on main for {', '.join(unknown)}; leaving any open issue alone")
+        print(f"no decided run on main for {', '.join(unknown)}; not counted")
+    if not decided:
+        print("no workflow has a decided run on main; leaving any open issue alone")
         return 0
     if not issue:
         print("main is passing; no issue open")
@@ -134,7 +149,9 @@ def main(argv=None):
     print(f"main is passing; closing #{issue}")
     if not args.dry_run:
         text = "Passing again on `main`: " + ", ".join(
-            f"[{w}](https://github.com/{repo}/actions/runs/{runs[w][0]['id']})" for w in WORKFLOWS) + "."
+            f"[{w}](https://github.com/{repo}/actions/runs/{runs[w][0]['id']})" for w in decided) + "."
+        if unknown:
+            text += f" No decided run on `main` yet, so not counted: {', '.join(unknown)}."
         gh("api", "-X", "POST", f"repos/{repo}/issues/{issue}/comments", "-F", "body=@-", input_text=text)
         gh("api", "-X", "PATCH", f"repos/{repo}/issues/{issue}", "-f", "state=closed", "-f", "state_reason=completed")
     return 0

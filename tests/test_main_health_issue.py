@@ -118,8 +118,43 @@ def test_one_workflow_passing_does_not_close_while_another_fails(github):
     assert [w[0] for w in fake.writes] == ["PATCH"] and "### site" in fake.writes[0][3]
 
 
-def test_a_workflow_with_no_decided_run_closes_nothing(github):
-    fake = github({**GREEN, "site": [run(2, "cancelled")]}, issues=[issue()])
+@pytest.mark.parametrize("site", [[], [run(2, "cancelled"), run(1, "skipped")]])
+def test_a_workflow_with_no_decided_run_does_not_block_closing(github, site):
+    """A reverify that never ran kept issue 333 open after main was green again."""
+    fake = github({**GREEN, "site": site}, issues=[issue()])
+    assert M.main([]) == 0
+    assert [w[:2] for w in fake.writes] == [("POST", f"repos/{REPO}/issues/7/comments"),
+                                            ("PATCH", f"repos/{REPO}/issues/7")]
+    assert "state=closed" in fake.writes[1][2]
+
+
+@pytest.mark.parametrize("runs", [
+    RED,
+    {**RED, "reverify": []},
+    {**GREEN, "reverify": [], "site": [run(3, "failure"), run(2, "cancelled"), run(1, "success")]},
+])
+def test_a_failing_workflow_keeps_the_issue_open(github, runs):
+    fake = github(runs, issues=[issue()])
+    assert M.main([]) == 0
+    [(method, path, _, body)] = fake.writes
+    assert (method, path) == ("PATCH", f"repos/{REPO}/issues/7")
+    assert "### reverify" not in body
+
+
+def test_the_closing_comment_links_only_workflows_with_a_decided_run(github):
+    runs = {w: [run(n, "success")] for n, w in enumerate(M.WORKFLOWS, 1)}
+    runs["reverify"] = [run(9, "cancelled")]
+    fake = github(runs, issues=[issue()])
+    assert M.main([]) == 0
+    [(method, path, _, text), _] = fake.writes
+    assert (method, path) == ("POST", f"repos/{REPO}/issues/7/comments")
+    linked = re.findall(r"\[([\w-]+)\]\(https://github\.com/o/r/actions/runs/(\d+)\)", text)
+    assert linked == [("pr-checks", "1001"), ("hygiene", "1002"), ("site", "1003")]
+    assert "not counted: reverify." in text and "1009" not in text
+
+
+def test_no_decided_run_anywhere_closes_nothing(github):
+    fake = github({w: [run(1, "cancelled")] for w in M.WORKFLOWS}, issues=[issue()])
     assert M.main([]) == 0
     assert fake.writes == []
 
