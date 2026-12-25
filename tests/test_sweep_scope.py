@@ -130,8 +130,8 @@ def test_the_workflow_runs_the_sweep_on_the_steps_answer():
     assert "false/true) unit=success sweep=success ;;" in tests_job
 
 
-def test_the_memo_key_has_no_input_that_memo_key_paths_leaves_out(tmp_path, monkeypatch):
-    """A new input of the memo key must be added to memo_key_paths, or the sweep would miss a change to it."""
+def test_the_memo_key_and_memo_key_paths_name_the_same_files(tmp_path, monkeypatch):
+    """The key hashes exactly the files the sweep watches: none the sweep would miss, none the key would ignore."""
     # Every module the verifier imports is hashed into the key.
     closure, todo = set(), ["verify/verify.py"]
     while todo:
@@ -145,9 +145,15 @@ def test_the_memo_key_has_no_input_that_memo_key_paths_leaves_out(tmp_path, monk
             todo += [f"verify/{n.split('.')[0]}.py" for n in names if (ROOT / "verify" / f"{n.split('.')[0]}.py").is_file()]
     assert closure <= set(verify.VERIFIER_FILES)
     assert set(verify.verifier_hashes()) == set(verify.VERIFIER_FILES) <= set(site_data.memo_key_paths())
-    # The environment: the lockfile pins numpy and scipy, .python-version the Python; machine is the runner's.
-    assert set(site_data._memo_environment(ROOT)) == {"uv_lock_sha256", "python", "machine", "numpy", "scipy"}
-    assert {"uv.lock", ".python-version"} <= set(site_data.memo_key_paths())
+    # The environment hashes every file of memo_key_paths and no other: the lockfile pins numpy and scipy,
+    # pyproject.toml's [tool.uv] table changes how uv installs them, .python-version pins the Python;
+    # machine is the runner's.
+    menv = site_data._memo_environment(ROOT)
+    assert set(menv) == {"inputs_sha256", "python", "machine", "numpy", "scipy"}
+    paths = site_data.memo_key_paths()
+    assert len(set(paths)) == len(paths) and list(menv["inputs_sha256"]) == list(paths)
+    assert all(menv["inputs_sha256"][p] == verify.sha256_file(ROOT / p) for p in paths)
+    assert {"uv.lock", "pyproject.toml", ".python-version"} <= set(paths)
     # The key itself: the entry's files, the verifier hashes and that environment, nothing else.
     d = tmp_path / "e"
     d.mkdir()
@@ -165,3 +171,46 @@ def test_the_memo_key_has_no_input_that_memo_key_paths_leaves_out(tmp_path, monk
     assert site_data._receipt_cache_key(d, "e", {"verify/verify.py": "h"}, {"python": "3"}) is not None
     assert set(seen[0]) == {"v", "sid", "circuit_sha256", "envelope_sha256", "evaluator_sha256", "environment"}
     assert seen[0]["evaluator_sha256"] == {"verify/verify.py": "h"} and seen[0]["environment"] == {"python": "3"}
+
+
+def _entry(tmp_path):
+    d = tmp_path / "entry"
+    d.mkdir()
+    (d / verify.ENVELOPE_FILE).write_text("{}\n")
+    (d / verify.CIRCUIT_FILE).write_text("x\n")
+    return d
+
+
+def _key(root, d):
+    return site_data._receipt_cache_key(d, "entry", verify.verifier_hashes(), site_data._memo_environment(root))[0]
+
+
+def test_a_path_added_to_memo_key_paths_is_hashed_into_the_key(tmp_path, monkeypatch):
+    """The review's case: a file appended to the list is watched by the sweep and changes the key as well."""
+    d, root = _entry(tmp_path), tmp_path / "repo"
+    extra = root / "verify" / "verify_changed.py"
+    extra.parent.mkdir(parents=True)
+    extra.write_text("one\n")
+    before = _key(root, d)
+    extra.write_text("two\n")
+    assert _key(root, d) == before  # not an input yet: a change to it is ignored
+    real = site_data.memo_key_paths
+    monkeypatch.setattr(site_data, "memo_key_paths", lambda: (*real(), "verify/verify_changed.py"))
+    assert sweep_scope.needs_sweep(["verify/verify_changed.py"])
+    listed = _key(root, d)
+    assert listed != before
+    extra.write_text("three\n")
+    assert _key(root, d) != listed
+
+
+def test_a_change_to_the_uv_table_of_pyproject_changes_the_key_and_runs_the_sweep(tmp_path):
+    """uv applies [tool.uv] under --frozen: no-binary-package = ["numpy"] makes it build numpy from source."""
+    d, root = _entry(tmp_path), tmp_path / "repo"
+    root.mkdir()
+    text = (ROOT / "pyproject.toml").read_text()
+    assert "[tool.uv]\n" in text
+    (root / "pyproject.toml").write_text(text)
+    before = _key(root, d)
+    (root / "pyproject.toml").write_text(text.replace("[tool.uv]\n", '[tool.uv]\nno-binary-package = ["numpy"]\n'))
+    assert _key(root, d) != before
+    assert sweep_scope.needs_sweep(["pyproject.toml"])

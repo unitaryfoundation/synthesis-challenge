@@ -226,20 +226,29 @@ def _git_added_order(root: pathlib.Path):
 def memo_key_paths():
     """The repository files a memoized receipt depends on, besides the entry's own: the inputs of its key.
 
-    The verifier closure (`evaluator_sha256`), the lockfile, which also pins numpy and scipy, and
-    .python-version, which pins the Python. `machine` is the runner's. pr-checks.yml runs the
-    compatibility sweep only when a pull request changes one of these, or the suite (verify/sweep_scope.py).
+    The verifier closure (also `evaluator_sha256`), the lockfile, which pins numpy and scipy,
+    pyproject.toml, whose [tool.uv] table changes how uv installs them even under --frozen, and
+    .python-version, which pins the Python. The key hashes every file of this list
+    (`_memo_environment`), so the list and the key cannot disagree. `machine` is the runner's.
+    pr-checks.yml runs the compatibility sweep only when a pull request changes one of these, or the
+    suite (verify/sweep_scope.py).
     """
-    return (*verify.VERIFIER_FILES, "uv.lock", ".python-version")
+    return (*verify.VERIFIER_FILES, "uv.lock", "pyproject.toml", ".python-version")
 
 
 def _memo_environment(root: pathlib.Path) -> dict:
-    """What, beyond the verifier files, can change a receipt: the lockfile and the runtime that ran it."""
-    lock = root / "uv.lock"
-    if not lock.is_file():
-        lock = ROOT / "uv.lock"
+    """What, beyond the entry's own files, can change a receipt: every file of memo_key_paths and the runtime.
+
+    Each file is read from `root`, or from this checkout when `root` has none.
+    """
+    inputs = {}
+    for rel in memo_key_paths():
+        path = root / rel
+        if not path.is_file():
+            path = ROOT / rel
+        inputs[rel] = verify.sha256_file(path) if path.is_file() else None
     return {
-        "uv_lock_sha256": verify.sha256_file(lock) if lock.is_file() else None,
+        "inputs_sha256": inputs,
         "python": platform.python_version(),
         "machine": platform.machine(),
         "numpy": version("numpy"),
@@ -261,7 +270,7 @@ def _receipt_cache_key(d: pathlib.Path, sid: str, vhashes: dict, menv: dict):
         return None
     circuit_sha = layout.fingerprint({p.name: verify.sha256_file(p) for p in files if p != env})
     payload = {
-        "v": 2,
+        "v": 3,
         "sid": sid,
         "circuit_sha256": circuit_sha,
         "envelope_sha256": verify.sha256_file(env),
@@ -325,8 +334,9 @@ def load_board(root=ROOT, *, cache_dir=None, jobs=None):
     """Verify every submission under `root` and replay each task's levels, in merge order.
 
     `cache_dir` (or `$SYNTH_BOARD_CACHE`) enables content-addressed receipt
-    memoization keyed on each entry's files, the trusted verifier closure,
-    uv.lock and the Python, numpy and scipy versions.
+    memoization keyed on each entry's files, every file of memo_key_paths (the
+    trusted verifier closure, uv.lock, pyproject.toml and .python-version) and
+    the Python, numpy and scipy versions.
     `jobs` controls multiprocessing (`1` = sequential, `0` = auto CPU count).
     """
     root = pathlib.Path(root)
