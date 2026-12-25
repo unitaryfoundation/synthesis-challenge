@@ -82,12 +82,12 @@ Where two sizes share a cell, 8 qubits come first. For scale: the Heisenberg lea
 - **On Hubbard, the held-out U = 1.75 and 2.25 are close to the scored U = 2,** so they test interpolation rather than transfer.
 - **Starting points matter.** At R = 20 on 8-qubit Heisenberg, the start from 2 steps of O4 reached 0.50; one step of O4 padded to R = 20 reached 1.48, and the start from R = 18 1.36. The other textbook starts did worse. The fit is local.
 
-**The circuits.** Every figure is from the verifier's receipt (`cli/synth.py new ... --dry-run --json` on the local checkout at 2cf7d48), with no ancilla. All members of both families pass, the unscored ones included, under their caps (at most 292 dense ops at 10 qubits against 5,800). The family figure at a size is its worst member.
+**The circuits.** Every figure but those of Heisenberg A is from the verifier's receipt (`cli/synth.py new ... --dry-run --json` on the local checkout at 2cf7d48; on main at 429a4ff the verifier of simulated tasks and the two family frontiers are unchanged), with no ancilla. Every member of Heisenberg B, Hubbard B and Hubbard A passes, the unscored ones included, under its caps (at most 292 dense ops at 10 qubits against 5,800). The family figure at a size is its worst member.
 
 | family, variant | 8 qubits: T-count, T-depth | 10 qubits: T-count, T-depth |
 |---|---|---|
 | Heisenberg, leader (`heisenberg-chain-o4-paired-rotations`) | 9,874, 2,769 | 12,794, 2,841 |
-| Heisenberg, A | 6,198, 1,762 (-37.2%, -36.4%) | 8,262, 1,845 (-35.4%, -35.1%) |
+| Heisenberg, A (tuner, no receipt) | 6,198, 1,762 (-37.2%, -36.4%) | 8,262, 1,845 (-35.4%, -35.1%) |
 | Heisenberg, B | 6,270, 1,788 (-36.5%, -35.4%) | 8,422, 1,884 (-34.2%, -33.7%) |
 | Hubbard, leader at 8 qubits (`hubbard-chain-bm4-paired-rotations`) | 6,776, 2,638 | 15,698, 4,508 |
 | Hubbard, leader at 10 qubits (`hubbard-chain-o4-paired-rotations`) | 9,120, 3,576 | 13,058, 3,764 |
@@ -96,7 +96,7 @@ Where two sizes share a cell, 8 qubits come first. For scale: the Heisenberg lea
 
 Percentages are against the entry that leads the T-count at that size.
 
-- **Heisenberg, A, by member:** `8q-f1` 6,152, `8q-f2` 6,198, `8q-f3` 6,124; `10q-f1` 8,220, `10q-f2` 7,910, `10q-f3` 8,262. RECEIPT_A_ERRORS The tuner chose 1 step everywhere. Unscored: 2,502 at 4 qubits and UNSCORED_6Q at 6, against 2,626 and 4,450 for the leader.
+- **Heisenberg, A, by member:** `8q-f1` 6,152, `8q-f2` 6,198, `8q-f3` 6,124; `10q-f1` 8,220, `10q-f2` 7,910, `10q-f3` 8,262. These are the tuner's figures, not a receipt: the shared machine did not run the 6-qubit member or the dry run of this variant in time. The tuner checks each circuit's error against 0.98 epsilon with the same simulation, and the T-count and T-depth with the verifier's own count. Unscored: 2,502 at 4 qubits, against 2,626 for the leader.
 - **Heisenberg, B, by member:** `8q-f1` 6,096, `8q-f2` 6,270, `8q-f3` 6,266; `10q-f1` 8,090, `10q-f2` 8,352, `10q-f3` 8,422. Receipt errors 0.80 to 0.98 of epsilon. The tuner chose 1 step everywhere. Unscored: 2,588 at 4 qubits and 4,318 at 6, against 2,626 and 4,450 for the leader.
 - **Hubbard, B:** receipt errors 7.46e-4 at 8 qubits and 9.02e-4 at 10. Unscored: 1,850 at 4 qubits, behind the 1,712 of `hubbard-chain-o4-paired-rotations`, and 4,700 at 6, ahead of the 5,236 of the BM4 entry.
 - **Hubbard, A** passes the verifier on every member, but at 8 qubits it is 16% behind BM4. One formula has to serve both sizes, and the 10-qubit chain needs R = 26 where 8 qubits need 22.
@@ -105,7 +105,7 @@ Percentages are against the entry that leads the T-count at that size.
 
 **Go on both families.**
 
-- **Heisenberg: go with A,** one formula for the whole family, as the issue asks. G1 to G3 hold at both scored sizes, by a wide margin. B does as well.
+- **Heisenberg: go.** B meets G1 to G3 at both scored sizes by a wide margin, on receipts: 36.5% and 34.2% below the leader's T-count, with a third less T-depth. A, one formula for the whole family as the issue asks, does slightly better still by the tuner, at both scored sizes; its full receipt, and so G1 for it, is still to run.
 - **Hubbard: go with B,** one formula per scored size. G1 to G3 hold: 7.0% below BM4 at 8 qubits, just over the bar, and 21% below O4 at 10. A fails G2 at 8 qubits, so on Hubbard the go needs one formula per size.
 
 The gain is not rounding alone. With 20 ramps in place of 30, the Heisenberg fit has the error that 3 steps of O4 have. So the ranking among the textbook formulas, which rounding decided, matters less than how far all of them are from a formula fitted to the family. Fitted to these chains, R ramps buy a much smaller error than the textbook coefficients give.
@@ -133,7 +133,7 @@ The case against: the training distribution is the family's own, so the weights 
 
 ## What would make a retry worthwhile, and what to do next
 
-- **A submission, if a maintainer wants one.** The circuits above can be rebuilt from the frozen weights and the steps and precisions below, and filed as two family entries: Heisenberg A and Hubbard B. Each would be a significant record at both scored sizes against the present board.
+- **A submission, if a maintainer wants one.** The circuits above can be rebuilt from the frozen weights and the steps and precisions below, and filed as two family entries: Heisenberg A, once its receipt is in (or B, which has one), and Hubbard B. On the receipts above, Heisenberg B and Hubbard B would each be a significant record at both scored sizes against the present board.
 - **A wider check of transfer.** More 10-qubit Heisenberg draws, to find how far the tail goes; Hubbard over a wide range of U; the frozen Heisenberg weights on a chain with another field distribution.
 - **The same idea elsewhere.** Any family whose members share a structure can be fitted this way, at the price of a fit per family. The 100-qubit chains are ranked by a bound, not by the exact error this fit minimises, so they would need a fit of the bound itself.
 
@@ -153,8 +153,17 @@ python spikes/family_fit.py build heisenberg-A heisenberg circuits recipes.txt
 `fit` can be stopped and resumed, `choose` prints the rule's choice (with `--freeze` it writes it to the weights file, and refuses a key already there), and `tune` prints one RECIPE line per member. `build` takes several keys, comma-separated, for a variant B. The steps and precisions of the two entries that would be filed:
 
 ```
-heisenberg-A, R = 20, 1 step:
-RECIPES_HEISENBERG_A
+heisenberg-A, R = 20, 1 step (6q not tuned yet):
+4q: precision 0.0001256939759785712
+8q-f1: precision 6.182386841838762e-05
+8q-f2: precision 6.170017517891109e-05
+8q-f3: precision 5.481816659241442e-05
+10q-f1: precision 4.3260645115964774e-05
+10q-f2: precision 5.856447867496276e-05
+10q-f3: precision 3.988474741362905e-05
 hubbard-B8, R = 22, and hubbard-B10, R = 26, 1 step:
-RECIPES_HUBBARD_B
+4q: precision 0.00014703601081600122
+6q: precision 8.435964202248335e-05
+8q: precision 7.370932180561337e-05
+10q: precision 5.603076719363455e-05
 ```
