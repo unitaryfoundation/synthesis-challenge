@@ -17,6 +17,18 @@ every string no window contains. By the triangle inequality this is an upper
 bound on the spectral norm, and since each window's spectral norm is at most its
 own Pauli norm, it is never above the Pauli norm.
 
+The verifier's rounding allowance carries over unchanged. Each row and the
+remainder come with a bound E_m on the summed error of their coefficients, and
+for any norm N that is subadditive and at most the Pauli norm, as the patch norm
+is, |N(computed) - N(exact)| <= E_m. So the bound is the same sum of
+(N(X_m) + SAFETY E_m) / (m + 1), inflated by ROUNDING.
+
+This file mirrors private internals of verify/certified.py (_expansion, whose
+loop `expansion` copies, and _commutator, _add, _weight, _norm, _by_qubit,
+_touching, _anticommute, _Work). When those change, change it to match:
+tests/test_patch_norm.py checks that with the Pauli norm it reproduces the
+verifier's rows, error bounds and formula bound exactly.
+
 `rigorous_norm` turns numpy's floating-point eigenvalues into a proven upper
 bound with an a posteriori residual and orthogonality check (see its docstring).
 
@@ -53,31 +65,64 @@ def gamma(k):
 
 # --- the expansion of verify/certified.py with the norm as a parameter ---
 
-def formula_rows(factors, H, order, work, norm=certified._norm, rest_norm=None):
-    """certified.formula_rows, line for line, with `norm` for the rows and `rest_norm` for the remainder pieces."""
-    rest_norm = rest_norm or norm
+def expansion(factors, H, order, work, H_error, piece):
+    """The loop of certified._expansion, line for line, its error bookkeeping included, but with the rows kept as
+    operators and each remainder piece handed to piece(ad, q) instead of having its norm taken.
+
+    Returns (X, E, rest_error): X[m] is row m as {(x, z): coefficient}, E[m] bounds the summed error of its
+    coefficients, and rest_error bounds that of the remainder pieces, each divided by its q!.
+    """
     X = [{}] + [None] * (order - 1)
-    rest = []
+    E = [0.0] * order
+    rest_error = 0.0
     for B in factors:
+        weight = certified._weight(B)
         work.add(sum(len(x) for x in X if x))
         new = [None if x is None else dict(x) for x in X]
+        new_E = list(E)
         for m, x in enumerate(X):
             if not x:
                 continue
-            ad = x
+            ad, error = x, E[m]
             for q in range(1, order - m + 1):
-                ad = certified._commutator(B, ad, work)
+                ad, rounding, grow = certified._commutator(B, ad, work, weight)
+                error = grow * error + rounding
                 if not ad:
                     break
                 work.add(len(ad))
                 if m + q == order:
-                    rest.append(rest_norm(ad) / math.factorial(q))
+                    piece(ad, q)
+                    rest_error += error / math.factorial(q)
                 else:
-                    new[m + q] = certified._add(new[m + q] or {}, ad, 1.0 / math.factorial(q))
-        certified._add(new[0], B)
-        X = new
-    certified._add(X[0], H, -1.0)
-    return [norm(x or {}) for x in X] + [math.fsum(rest)]
+                    scale = 1.0 / math.factorial(q)
+                    new[m + q], rounding = certified._add(new[m + q] or {}, ad, scale)
+                    new_E[m + q] += scale * (1.0 + certified.U) * error + rounding
+        new[0], rounding = certified._add(new[0], B)
+        new_E[0] += rounding
+        X, E = new, new_E
+    X[0], rounding = certified._add(X[0], H, -1.0)
+    E[0] += H_error + rounding
+    return X, E, rest_error
+
+
+def formula_expansion(factors, H, order, work, norm=certified._norm, rest_norm=None, H_error=0.0):
+    """certified._expansion with `norm` for the rows and `rest_norm` for the remainder pieces: (rows, error bounds)."""
+    rest_norm = rest_norm or norm
+    rest = []
+    X, E, rest_error = expansion(factors, H, order, work, H_error,
+                                 lambda ad, q: rest.append(rest_norm(ad) / math.factorial(q)))
+    return [norm(x or {}) for x in X] + [math.fsum(rest)], E + [rest_error]
+
+
+def formula_rows(factors, H, order, work, norm=certified._norm, rest_norm=None):
+    """certified.formula_rows, with `norm` for the rows and `rest_norm` for the remainder pieces."""
+    return formula_expansion(factors, H, order, work, norm, rest_norm)[0]
+
+
+def formula_bound(factors, H, order, work, H_error=0.0, norm=certified._norm, rest_norm=None):
+    """certified.formula_bound, with `norm` for the rows and `rest_norm` for the remainder pieces."""
+    rows, errors = formula_expansion(factors, H, order, work, norm, rest_norm, H_error)
+    return scaled_bound(rows, 1, 1, errors)
 
 
 def _exact_commutator(B, X):
@@ -305,15 +350,22 @@ def load_entry(sid):
     return parsed["formula"], task
 
 
-def scaled_bound(rows, r0, r):
-    """The per-step rows at r0 steps scaled to r steps (row m goes as tau^(m+1)), times r."""
+def scaled_bound(rows, r0, r, errors=None):
+    """The per-step rows at r0 steps scaled to r steps (row m goes as tau^(m+1)), times r.
+
+    With `errors`, the error bounds of the rows as from formula_expansion, each row carries the verifier's allowance
+    SAFETY E_m, scaled as its row: every term of E_m is U times a product of m + 1 coefficients (H_error too, for
+    m = 0), bar TINY terms, far below. At r = r0 this is the verifier's formula bound, times r0, to the last bit.
+    """
     f = r0 / r
-    return r * math.fsum(c * f ** (m + 1) / (m + 1) for m, c in enumerate(rows)) * (1 + certified.ROUNDING)
+    errors = errors or [0.0] * len(rows)
+    return r * (math.fsum((c + certified.SAFETY * e) * f ** (m + 1) / (m + 1)
+                          for m, (c, e) in enumerate(zip(rows, errors))) * (1.0 + certified.ROUNDING))
 
 
-def fewest_steps(rows, r0, per_step_words, target):
+def fewest_steps(rows, r0, per_step_words, target, errors=None):
     """Fewest r with r (formula bound + per_step_words) <= target."""
-    ok = lambda r: scaled_bound(rows, r0, r) + r * per_step_words <= target  # noqa: E731
+    ok = lambda r: scaled_bound(rows, r0, r, errors) + r * per_step_words <= target  # noqa: E731
     r = 1
     while not ok(r):
         if r > 10 ** 6:
@@ -346,9 +398,12 @@ def entries(widths, rest_stride, only, rigorous=True, stride=1):
         formula, task = load_entry(sid)
         n = task["target_qubits"]
         r0 = formula.steps
-        H = {k: c / r0 for k, c in certified.hamiltonian(task).items()}
+        # As certified.certify builds them.
+        scale = 1.0 / r0
+        H = {k: c * scale for k, c in certified.hamiltonian(task).items()}
+        H_error = certified.hamiltonian_error(task, r0)
         factors = [{(x, z): c for x, z, c, _ in f} for f in formula.factors]
-        words = math.fsum(certified.word_error(wd, c) + certified.WORD_SLACK
+        words = math.fsum(certified.word_error(wd, c) + certified.word_slack(wd)
                           for f in formula.factors for _, _, c, wd in f)
         Ps = {f"w{w}": Patches(chain_windows(n, w, stride), rigorous=rigorous) for w in widths}
         Q = Patches(chain_windows(n, rest_width, rest_stride), rigorous=rigorous) if rest_stride else None
@@ -357,8 +412,8 @@ def entries(widths, rest_stride, only, rigorous=True, stride=1):
         pieces_norms = {"pauli": certified._norm}
         if Q:
             pieces_norms["patch"] = Q.norm
-        rows, pieces = formula_rows_split(factors, H, formula.order, certified._Work(task["max_work"]),
-                                          norms_rows, pieces_norms)
+        rows, pieces, errors = formula_rows_split(factors, H, formula.order, certified._Work(task["max_work"]),
+                                                  norms_rows, pieces_norms, H_error)
         total = time.perf_counter() - t0
         base = total - sum(P.seconds for P in Ps.values()) - (Q.seconds if Q else 0.0)
         variants = [("Pauli norm (verifier)", "pauli", "pauli", 0.0, 0)]
@@ -367,46 +422,31 @@ def entries(widths, rest_stride, only, rigorous=True, stride=1):
             k = f"w{rest_width}"
             variants.append((f"rows and pieces by windows of {rest_width}", k, "patch", Ps[k].seconds + Q.seconds,
                              Ps[k].matrices + Q.matrices))
+        # The same error bounds serve every norm: see the module docstring.
         old = combine(rows, pieces, "pauli", "pauli")
-        bo = scaled_bound(old, r0, r0)
+        bo = scaled_bound(old, r0, r0, errors)
         for label, rn, pn, secs, mats in variants:
             v = combine(rows, pieces, rn, pn)
-            b = scaled_bound(v, r0, r0)
-            r1 = fewest_steps(v, r0, 0.0, EPS / 2)
-            r2 = fewest_steps(v, r0, words, EPS)
+            b = scaled_bound(v, r0, r0, errors)
+            r1 = fewest_steps(v, r0, 0.0, EPS / 2, errors)
+            r2 = fewest_steps(v, r0, words, EPS, errors)
             print(f"{sid} | {r0} | {label} | {b:.4g} | {bo / b:.2f} | {r0 * words:.3g} | {r1} | {r2} | "
                   f"{base:.0f} + {secs:.0f} | {mats} | {peak_mb():.0f}", flush=True)
             print("  rows:", " ".join(f"{c:.3g}" for c in v), flush=True)
 
 
-def formula_rows_split(factors, H, order, work, row_norms, piece_norms):
+def formula_rows_split(factors, H, order, work, row_norms, piece_norms, H_error=0.0):
     """One expansion as in formula_rows, every norm of `row_norms` taken of each row and every norm of
-    `piece_norms` of each remainder piece: ({name: [row norms]}, [{name: piece norm / q!}])."""
+    `piece_norms` of each remainder piece: ({name: [row norms]}, [{name: piece norm / q!}], error bounds),
+    the error bounds those of formula_expansion, which hold for every norm."""
     rows, pieces = {}, []
-    X = [{}] + [None] * (order - 1)
-    for B in factors:
-        work.add(sum(len(x) for x in X if x))
-        new = [None if x is None else dict(x) for x in X]
-        for m, x in enumerate(X):
-            if not x:
-                continue
-            ad = x
-            for q in range(1, order - m + 1):
-                ad = certified._commutator(B, ad, work)
-                if not ad:
-                    break
-                work.add(len(ad))
-                if m + q == order:
-                    pieces.append({k: f(ad) / math.factorial(q) for k, f in piece_norms.items()})
-                else:
-                    new[m + q] = certified._add(new[m + q] or {}, ad, 1.0 / math.factorial(q))
-        certified._add(new[0], B)
-        X = new
-    certified._add(X[0], H, -1.0)
+    X, E, rest_error = expansion(
+        factors, H, order, work, H_error,
+        lambda ad, q: pieces.append({k: f(ad) / math.factorial(q) for k, f in piece_norms.items()}))
     for x in X:
         for k, f in row_norms.items():
             rows.setdefault(k, []).append(f(x or {}))
-    return rows, pieces
+    return rows, pieces, E + [rest_error]
 
 
 # --- small systems: soundness against the exact error ---
@@ -506,7 +546,8 @@ def small(names, order, width, steps):
             for q, c in p.items():
                 H[q] = H.get(q, 0.0) + c
         norms = {"pauli": certified._norm, "patch": checked}
-        rows, pieces = formula_rows_split(rs.suzuki4(parts), H, order, certified._Work(10 ** 10), norms, norms)
+        # The rows alone, as spikes/relevance_scale.py bounds them: the allowance only raises the bound.
+        rows, pieces, _ = formula_rows_split(rs.suzuki4(parts), H, order, certified._Work(10 ** 10), norms, norms)
         old, new = combine(rows, pieces, "pauli", "pauli"), combine(rows, pieces, "patch", "patch")
         rb_new = rs.steps_for(new, t, EPS / 2)
         rb_old = rs.steps_for(old, t, EPS / 2)
