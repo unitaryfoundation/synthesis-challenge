@@ -36,19 +36,31 @@ jobs:
         with:
           enable-cache: false
       - run: uv sync --frozen --no-dev
-      - name: cache the board receipt memo (main only)
+      - name: restore the board receipt memo (main only)
         if: github.ref == 'refs/heads/main'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/board-memo
           key: board-memo-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             board-memo-
+      # Below the job's limit, so a slow build fails this step rather than timing out the job:
+      # the save below then still runs, and the upload and the deploy are skipped.
       - name: build the board
+        timeout-minutes: 28
         run: uv run --frozen --no-dev python site/build.py --out build/site --fonts --cache-dir build/board-memo --jobs 1
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: build/site
+      # Saved even when the build fails or times out, so the next build resumes from the receipts
+      # already computed instead of starting cold again. A partial memo is safe: each receipt file
+      # is keyed on its own inputs and written whole (site/site_data.py).
+      - name: save the board receipt memo (main only)
+        if: always() && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/board-memo
+          key: board-memo-${{ github.run_id }}-${{ github.run_attempt }}
 
   deploy:
     needs: build
