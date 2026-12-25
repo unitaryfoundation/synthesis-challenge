@@ -1082,10 +1082,11 @@ def test_the_best_so_far_chart_has_a_key_for_what_it_draws(built):
     base = _board_entry("baseline-x", 1000, 900, baseline=True)
     first, worse = {**_board_entry("first", 200, 100), "level": "significant_record"}, _board_entry("worse", 400, 100)
     page = _task_page(built, [base], [first, worse], ["first"])[0]
-    chart = page.split("<h2>Best T-count after each merge</h2>")[1].split("<h2")[0]
+    chart = page.split("<h3>Best T-count so far</h3>")[1].split("<h3")[0]
     assert all(s in chart for s in ("best so far, now 200", "best baseline, 1,000", "significant record when", "other entry"))
-    assert chart.count("<title>") == 3 and "first: T-count 200, a significant record" in chart
-    alone = _task_page(built, [], [worse], ["worse"])[0].split("after each merge</h2>")[1].split("<h2")[0]
+    assert chart.count("<title>") == 2 and "first: T-count 200, merge 1, a significant record" in chart
+    assert "<h3>Best T-depth so far</h3>" in page and "<h3>Fewest ancillas so far</h3>" in page
+    alone = _task_page(built, [], [worse], ["worse"])[0].split("<h2 id=progress>")[1].split("<h2")[0]
     assert "baseline" not in alone and "nan" not in alone
 
 
