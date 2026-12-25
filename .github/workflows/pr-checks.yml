@@ -272,3 +272,14 @@ jobs:
           else
             echo "the base branch has no checks yet (no verify/validator_manifest.json); skipping"
           fi
+      # The added entries' receipts, and next to each a summary of its figures and of the
+      # entries that match or beat it, for pr-diagnosis.yml to post on the pull request.
+      # That workflow reads them as untrusted data: a pull request can change this step.
+      - name: keep the receipts
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: receipts
+          path: ${{ runner.temp }}/receipts
+          if-no-files-found: ignore
+          retention-days: 14
