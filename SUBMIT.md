@@ -21,7 +21,7 @@ Three kinds of entry are welcome even when they lose. Each is verified and liste
   - **Every task:** it is filed on every scored task the tool supports, not only on those where it does well.
   - **Chosen blind:** it was chosen without running it on these tasks. Nobody can check this; it rests on the filer's word. A configuration picked by running it on these tasks is `"instance_specific"` under the rule in [section 3](#3-write-submissionjson), and this exception does not cover it.
   - **From the developers:** the handle that opens the pull request is a public maintainer handle of the tool, such as one listed in its repository.
-- **The first entry with a method tag.** One dominated entry per method tag per task may be filed when no entry on that task uses the tag yet. It needs a `notes/<id>.md` and a [recipe](recipes/README.md) or a pinned public source. Tags are self-declared, so a maintainer checks at review that the tag fits the method.
+- **The first entry with a method tag.** One dominated entry per method tag per task may be filed when no entry on that task uses the tag yet. It needs a `notes/<id>.md` and a [recipe](recipes/README.md) or a pinned public source. Tags are self-declared, so a maintainer checks at review that the tag fits the method. A person decides to file it; an agent does not file one on its own initiative.
 
 Two commands show what others have done, offline, from your local checkout:
 
