@@ -239,7 +239,8 @@ def test_workflow_trust_boundary(path):
     assert "pull_request_target" not in text
     assert re.search(r"^permissions:\n  contents: read\n", text, re.M), "default permissions must be read-only"
     for uses in re.findall(r"uses:\s*(\S+)", text):
-        assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", uses), f"action not pinned by commit: {uses}"
+        # An action in a subdirectory of its repository, such as actions/cache/save, is pinned the same way.
+        assert re.fullmatch(r"[\w.-]+/[\w.-]+(?:/[\w.-]+)*@[0-9a-f]{40}", uses), f"action not pinned by commit: {uses}"
     assert text.count("persist-credentials: false") == text.count("actions/checkout@")
     # A cache a pull request could seed must never reach a trusted step: uv's cache stays off.
     assert "enable-cache: true" not in text
@@ -725,3 +726,48 @@ def test_the_trusted_hash_streams_and_stops_at_the_cap(tmp_path):
     (tmp_path / "link").symlink_to("f")
     with pytest.raises(OSError):
         cvi._sha256(str(tmp_path), "link")
+
+
+@pytest.mark.skipif(H2_BASELINE is None, reason="needs baselines")
+def test_an_added_entry_gets_a_summary_the_diagnosis_comment_reads(pr_tree, tmp_path):
+    """verify_changed.py writes the summary pr-diagnosis.yml posts on a passing run; the two must agree."""
+    import pr_diagnosis_comment
+
+    def pad(d, env):
+        c = verify.parse_circuit_text((d / "circuit.txt").read_bytes())
+        text = verify.dumps_circuit(c["task_id"], c["n_qubits"], [["X", 0], ["X", 0], *c["gates"]])
+        (d / "circuit.txt").write_text(text)
+        env["artifact"]["sha256"] = verify.sha256_bytes(text.encode())
+    _add(pr_tree, "padded-entry", mutate=pad)
+    out = tmp_path / "receipts"
+    assert verify_changed.main(["--root", str(pr_tree), "--base", "main", "--out-dir", str(out)]) == 0
+    receipt = json.loads((out / "padded-entry.receipt.json").read_text())
+    summary = json.loads((out / "padded-entry.summary.json").read_text())
+    assert pr_diagnosis_comment.parse_summary("padded-entry", summary) == summary
+    assert summary["target"] == receipt["task_id"] and H2_BASELINE in summary["matched_or_beaten_by"]
+    assert summary["sizes"] == [{"size": None, "scored": True,
+                                 "figures": {a: receipt["resources"][a] for a in ("t_count", "t_depth", "ancillas")}}]
+    # The sweep writes receipts only: no pull request to comment on.
+    assert verify_changed.main(["--root", str(pr_tree), "--all", "--out-dir", str(tmp_path / "all")]) == 0
+    assert not list((tmp_path / "all").glob("*.summary.json"))
+
+
+def test_a_family_summary_is_one_the_diagnosis_comment_reads():
+    import pr_diagnosis_comment
+    receipt = {"submission_id": "fam-entry", "family_id": "heisenberg-chain-t1", "sizes": [
+        {"size": 8, "scored": True, "resources": {"t_count": 4, "t_depth": 3, "ancillas": 0, "gates": 90}},
+        {"size": 12, "scored": False, "resources": {"t_count": 6, "t_depth": 3, "ancillas": 0, "gates": 130}}]}
+    summary = json.loads(json.dumps(verify_changed.pr_summary(receipt, ["baseline-x"])))
+    assert pr_diagnosis_comment.parse_summary("fam-entry", summary) == summary
+    assert summary["sizes"][1] == {"size": 12, "scored": False, "figures": {"t_count": 6, "t_depth": 3, "ancillas": 0}}
+
+
+def test_a_passing_checks_job_uploads_its_receipts():
+    text = (ROOT / ".github" / "workflows" / "pr-checks.yml").read_text()
+    checks_job = text.split("\n  checks:\n", 1)[1]
+    upload = checks_job.split("- name: keep the receipts\n", 1)[1]
+    assert upload.startswith("        if: success()\n        uses: actions/upload-artifact@")
+    assert "name: receipts\n" in upload and "path: ${{ runner.temp }}/receipts\n" in upload
+    assert '--out-dir "$RUNNER_TEMP/receipts"' in checks_job.split("- name: keep the receipts\n", 1)[0]
+    diagnosis = (ROOT / ".github" / "workflows" / "pr-diagnosis.yml").read_text()
+    assert "actions: read" in diagnosis and "verify/frontier.py" in diagnosis

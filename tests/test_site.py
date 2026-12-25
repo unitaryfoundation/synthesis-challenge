@@ -610,6 +610,76 @@ def test_board_receipt_cache_reuses_and_invalidates(tmp_path, smoke_circuit, mon
     assert calls == ["alpha-entry"] and b3["entries"]["alpha-entry"]["receipt"]["passed"]
 
 
+@pytest.mark.parametrize("cut", [KeyboardInterrupt, TypeError, OSError])
+def test_a_memo_write_cut_off_midway_leaves_only_whole_receipts(tmp_path, cut, monkeypatch):
+    """The board job saves its memo after a failed or timed-out build too: a write that stops partway
+    leaves the previous receipt intact, or no file, and never a truncated one or a temporary file."""
+    cache = tmp_path / "memo"
+    path = cache / ("0" * 64 + ".json")
+    site_data._write_cached_receipt(path, {"passed": True, "n": 1})
+    before = path.read_bytes()
+
+    class Stop:  # serialized after part of the receipt is already written out
+        pass
+
+    real_default = json.JSONEncoder.default
+
+    def default(self, o):
+        if isinstance(o, Stop):
+            raise cut("cut off")
+        return real_default(self, o)
+
+    monkeypatch.setattr(json.JSONEncoder, "default", default)
+    receipt = {"passed": True, "notes": "x" * 100_000, "stop": Stop()}
+    if cut is OSError:  # an I/O error only leaves the receipt unmemoized
+        site_data._write_cached_receipt(path, receipt)
+    else:
+        with pytest.raises(cut):
+            site_data._write_cached_receipt(path, receipt)
+    assert path.read_bytes() == before
+    assert sorted(p.name for p in cache.iterdir()) == [path.name]
+    # The same with no earlier receipt: nothing at all is left.
+    fresh = cache / ("1" * 64 + ".json")
+    if cut is OSError:
+        site_data._write_cached_receipt(fresh, receipt)
+    else:
+        with pytest.raises(cut):
+            site_data._write_cached_receipt(fresh, receipt)
+    assert sorted(p.name for p in cache.iterdir()) == [path.name]
+
+
+def _site_build_steps():
+    """The build job of site.yml: its timeout and its steps, each as its text."""
+    text = (ROOT / ".github" / "workflows" / "site.yml").read_text()
+    job = text.split("\n  build:\n", 1)[1].split("\n  deploy:\n", 1)[0]
+    timeout = int(re.search(r"^    timeout-minutes: (\d+)$", job, re.M).group(1))
+    steps = re.split(r"\n      - ", job.split("\n    steps:\n", 1)[1].removeprefix("      - "))
+    return timeout, steps
+
+
+def test_the_board_job_saves_its_memo_even_when_the_build_fails_or_times_out():
+    """The combined cache action saves only after a successful job; one timed-out cold build would
+    then leave every later build cold, and timing out the same way."""
+    timeout, steps = _site_build_steps()
+    assert not any(re.search(r"uses: actions/cache@", s) for s in steps)
+    [restore] = [i for i, s in enumerate(steps) if "uses: actions/cache/restore@" in s]
+    [build_step] = [i for i, s in enumerate(steps) if "--cache-dir build/board-memo" in s]
+    [save] = [i for i, s in enumerate(steps) if "uses: actions/cache/save@" in s]
+    assert restore < build_step < save
+    assert "if: always() && github.ref == 'refs/heads/main'" in steps[save]
+    assert "if: github.ref == 'refs/heads/main'" in steps[restore]
+
+    def field(step, name):
+        return re.search(rf"^\s*{name}: (.+)$", step, re.M).group(1)
+
+    for name in ("path", "key"):
+        assert field(steps[save], name) == field(steps[restore], name)
+    # The build step's own limit stops it before the job's: the job then fails, its later steps
+    # are evaluated as usual, and the save runs, whether or not GitHub would run it on a job timeout.
+    assert int(field(steps[build_step], "timeout-minutes")) < timeout
+    assert "continue-on-error" not in steps[build_step]
+
+
 def test_target_unitary_is_cached_and_read_only():
     task, _ = verify.load_task(SMOKE)
     u1 = verify.target_unitary(task)

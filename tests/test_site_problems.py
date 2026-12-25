@@ -24,7 +24,7 @@ MEMBERS = {m["task_id"]: m["task"] for f in FAMILIES.values() for m in f["member
 HUBBARD_2X2 = "lattice-evolution.hubbard-2x2-8q-uncontrolled-t0.26-eps1e-3"
 # Every page with a problem to state: its id, its tasks and its family, if it is a family's.
 PAGES = {i: ([t], None) for i, t in TASKS.items()} | {i: ([m["task"] for m in f["members"]], f) for i, f in FAMILIES.items()}
-LATTICE = [t for t in [*TASKS.values(), *MEMBERS.values()] if t["model"].startswith(("hubbard", "heisenberg"))]
+LATTICE = [t for t in [*TASKS.values(), *MEMBERS.values()] if t["model"].startswith(("hubbard", "heisenberg", "tfim"))]
 # The tasks whose worked example a page shows: every simulated task, and the first scored member of each family.
 EXAMPLES = [t for t in TASKS.values() if t.get("check") != "bound"] + [
     next(m["task"] for m in f["members"] if m["scored"]) for f in FAMILIES.values()]
@@ -43,12 +43,15 @@ def board():
 
 def test_the_rules_page_says_which_tasks_follow_the_spectral_rule(board):
     ruled = {i for i, t in {**TASKS, **MEMBERS}.items() if site_problems.follows_spectral_rule(t)}
-    assert ruled == {t["id"] for t in SUITE["tasks"] if t["suite_version"] != "0.2.0"}  # 0.2.0 added the families' models
+    # 0.2.0 added the families' models, and no task checked by a bound has a spectrum to follow the rule with
+    assert ruled == {t["id"] for t in SUITE["tasks"] if t["suite_version"] != "0.2.0" and t.get("check") != "bound"}
     assert all(site_problems.follows_spectral_rule(t) is None for t in BOUND)
     text = site_pages.rules_page(board).split("<h2>Evolution times</h2>")[1].split("<h2")[0]
     assert f"{len(ruled)} of the {len(TASKS)} single tasks" in text and "families do not follow" in text
     for family in FAMILIES.values():
         assert str(family["members"][0]["task"]["t"]) in text
+    for task in BOUND:
+        assert f"t = {task['t']} for the {site_problems.BOUND_MODEL_NAME[task['model']]}" in text
 
 
 def test_the_rules_page_covers_the_tasks_checked_by_a_bound(board):
@@ -237,14 +240,29 @@ def _lattice_terms(task):
         out[p] = out.get(p, 0) + coefficient
 
     if task["model"].startswith("heisenberg"):
-        for j in range(n - 1):
+        ring = "with site n the same as site 0" in problem.formula
+        for j in range(n if ring else n - 1):
             for ch in "XYZ":
-                add(1.0, **{f"q{j}": ch, f"q{j + 1}": ch})
+                add(1.0, **{f"q{j}": ch, f"q{(j + 1) % n}": ch})
         for p, c in task["terms"]:  # the field is data: any strength in the range the page gives
             if p.count("I") == n - 1:
                 assert set(p) == {"I", "Z"} and -1 <= c <= 1
                 out[p] = c
-        assert len(out) == 3 * (n - 1) + n
+        assert len(out) == 3 * (n if ring else n - 1) + n
+        return out
+    if task["model"].startswith("tfim"):
+        side = int(re.search(r"(\d+) &times; \1 grid", problem.symbols)[1])
+        J, g = 1.0, float(re.search(r"&minus; (\d+) &Sigma;<sub>a</sub> X", problem.formula)[1])
+        assert side * side == n and f"J = {J:g} and the field g = {g:g}" in problem.symbols
+        for r in range(side):
+            for c in range(side):
+                q = side * r + c  # "Qubit 10r + c", for the side of the grid
+                if c + 1 < side:
+                    add(-J, **{f"q{q}": "Z", f"q{q + 1}": "Z"})
+                if r + 1 < side:
+                    add(-J, **{f"q{q}": "Z", f"q{q + side}": "Z"})
+                add(-g, **{f"q{q}": "X"})
+        assert f"Qubit {side}r + c" in problem.qubits and len(out) == 2 * side * (side - 1) + n
         return out
     U = float(re.search(r"\) \+ (\d+) &Sigma;", problem.formula)[1])
     for i, j in site_problems.bonds(problem, n // 2):
@@ -389,6 +407,69 @@ def test_the_best_figures_come_from_the_board():
                                     "this task: T-count 200 and T-depth 50.")
     assert best(general) == "T-count 200 and T-depth 50."
     assert "T-count 150" in best(tuned, general, base=[entry("c", 150, 99, baseline=True)])
+
+
+def _with_ring_entries(board, *entries):
+    """The empty board, with these entries on the headline task. A baseline goes in baselines, the rest in submissions."""
+    tid = site_pages.HEADLINE_TASK
+    tb = {**board["tasks"][tid], "baselines": [e for e in entries if e["baseline"]],
+          "submissions": [e for e in entries if not e["baseline"]]}
+    return {**board, "tasks": {**board["tasks"], tid: tb}, "entries": {e["id"]: e for e in entries}}
+
+
+def _ring_entry(i, t_count, *, baseline=False, passed=True, merged_at="2026-12-25T12:21:23Z"):
+    return {"id": i, "baseline": baseline, "envelope": {}, "merged_at": merged_at,
+            "receipt": {"passed": passed, "resources": {"t_count": t_count, "t_depth": 1, "ancillas": 0}}}
+
+
+def _headline(page):
+    return _text(re.search(r"<p class=note id=headline>(.*?)</p>", page, re.S)[1])
+
+
+def test_the_headline_is_the_heisenberg_ring_against_its_paper(board):
+    """The task is the suite's, the paper is in refs.bib, and the figures are those its task description quotes."""
+    assert site_pages.HEADLINE_TASK in TASKS and TASKS[site_pages.HEADLINE_TASK]["model"] == "heisenberg_ring"
+    ref = next(r for r in site_refs.REFS if r["key"] == site_pages.HEADLINE_REF)
+    assert ref["eprint"] == "1711.10980"
+    description = TASKS[site_pages.HEADLINE_TASK]["description"]
+    assert f"{site_pages.CHILDS_PROVEN_FOURTH:,} T" in description
+    assert "1.35 x 10^9 T for the fourth-order formula and 9.7 x 10^8 T for its best" in description
+    assert round(site_pages.CHILDS_EMPIRICAL_FOURTH, -7) == 1.35e9 and round(site_pages.CHILDS_EMPIRICAL_BEST, -7) == 9.7e8
+    line = site_pages.headline(_with_ring_entries(board, _ring_entry("b", 3_464_707_648, baseline=True)))
+    assert f"href='references.html#{site_pages.HEADLINE_REF}'" in line and "arXiv:1711.10980" in line
+    assert f"href='tasks/{site_pages.HEADLINE_TASK}.html'" in line
+
+
+def test_the_headline_is_computed_from_the_board(board):
+    base = _ring_entry("baseline-ring", 3_464_707_648, baseline=True)
+    page = site_pages.home_page(_with_ring_entries(board, base))
+    assert page.index("id=headline") < page.index("class=participate")  # near the top
+    text = _headline(page)
+    assert "The best entry here, baseline-ring, is certified at 3,464,707,648 T, 3.57 times that figure, as of 2026-12-25." in text
+    assert "970,090,617 T" in text and "1,352,640,988" in text and "292 times the best entry" in text
+    assert "not certified" in text and "averages over random fields" in text  # the caveat
+    # A re-tuned baseline about 3% lower, a failed entry far lower and a later entry below the paper: each moves it right.
+    retuned = _ring_entry("baseline-ring-retuned", 3_360_000_000, baseline=True)
+    assert "baseline-ring-retuned, is certified at 3,360,000,000 T, 3.46 times" in _headline(
+        site_pages.headline(_with_ring_entries(board, base, retuned)))
+    failed = _ring_entry("broken", 1, passed=False)
+    assert "baseline-ring, is certified" in _headline(site_pages.headline(_with_ring_entries(board, base, failed)))
+    below = _ring_entry("below", 900_000_000, merged_at="2027-01-02T00:00:00Z")
+    assert "below, is certified at 900,000,000 T, 7.2% below it, as of 2027-01-02." in _headline(
+        site_pages.headline(_with_ring_entries(board, base, below)))
+    close = _ring_entry("close", 1_000_000_000)
+    assert "3.1% above it" in _headline(site_pages.headline(_with_ring_entries(board, base, close)))
+    tie = _ring_entry("tie", 3_464_707_648)
+    assert "baseline-ring, is certified" in _headline(site_pages.headline(_with_ring_entries(board, base, tie)))
+
+
+def test_the_headline_survives_a_board_without_its_entries_or_its_task(board):
+    text = _headline(site_pages.home_page(board))  # no entries at all, and no merge times
+    assert "No entry has passed yet." in text and "is a weaker target" in text and "best entry" not in text
+    only_failed = _headline(site_pages.headline(_with_ring_entries(board, _ring_entry("broken", 1, passed=False))))
+    assert "No entry has passed yet, as of 2026-12-25." in only_failed
+    without = {**board, "tasks": {i: tb for i, tb in board["tasks"].items() if i != site_pages.HEADLINE_TASK}}
+    assert site_pages.headline(without) == "" and "id=headline" not in site_pages.home_page(without)
 
 
 def test_the_home_cards_lead_with_the_plain_sentence(board):

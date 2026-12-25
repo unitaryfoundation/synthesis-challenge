@@ -231,6 +231,20 @@ def test_a_certified_baseline_is_named_after_its_formula():
     assert baselines.certified_baseline_id(task, baselines.O4) == "baseline-heisenberg-chain-100q-o4-certified"
 
 
+def test_the_groupings_of_the_ring_and_the_ising_lattice():
+    """The ring's closing bond shares site 0 with bond (0, 1), so it goes with the odd bonds; the lattice has two groups."""
+    ring, _ = verify.load_task("lattice-evolution.heisenberg-ring-100q-t100-eps1e-3")
+    terms = [(p, c) for p, c in ring["terms"]]
+    with pytest.raises(ValueError, match="do not commute"):
+        baselines.split_terms(terms, "even-odd")
+    even, odd, field = baselines.split_terms(terms, baselines.CERTIFIED_GROUPING[ring["model"]])
+    closing = {"X" + "I" * 98 + "X", "Y" + "I" * 98 + "Y", "Z" + "I" * 98 + "Z"}
+    assert (len(even), len(odd), len(field)) == (150, 150, 100) and closing <= {p for p, _ in odd}
+    lattice, _ = verify.load_task("lattice-evolution.tfim-10x10-100q-t0.4-eps1e-3")
+    groups = baselines.split_terms(lattice["terms"], baselines.CERTIFIED_GROUPING[lattice["model"]])
+    assert [len(g) for g in groups] == [100, 180] and all(c == -3.0 for _, c in groups[0])
+
+
 def test_a_certified_baseline_declares_no_training_regime():
     """The middle group is picked by the bound, so "general" would be wrong, and a baseline need not declare one."""
     task, _ = verify.load_task(TASK_ID)
