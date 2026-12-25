@@ -13,7 +13,15 @@ Look at the task's frontier first: `uv run --frozen python cli/synth.py frontier
 - **It opens an ancilla cell.** Each task shows a frontier per ancilla budget (`ancillas ≤ k`). Matching an entry with fewer ancillas is a record, though never significant on that ground alone.
 - **It explains itself.** A `notes/<id>.md` that says what was done and why it works, with code others can run, lets the next person build on it.
 
-One kind of entry is welcome even when it loses: a public compiler run as it is, declared `"general"`. The gap to the tuned entries shows what the tuning is worth. File at most one per compiler and task, and name the compiler, its version and its settings in the note. [`spikes/public_compilers.py`](spikes/public_compilers.py) runs three of them.
+Three kinds of entry are welcome even when they lose. Each is verified and listed with its receipt like any entry, and a dominated one is never a frontier point.
+
+- **A public compiler run as it is,** declared `"general"`. The gap to the tuned entries shows what the tuning is worth. File at most one per compiler and task, and name the compiler, its version and its settings in the note. [`spikes/public_compilers.py`](spikes/public_compilers.py) runs three of them.
+- **A tool's own published configuration,** declared `"general"`. A tool's developers may file one more configuration per tool, beyond the run as it is: one entry with it on each task. It must meet four conditions:
+  - **Published elsewhere:** it is published independently of this board, as a release preset or in a paper, and the note cites it by version.
+  - **Every task:** it is filed on every scored task the tool supports, not only on those where it does well.
+  - **Chosen blind:** it was chosen without running it on these tasks. Nobody can check this; it rests on the filer's word. A configuration picked by running it on these tasks is `"instance_specific"` under the rule in [section 3](#3-write-submissionjson), and this exception does not cover it.
+  - **From the developers:** the handle that opens the pull request is a public maintainer handle of the tool, such as one listed in its repository.
+- **The first entry with a method tag.** One dominated entry per method tag per task may be filed when no entry on that task uses the tag yet. It needs a `notes/<id>.md` and a [recipe](recipes/README.md) or a pinned public source. Tags are self-declared, so a maintainer checks at review that the tag fits the method. A person decides to file it; an agent does not file one on its own initiative.
 
 Two commands show what others have done, offline, from your local checkout:
 
