@@ -1355,7 +1355,9 @@ def tune_certified(task, order, grouping, log=print):
             first = first or steps
             estimate = steps * unit.terms() * (3.0 * math.log2(unit.terms() / room) + 4.0)
             candidates.append((estimate, middle, steps, room, unit.terms()))
-            if steps >= first + 8:
+            # The window grows with the step count: at thousands of steps, 8 more leave the words almost no more
+            # room. Below 225 steps it is first + 8, as it has always been.
+            if steps >= first + max(8, first // 25):
                 break
         log(f"    middle={middle}: fewest steps {first}")
     best = None
