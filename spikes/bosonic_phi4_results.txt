@@ -1,0 +1,243 @@
+# Tuned circuits of spikes/bosonic_phi4.py, as its commands printed them on 2026-12-25 (branch pilot-308-bosonic-phi4, code at f8460ba).
+# Each CMD line holds the arguments of 'uv run --frozen python spikes/bosonic_phi4.py'; the RESULT line under it is the verifier's receipt of the tuned circuit.
+# The lines between them are the tuner's log: the best circuit at each step count tried. Times are from a shared, loaded laptop.
+CMD pauli phi4-2x4 --order 2 --grouping v-first
+    steps=1: precision=5.880e-05 T=5756 D=2156 trotter/eps=0.036
+    steps=2: precision=3.682e-05 T=8740 D=3184 trotter/eps=0.009
+  RESULT phi4-2x4 pauli v-first S2 t=0.00048 steps=1 precision=5.880e-05 ancillas=0 T=5756 Tdepth=2156 gates=15202 error=9.2188e-04 dense=168 (reference cap 8000) passed=True (19 s)
+CMD pauli phi4-2x4 --order 4 --grouping v-first
+    steps=1: precision=2.025e-05 T=25940 D=10394 trotter/eps=0.000
+    steps=2: precision=1.219e-05 T=53100 D=21426 trotter/eps=0.000
+  RESULT phi4-2x4 pauli v-first S4 t=0.00048 steps=1 precision=2.025e-05 ancillas=0 T=25940 Tdepth=10394 gates=67424 error=8.0242e-04 dense=728 (reference cap 8000) passed=True (41 s)
+CMD pauli phi4-2x4 --order 2 --grouping v-last
+    steps=1: precision=7.525e-05 T=3798 D=1506 trotter/eps=0.072
+    steps=2: precision=4.610e-05 T=7800 D=3112 trotter/eps=0.018
+  RESULT phi4-2x4 pauli v-last S2 t=0.00048 steps=1 precision=7.525e-05 ancillas=0 T=3798 Tdepth=1506 gates=10028 error=9.4317e-04 dense=158 (reference cap 8000) passed=True (17 s)
+CMD pauli phi4-2x4 --order 4 --grouping v-last
+    steps=1: precision=2.495e-05 T=23864 D=9844 trotter/eps=0.000
+    steps=2: precision=1.256e-05 T=49816 D=20740 trotter/eps=0.000
+  RESULT phi4-2x4 pauli v-last S4 t=0.00048 steps=1 precision=2.495e-05 ancillas=0 T=23864 Tdepth=9844 gates=62307 error=8.2595e-04 dense=786 (reference cap 8000) passed=True (38 s)
+CMD split phi4-2x4 --variant plain --formula S2
+    steps=1: precision=6.900e-05 T=5384 D=1987 trotter/eps=0.036
+    steps=2: precision=4.704e-05 T=9536 D=3410 trotter/eps=0.009
+  RESULT phi4-2x4 split plain S2 t=0.00048 steps=1 precision=6.900e-05 ancillas=0 T=5384 Tdepth=1987 gates=13902 error=9.5336e-04 dense=128 (reference cap 8000) passed=True (12 s)
+CMD split phi4-2x4 --variant fold --formula S2
+    steps=1: precision=8.013e-05 T=3884 D=1666 trotter/eps=0.036
+    steps=2: precision=5.738e-05 T=6310 D=2670 trotter/eps=0.009
+  RESULT phi4-2x4 split fold S2 t=0.00048 steps=1 precision=8.013e-05 ancillas=0 T=3884 Tdepth=1666 gates=10034 error=8.7628e-04 dense=100 (reference cap 8000) passed=True (10 s)
+CMD split phi4-2x4 --variant lean --formula S2
+    steps=1: precision=8.247e-05 T=3876 D=1273 trotter/eps=0.036
+    steps=2: precision=6.546e-05 T=6204 D=2108 trotter/eps=0.009
+  RESULT phi4-2x4 split lean S2 t=0.00048 steps=1 precision=8.247e-05 ancillas=0 T=3876 Tdepth=1273 gates=10012 error=8.7912e-04 dense=100 (reference cap 8000) passed=True (10 s)
+CMD split phi4-2x4 --variant paired --formula S2
+    steps=1: precision=8.991e-05 T=2380 D=1421 trotter/eps=0.036
+    steps=2: precision=6.546e-05 T=3878 D=2475 trotter/eps=0.009
+  RESULT phi4-2x4 split paired S2 t=0.00048 steps=1 precision=8.991e-05 ancillas=0 T=2380 Tdepth=1421 gates=6918 error=8.5781e-04 dense=100 (reference cap 8000) passed=True (32 s)
+CMD pauli phi4-2x4 --order 2 --grouping v-first --time 0.0014
+    steps=1: precision=2.441e-05 T=7576 D=2928 trotter/eps=0.826
+    steps=2: precision=3.623e-05 T=11808 D=4548 trotter/eps=0.175
+  RESULT phi4-2x4 pauli v-first S2 t=0.0014 steps=1 precision=2.441e-05 ancillas=0 T=7576 Tdepth=2928 gates=19774 error=9.1172e-04 dense=198 (reference cap 8000) passed=True (17 s)
+CMD pauli phi4-2x4 --order 4 --grouping v-first --time 0.0014
+    steps=1: precision=1.855e-05 T=31716 D=12628 trotter/eps=0.048
+    steps=2: precision=8.628e-06 T=66604 D=26896 trotter/eps=0.002
+  RESULT phi4-2x4 pauli v-first S4 t=0.0014 steps=1 precision=1.855e-05 ancillas=0 T=31716 Tdepth=12628 gates=82574 error=8.7023e-04 dense=834 (reference cap 8000) passed=True (56 s)
+CMD pauli phi4-2x4 --order 2 --grouping v-last --time 0.0014
+    steps=2: precision=3.961e-05 T=10396 D=4262 trotter/eps=0.343
+    steps=3: precision=3.159e-05 T=14912 D=6188 trotter/eps=0.151
+  RESULT phi4-2x4 pauli v-last S2 t=0.0014 steps=2 precision=3.961e-05 ancillas=0 T=10396 Tdepth=4262 gates=27254 error=8.1933e-04 dense=352 (reference cap 8000) passed=True (23 s)
+CMD pauli phi4-2x4 --order 4 --grouping v-last --time 0.0014
+    steps=1: precision=2.487e-05 T=26552 D=11032 trotter/eps=0.079
+    steps=2: precision=1.057e-05 T=60568 D=25372 trotter/eps=0.003
+  RESULT phi4-2x4 pauli v-last S4 t=0.0014 steps=1 precision=2.487e-05 ancillas=0 T=26552 Tdepth=11032 gates=70078 error=9.6030e-04 dense=848 (reference cap 8000) passed=True (70 s)
+CMD split phi4-2x4 --variant plain --formula S2 --time 0.0014
+    steps=1: precision=5.242e-05 T=5392 D=2001 trotter/eps=0.826
+    steps=2: precision=5.998e-05 T=9460 D=3405 trotter/eps=0.175
+  RESULT phi4-2x4 split plain S2 t=0.0014 steps=1 precision=5.242e-05 ancillas=0 T=5392 Tdepth=2001 gates=13764 error=8.7591e-04 dense=128 (reference cap 8000) passed=True (22 s)
+CMD split phi4-2x4 --variant fold --formula S2 --time 0.0014
+    steps=1: precision=7.235e-05 T=3768 D=1628 trotter/eps=0.826
+    steps=2: precision=6.155e-05 T=6352 D=2726 trotter/eps=0.175
+  RESULT phi4-2x4 split fold S2 t=0.0014 steps=1 precision=7.235e-05 ancillas=0 T=3768 Tdepth=1628 gates=9860 error=9.5297e-04 dense=100 (reference cap 8000) passed=True (17 s)
+CMD split phi4-2x4 --variant lean --formula S2 --time 0.0014
+    steps=1: precision=6.266e-05 T=3836 D=1257 trotter/eps=0.826
+    steps=2: precision=5.909e-05 T=6388 D=2172 trotter/eps=0.175
+  RESULT phi4-2x4 split lean S2 t=0.0014 steps=1 precision=6.266e-05 ancillas=0 T=3836 Tdepth=1257 gates=9998 error=9.5218e-04 dense=100 (reference cap 8000) passed=True (18 s)
+CMD split phi4-2x4 --variant paired --formula S2 --time 0.0014
+    steps=1: precision=9.649e-05 T=2384 D=1462 trotter/eps=0.826
+    steps=2: precision=8.346e-05 T=3980 D=2523 trotter/eps=0.175
+  RESULT phi4-2x4 split paired S2 t=0.0014 steps=1 precision=9.649e-05 ancillas=0 T=2384 Tdepth=1462 gates=6894 error=8.8416e-04 dense=100 (reference cap 8000) passed=True (84 s)
+CMD pauli phi4-3x3 --order 2 --grouping v-first
+    steps=1: precision=5.300e-05 T=4256 D=1428 trotter/eps=0.059
+    steps=2: precision=4.415e-05 T=7610 D=2502 trotter/eps=0.015
+  RESULT phi4-3x3 pauli v-first S2 t=0.0013 steps=1 precision=5.300e-05 ancillas=0 T=4256 Tdepth=1428 gates=11132 error=6.5909e-04 dense=120 (reference cap 5800) passed=True (28 s)
+CMD pauli phi4-3x3 --order 4 --grouping v-first
+    steps=1: precision=2.082e-05 T=18228 D=5890 trotter/eps=0.000
+    steps=2: precision=1.062e-05 T=37436 D=12008 trotter/eps=0.000
+  RESULT phi4-3x3 pauli v-first S4 t=0.0013 steps=1 precision=2.082e-05 ancillas=0 T=18228 Tdepth=5890 gates=47626 error=8.6507e-04 dense=498 (reference cap 5800) passed=True (57 s)
+CMD pauli phi4-3x3 --order 2 --grouping v-last
+    steps=1: precision=7.089e-05 T=3274 D=1048 trotter/eps=0.117
+    steps=2: precision=4.774e-05 T=6448 D=2106 trotter/eps=0.029
+  RESULT phi4-3x3 pauli v-last S2 t=0.0013 steps=1 precision=7.089e-05 ancillas=0 T=3274 Tdepth=1048 gates=8586 error=9.5210e-04 dense=123 (reference cap 5800) passed=True (27 s)
+CMD pauli phi4-3x3 --order 4 --grouping v-last
+    steps=1: precision=2.181e-05 T=16522 D=5494 trotter/eps=0.000
+    steps=2: precision=1.099e-05 T=34950 D=11654 trotter/eps=0.000
+  RESULT phi4-3x3 pauli v-last S4 t=0.0013 steps=1 precision=2.181e-05 ancillas=0 T=16522 Tdepth=5494 gates=43663 error=9.3540e-04 dense=537 (reference cap 5800) passed=True (42 s)
+CMD split phi4-3x3 --variant plain --formula S2
+    steps=1: precision=5.312e-05 T=4058 D=1310 trotter/eps=0.059
+    steps=2: precision=6.108e-05 T=6980 D=2194 trotter/eps=0.015
+  RESULT phi4-3x3 split plain S2 t=0.0013 steps=1 precision=5.312e-05 ancillas=0 T=4058 Tdepth=1310 gates=10454 error=6.1832e-04 dense=102 (reference cap 5800) passed=True (15 s)
+CMD split phi4-3x3 --variant fold --formula S2
+    steps=1: precision=6.252e-05 T=3124 D=1143 trotter/eps=0.059
+    steps=2: precision=6.975e-05 T=5116 D=1860 trotter/eps=0.015
+  RESULT phi4-3x3 split fold S2 t=0.0013 steps=1 precision=6.252e-05 ancillas=0 T=3124 Tdepth=1143 gates=8192 error=9.6034e-04 dense=87 (reference cap 5800) passed=True (14 s)
+CMD split phi4-3x3 --variant lean --formula S2
+    steps=1: precision=8.038e-05 T=3092 D=1043 trotter/eps=0.059
+    steps=2: precision=7.060e-05 T=5116 D=1732 trotter/eps=0.015
+  RESULT phi4-3x3 split lean S2 t=0.0013 steps=1 precision=8.038e-05 ancillas=0 T=3092 Tdepth=1043 gates=8017 error=9.4097e-04 dense=87 (reference cap 5800) passed=True (17 s)
+CMD split phi4-3x3 --variant paired --formula S2
+    steps=1: precision=8.762e-05 T=2556 D=1180 trotter/eps=0.059
+    steps=2: precision=7.060e-05 T=4220 D=1966 trotter/eps=0.015
+  RESULT phi4-3x3 split paired S2 t=0.0013 steps=1 precision=8.762e-05 ancillas=0 T=2556 Tdepth=1180 gates=6913 error=8.8234e-04 dense=87 (reference cap 5800) passed=True (51 s)
+CMD pauli phi4-3x3 --order 2 --grouping v-first --time 0.0014
+    steps=1: precision=5.773e-05 T=4168 D=1384 trotter/eps=0.073
+    steps=2: precision=4.415e-05 T=7528 D=2454 trotter/eps=0.018
+  RESULT phi4-3x3 pauli v-first S2 t=0.0014 steps=1 precision=5.773e-05 ancillas=0 T=4168 Tdepth=1384 gates=10849 error=8.4913e-04 dense=120 (reference cap 5800) passed=True (32 s)
+CMD pauli phi4-3x3 --order 4 --grouping v-first --time 0.0014
+    steps=1: precision=1.752e-05 T=19904 D=6426 trotter/eps=0.000
+    steps=2: precision=1.157e-05 T=37038 D=11848 trotter/eps=0.000
+  RESULT phi4-3x3 pauli v-first S4 t=0.0014 steps=1 precision=1.752e-05 ancillas=0 T=19904 Tdepth=6426 gates=51439 error=8.6636e-04 dense=522 (reference cap 5800) passed=True (92 s)
+CMD pauli phi4-3x3 --order 2 --grouping v-last --time 0.0014
+    steps=1: precision=8.392e-05 T=3196 D=1022 trotter/eps=0.145
+    steps=2: precision=4.773e-05 T=6352 D=2078 trotter/eps=0.036
+  RESULT phi4-3x3 pauli v-last S2 t=0.0014 steps=1 precision=8.392e-05 ancillas=0 T=3196 Tdepth=1022 gates=8423 error=9.6827e-04 dense=123 (reference cap 5800) passed=True (35 s)
+CMD pauli phi4-3x3 --order 4 --grouping v-last --time 0.0014
+    steps=1: precision=2.378e-05 T=16344 D=5386 trotter/eps=0.001
+    steps=2: precision=1.099e-05 T=35080 D=11686 trotter/eps=0.000
+  RESULT phi4-3x3 pauli v-last S4 t=0.0014 steps=1 precision=2.378e-05 ancillas=0 T=16344 Tdepth=5386 gates=42308 error=9.2001e-04 dense=537 (reference cap 5800) passed=True (72 s)
+CMD split phi4-3x3 --variant plain --formula S2 --time 0.0014
+    steps=1: precision=7.496e-05 T=3916 D=1250 trotter/eps=0.073
+    steps=2: precision=5.602e-05 T=6912 D=2158 trotter/eps=0.018
+  RESULT phi4-3x3 split plain S2 t=0.0014 steps=1 precision=7.496e-05 ancillas=0 T=3916 Tdepth=1250 gates=10270 error=9.4403e-04 dense=102 (reference cap 5800) passed=True (30 s)
+CMD split phi4-3x3 --variant fold --formula S2 --time 0.0014
+    steps=1: precision=8.822e-05 T=3016 D=1091 trotter/eps=0.073
+    steps=2: precision=6.397e-05 T=5104 D=1848 trotter/eps=0.018
+  RESULT phi4-3x3 split fold S2 t=0.0014 steps=1 precision=8.822e-05 ancillas=0 T=3016 Tdepth=1091 gates=8008 error=9.0066e-04 dense=87 (reference cap 5800) passed=True (22 s)
+CMD split phi4-3x3 --variant lean --formula S2 --time 0.0014
+    steps=1: precision=8.754e-05 T=3016 D=1018 trotter/eps=0.073
+    steps=2: precision=5.940e-05 T=5136 D=1729 trotter/eps=0.018
+  RESULT phi4-3x3 split lean S2 t=0.0014 steps=1 precision=8.754e-05 ancillas=0 T=3016 Tdepth=1018 gates=8008 error=8.9217e-04 dense=87 (reference cap 5800) passed=True (20 s)
+CMD split phi4-3x3 --variant paired --formula S2 --time 0.0014
+    steps=1: precision=1.040e-04 T=2470 D=1130 trotter/eps=0.073
+    steps=2: precision=7.060e-05 T=4114 D=1908 trotter/eps=0.018
+  RESULT phi4-3x3 split paired S2 t=0.0014 steps=1 precision=1.040e-04 ancillas=0 T=2470 Tdepth=1130 gates=6863 error=9.5029e-04 dense=87 (reference cap 5800) passed=True (35 s)
+CMD pauli issue-2x4 --order 2 --grouping v-first
+    steps=4: precision=1.426e-05 T=27166 D=11036 trotter/eps=0.560
+    steps=5: precision=1.123e-05 T=34776 D=14206 trotter/eps=0.358
+  RESULT issue-2x4 pauli v-first S2 t=0.027 steps=4 precision=1.426e-05 ancillas=0 T=27166 Tdepth=11036 gates=71594 error=9.5493e-04 dense=734 (reference cap 8000) passed=True (29 s)
+CMD pauli issue-2x4 --order 4 --grouping v-first
+    steps=1: precision=1.852e-05 T=32804 D=13298 trotter/eps=0.078
+    steps=2: precision=7.260e-06 T=70428 D=28938 trotter/eps=0.005
+  RESULT issue-2x4 pauli v-first S4 t=0.027 steps=1 precision=1.852e-05 ancillas=0 T=32804 Tdepth=13298 gates=86080 error=7.9149e-04 dense=910 (reference cap 8000) passed=True (43 s)
+CMD pauli issue-2x4 --order 2 --grouping v-last
+    steps=5: precision=1.656e-05 T=30948 D=13126 trotter/eps=0.676
+    steps=6: precision=1.301e-05 T=38512 D=16412 trotter/eps=0.470
+  RESULT issue-2x4 pauli v-last S2 t=0.027 steps=5 precision=1.656e-05 ancillas=0 T=30948 Tdepth=13126 gates=81519 error=9.6555e-04 dense=964 (reference cap 8000) passed=True (32 s)
+CMD pauli issue-2x4 --order 4 --grouping v-last
+    steps=1: precision=1.908e-05 T=30482 D=12918 trotter/eps=0.132
+    steps=2: precision=9.696e-06 T=65128 D=27712 trotter/eps=0.008
+  RESULT issue-2x4 pauli v-last S4 t=0.027 steps=1 precision=1.908e-05 ancillas=0 T=30482 Tdepth=12918 gates=80268 error=7.2886e-04 dense=964 (reference cap 8000) passed=True (41 s)
+CMD split issue-2x4 --variant plain --formula S2
+    steps=4: precision=2.575e-05 T=18416 D=6493 trotter/eps=0.558
+    steps=5: precision=2.624e-05 T=22708 D=8003 trotter/eps=0.357
+  RESULT issue-2x4 split plain S2 t=0.027 steps=4 precision=2.575e-05 ancillas=0 T=18416 Tdepth=6493 gates=46846 error=6.9352e-04 dense=422 (reference cap 8000) passed=True (20 s)
+CMD split issue-2x4 --variant fold --formula S2
+    steps=4: precision=2.972e-05 T=11798 D=5022 trotter/eps=0.558
+    steps=5: precision=3.050e-05 T=14492 D=6188 trotter/eps=0.357
+  RESULT issue-2x4 split fold S2 t=0.027 steps=4 precision=2.972e-05 ancillas=0 T=11798 Tdepth=5022 gates=30423 error=9.0397e-04 dense=310 (reference cap 8000) passed=True (24 s)
+CMD split issue-2x4 --variant lean --formula S2
+    steps=4: precision=2.428e-05 T=11920 D=4106 trotter/eps=0.558
+    steps=5: precision=2.724e-05 T=14532 D=5035 trotter/eps=0.357
+  RESULT issue-2x4 split lean S2 t=0.027 steps=4 precision=2.428e-05 ancillas=0 T=11920 Tdepth=4106 gates=30814 error=7.1586e-04 dense=310 (reference cap 8000) passed=True (27 s)
+CMD split issue-2x4 --variant paired --formula S2
+    steps=4: precision=5.282e-05 T=7342 D=4819 trotter/eps=0.558
+    steps=5: precision=4.195e-05 T=9146 D=6060 trotter/eps=0.357
+  RESULT issue-2x4 split paired S2 t=0.027 steps=4 precision=5.282e-05 ancillas=0 T=7342 Tdepth=4819 gates=21425 error=7.9946e-04 dense=310 (reference cap 8000) passed=True (319 s)
+CMD pauli issue-3x3 --order 2 --grouping v-first
+    steps=3: precision=9.233e-06 T=12526 D=4110 trotter/eps=0.928
+    steps=4: precision=1.645e-05 T=15458 D=5010 trotter/eps=0.520
+  RESULT issue-3x3 pauli v-first S2 t=0.045 steps=3 precision=9.233e-06 ancillas=0 T=12526 Tdepth=4110 gates=32768 error=9.7138e-04 dense=324 (reference cap 5800) passed=True (38 s)
+CMD pauli issue-3x3 --order 4 --grouping v-first
+    steps=1: precision=2.247e-05 T=18340 D=5922 trotter/eps=0.138
+    steps=2: precision=1.157e-05 T=37536 D=12060 trotter/eps=0.008
+  RESULT issue-3x3 pauli v-first S4 t=0.045 steps=1 precision=2.247e-05 ancillas=0 T=18340 Tdepth=5922 gates=48094 error=8.9456e-04 dense=522 (reference cap 5800) passed=True (48 s)
+CMD pauli issue-3x3 --order 2 --grouping v-last
+    steps=5: precision=1.152e-05 T=17886 D=5970 trotter/eps=0.653
+    steps=6: precision=1.623e-05 T=20598 D=6876 trotter/eps=0.453
+  RESULT issue-3x3 pauli v-last S2 t=0.045 steps=5 precision=1.152e-05 ancillas=0 T=17886 Tdepth=5970 gates=46695 error=6.5328e-04 dense=561 (reference cap 5800) passed=True (65 s)
+CMD pauli issue-3x3 --order 4 --grouping v-last
+    steps=1: precision=2.312e-05 T=16670 D=5524 trotter/eps=0.229
+    steps=2: precision=1.198e-05 T=34884 D=11576 trotter/eps=0.013
+  RESULT issue-3x3 pauli v-last S4 t=0.045 steps=1 precision=2.312e-05 ancillas=0 T=16670 Tdepth=5524 gates=43999 error=8.7842e-04 dense=561 (reference cap 5800) passed=True (87 s)
+CMD split issue-3x3 --variant plain --formula S2
+    steps=3: precision=2.562e-05 T=10272 D=3170 trotter/eps=0.926
+    steps=4: precision=2.668e-05 T=13294 D=4078 trotter/eps=0.519
+  RESULT issue-3x3 split plain S2 t=0.045 steps=3 precision=2.562e-05 ancillas=0 T=10272 Tdepth=3170 gates=26289 error=9.6206e-04 dense=252 (reference cap 5800) passed=True (44 s)
+CMD split issue-3x3 --variant fold --formula S2
+    steps=3: precision=2.120e-05 T=7660 D=2765 trotter/eps=0.926
+    steps=4: precision=2.658e-05 T=9598 D=3462 trotter/eps=0.519
+  RESULT issue-3x3 split fold S2 t=0.045 steps=3 precision=2.120e-05 ancillas=0 T=7660 Tdepth=2765 gates=19914 error=9.5824e-04 dense=207 (reference cap 5800) passed=True (38 s)
+CMD split issue-3x3 --variant lean --formula S2
+    steps=3: precision=1.290e-05 T=8026 D=2895 trotter/eps=0.926
+    steps=4: precision=2.977e-05 T=9594 D=3458 trotter/eps=0.519
+  RESULT issue-3x3 split lean S2 t=0.045 steps=3 precision=1.290e-05 ancillas=0 T=8026 Tdepth=2895 gates=20847 error=9.5181e-04 dense=207 (reference cap 5800) passed=True (40 s)
+CMD split issue-3x3 --variant paired --formula S2
+    steps=3: precision=2.807e-05 T=6446 D=2991 trotter/eps=0.926
+    steps=4: precision=3.538e-05 T=8028 D=3746 trotter/eps=0.519
+  RESULT issue-3x3 split paired S2 t=0.045 steps=3 precision=2.807e-05 ancillas=0 T=6446 Tdepth=2991 gates=17009 error=9.7710e-04 dense=207 (reference cap 5800) passed=True (127 s)
+CMD pauli phi4-2x4 --order 2 --grouping v-last --paired
+    steps=1: precision=9.750e-05 T=2152 D=1614 trotter/eps=0.072
+    steps=2: precision=5.026e-05 T=4390 D=3270 trotter/eps=0.018
+  RESULT phi4-2x4 pauli v-last S2 paired t=0.00048 steps=1 precision=9.750e-05 ancillas=0 T=2152 Tdepth=1614 gates=6939 error=9.5891e-04 dense=218 (reference cap 8000) passed=True (68 s)
+CMD pauli phi4-2x4 --order 2 --grouping v-first --paired --time 0.0014
+    steps=1: precision=6.310e-05 T=3770 D=2658 trotter/eps=0.826
+    steps=2: precision=4.694e-05 T=6526 D=4866 trotter/eps=0.175
+  RESULT phi4-2x4 pauli v-first S2 paired t=0.0014 steps=1 precision=6.310e-05 ancillas=0 T=3770 Tdepth=2658 gates=11266 error=9.4829e-04 dense=212 (reference cap 8000) passed=True (94 s)
+CMD pauli issue-2x4 --order 2 --grouping v-first --paired
+    steps=4: precision=2.394e-05 T=16092 D=12754 trotter/eps=0.560
+    steps=5: precision=2.241e-05 T=19982 D=15904 trotter/eps=0.358
+  RESULT issue-2x4 pauli v-first S2 paired t=0.027 steps=4 precision=2.394e-05 ancillas=0 T=16092 Tdepth=12754 gates=47128 error=9.1711e-04 dense=758 (reference cap 8000) passed=True (316 s)
+CMD split issue-2x4 --variant lean --formula O4
+    steps=1: precision=2.683e-05 T=14812 D=5119 trotter/eps=0.020
+    steps=2: precision=1.796e-05 T=28784 D=10066 trotter/eps=0.001
+  RESULT issue-2x4 split lean O4 t=0.027 steps=1 precision=2.683e-05 ancillas=0 T=14812 Tdepth=5119 gates=38288 error=6.6600e-04 dense=380 (reference cap 8000) passed=True (13 s)
+CMD split issue-2x4 --variant lean --formula BM4
+    steps=1: precision=3.495e-05 T=16802 D=5832 trotter/eps=0.010
+    steps=2: precision=2.329e-05 T=33636 D=11817 trotter/eps=0.001
+  RESULT issue-2x4 split lean BM4 t=0.027 steps=1 precision=3.495e-05 ancillas=0 T=16802 Tdepth=5832 gates=43782 error=9.6903e-04 dense=450 (reference cap 8000) passed=True (14 s)
+CMD split issue-2x4 --variant paired --formula O4
+    steps=1: precision=5.352e-05 T=8866 D=5842 trotter/eps=0.020
+    steps=2: precision=2.537e-05 T=18060 D=11946 trotter/eps=0.001
+  RESULT issue-2x4 split paired O4 t=0.027 steps=1 precision=5.352e-05 ancillas=0 T=8866 Tdepth=5842 gates=25598 error=9.0100e-04 dense=380 (reference cap 8000) passed=True (102 s)
+CMD pauli phi4-3x3 --order 2 --grouping v-last --paired
+    steps=1: precision=8.425e-05 T=2434 D=1086 trotter/eps=0.117
+    steps=2: precision=5.205e-05 T=4786 D=2132 trotter/eps=0.029
+  RESULT phi4-3x3 pauli v-last S2 paired t=0.0013 steps=1 precision=8.425e-05 ancillas=0 T=2434 Tdepth=1086 gates=6810 error=9.2325e-04 dense=135 (reference cap 5800) passed=True (45 s)
+CMD pauli phi4-3x3 --order 2 --grouping v-last --paired --time 0.0014
+    steps=1: precision=8.392e-05 T=2394 D=1062 trotter/eps=0.145
+    steps=2: precision=5.673e-05 T=4766 D=2152 trotter/eps=0.036
+  RESULT phi4-3x3 pauli v-last S2 paired t=0.0014 steps=1 precision=8.392e-05 ancillas=0 T=2394 Tdepth=1062 gates=6753 error=9.4553e-04 dense=135 (reference cap 5800) passed=True (38 s)
+CMD pauli issue-3x3 --order 2 --grouping v-first --paired
+    steps=3: precision=1.196e-05 T=10000 D=4514 trotter/eps=0.928
+    steps=4: precision=2.761e-05 T=11984 D=5414 trotter/eps=0.520
+  RESULT issue-3x3 pauli v-first S2 paired t=0.045 steps=3 precision=1.196e-05 ancillas=0 T=10000 Tdepth=4514 gates=27236 error=9.7246e-04 dense=348 (reference cap 5800) passed=True (321 s)
+CMD split issue-3x3 --variant lean --formula O4
+    steps=1: precision=4.138e-05 T=11008 D=3954 trotter/eps=0.033
+    steps=2: precision=2.345e-05 T=22242 D=7993 trotter/eps=0.002
+  RESULT issue-3x3 split lean O4 t=0.045 steps=1 precision=4.138e-05 ancillas=0 T=11008 Tdepth=3954 gates=28480 error=9.6297e-04 dense=327 (reference cap 5800) passed=True (23 s)
+CMD split issue-3x3 --variant lean --formula BM4
+    steps=1: precision=3.509e-05 T=13162 D=4726 trotter/eps=0.017
+    steps=2: precision=2.561e-05 T=25948 D=9277 trotter/eps=0.001
+  RESULT issue-3x3 split lean BM4 t=0.045 steps=1 precision=3.509e-05 ancillas=0 T=13162 Tdepth=4726 gates=34096 error=8.2422e-04 dense=387 (reference cap 5800) passed=True (28 s)
+CMD split issue-3x3 --variant paired --formula O4
+    steps=1: precision=4.138e-05 T=9516 D=4487 trotter/eps=0.033
+    steps=2: precision=2.345e-05 T=19074 D=8960 trotter/eps=0.002
+  RESULT issue-3x3 split paired O4 t=0.045 steps=1 precision=4.138e-05 ancillas=0 T=9516 Tdepth=4487 gates=25508 error=9.7788e-04 dense=327 (reference cap 5800) passed=True (83 s)
