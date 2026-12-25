@@ -26,7 +26,20 @@ _CHILDS = ("The couplings and the range of the field are those of <a href='{rel}
            "al.</a> The rest differs: the paper puts the spins on a ring (periodic boundaries) and evolves them for t = n, "
            "the number of spins. Here the chain has open ends and t = {t}, so gate counts in the paper do not compare "
            "with these.")
-SOURCE_NOTE = {"heisenberg_10q_obc_disordered": _CHILDS, "heisenberg_chain": _CHILDS}
+_CHILDS_RING = ("This is the instance of <a href='{rel}references.html#childs2018toward'>Childs et al.</a> at n = 100: the "
+                "ring, t = n and &epsilon; = 10<sup>&minus;3</sup> in the spectral norm. They average over random fields, and "
+                "this task pins one draw. Their provable count for a fourth-order product formula is 1,010,829,937,718 T, "
+                "by an error bound of 2018; no later provable T-count for this instance was found. The bound here, of the "
+                "kind of <a href='{rel}references.html#childs2021theory'>Childs et al. (2021)</a>, is far tighter, and that "
+                "is most of the gap to an entry's T-count, not better compilation. Their empirical counts, about 1.35 "
+                "&times; 10<sup>9</sup> T at fourth order and 9.7 &times; 10<sup>8</sup> T for their best product formula, "
+                "are below this task's baseline.")
+_BEVERLAND = ("<a href='{rel}references.html#beverland2022assessing'>Beverland et al.</a> cost this problem class, a 2D "
+              "transverse-field Ising model of 100 spins with a fourth-order formula. This is not their instance: they do "
+              "not state J, g, t or the boundaries, and their error budget is a probability of failure that leaves out the "
+              "Trotter error, so their counts do not compare with these.")
+SOURCE_NOTE = {"heisenberg_10q_obc_disordered": _CHILDS, "heisenberg_chain": _CHILDS, "heisenberg_ring": _CHILDS_RING,
+               "tfim_grid": _BEVERLAND}
 
 
 def follows_spectral_rule(task):
@@ -122,10 +135,21 @@ def evolution_times(board):
     if families:
         times = sorted({m["task"]["t"] for f in families for m in f["members"]})
         out.append("<p>The size families do not follow that rule. All members of a family share one time, so that its figures "
-                   f"at two sizes differ only through the system: t = {' or '.join(map(str, times))}."
-                   + (" The tasks checked by a bound use the time of the family with the same model." if bound else "")
-                   + "</p>")
+                   f"at two sizes differ only through the system: t = {' or '.join(map(str, times))}.</p>")
+    if bound:
+        out.append("<p>Nor do the tasks checked by a bound, whose spectrum cannot be computed. Their times are "
+                   + _and([f"t = {t['t']} for the {BOUND_MODEL_NAME.get(t['model'], t['id'])}" for t in bound])
+                   + ".</p>")
     return "".join(out)
+
+
+# What the Rules page calls each model checked by a bound, after "the".
+BOUND_MODEL_NAME = {
+    "heisenberg_chain": "Heisenberg chain, as for its family",
+    "hubbard_chain": "Hubbard chain, as for its family",
+    "heisenberg_ring": "Heisenberg ring, the t = n of Childs et al.",
+    "tfim_grid": "Ising lattice, as for the Heisenberg chain",
+}
 
 
 # ---- The models, in words ----
@@ -181,6 +205,15 @@ _HEISENBERG_QUBITS = "Qubit j is the spin at site j: |0&#10217; is up and |1&#10
 _HEISENBERG_KINDS = (lambda p: sum(ch != "I" for ch in p) == 2, "coupling neighbours", "for the field")
 _HEISENBERG_WHY = ("Spin chains in a random field are a standard test bed for how, and whether, a quantum system reaches "
                    "thermal equilibrium. Classical simulation gets hard with a few dozen spins.")
+
+_HEISENBERG_RING = ("H = &Sigma;<sub>j = 0 .. n&minus;1</sub> (X<sub>j</sub> X<sub>j+1</sub> + Y<sub>j</sub> Y<sub>j+1</sub> + "
+                    "Z<sub>j</sub> Z<sub>j+1</sub>) + &Sigma;<sub>j = 0 .. n&minus;1</sub> h<sub>j</sub> Z<sub>j</sub>, with site n "
+                    "the same as site 0")
+
+_TFIM = "H = &minus;&Sigma;<sub>&#10216;a,b&#10217;</sub> Z<sub>a</sub> Z<sub>b</sub> &minus; 3 &Sigma;<sub>a</sub> X<sub>a</sub>"
+_TFIM_SYMBOLS = ("&#10216;a,b&#10217; runs over the pairs of neighbouring sites of a 10 &times; 10 grid with open edges, each "
+                 "pair once. The coupling is J = 1 and the field g = 3, near the critical value of the 2D model.")
+_TFIM_QUBITS = "Qubit 10r + c is the spin in row r and column c: |0&#10217; is up and |1&#10217; is down along Z."
 
 _MOLECULE = "H = &Sigma;<sub>k</sub> c<sub>k</sub> P<sub>k</sub>"
 _MOLECULE_SYMBOLS = ("Each P<sub>k</sub> is a string of Pauli matrices, and the numbers c<sub>k</sub>, in hartree, come from a "
@@ -318,6 +351,27 @@ PROBLEMS = {
         difficulty="Neighbouring couplings do not commute, so a circuit alternates between even and odd bonds in many short "
                    "steps. The random field leaves no symmetry between sites to use.",
         kinds=_HEISENBERG_KINDS, start="--formula S4 --steps 5 --precision 3e-6", example=_spin_example),
+    "heisenberg_ring": Problem(
+        lead="Simulate a ring of {n} spins, each coupled to its neighbours and to a random magnetic field of its own, for "
+             "as long as a published estimate did.",
+        formula=_HEISENBERG_RING, symbols=_HEISENBERG_FIELD, qubits=_HEISENBERG_QUBITS,
+        why=_HEISENBERG_WHY + " This instance is the one Childs et al. costed in the search for a first useful quantum "
+                              "simulation, so an entry's T-count can be set beside theirs.",
+        difficulty="Neighbouring couplings do not commute. The ring has an even number of sites, so its bonds still split "
+                   "into two groups of disjoint ones: the bond that closes it goes with the odd bonds. The time is 250 times "
+                   "that of the chain, so a step is repeated thousands of times, and both the formula and the words have to "
+                   "be accurate.",
+        kinds=_HEISENBERG_KINDS),
+    "tfim_grid": Problem(
+        lead="Simulate a 10 by 10 grid of spins, each coupled to its neighbours along Z and turned by a field along X.",
+        formula=_TFIM, symbols=_TFIM_SYMBOLS, qubits=_TFIM_QUBITS,
+        why="The transverse-field Ising model is the plainest model of a quantum phase transition, and published estimates "
+            "of what a fault-tolerant computer needs use it in two dimensions at this size. Near the critical field its "
+            "dynamics are hard for classical methods.",
+        difficulty="The couplings commute with each other, and so do the fields, so a step has only two groups. The two do "
+                   "not commute. All rotations of a group have the same angle, so one word serves a whole group: what is "
+                   "left to choose is the formula, the number of steps and the precision of the words.",
+        kinds=(lambda p: "Z" in p, "coupling neighbours", "for the field")),
 }
 
 BOUND_DIFFICULTY = (" Here the bound counts, not the true error, so a good entry is one whose error can be proven small. The "

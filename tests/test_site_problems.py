@@ -24,7 +24,7 @@ MEMBERS = {m["task_id"]: m["task"] for f in FAMILIES.values() for m in f["member
 HUBBARD_2X2 = "lattice-evolution.hubbard-2x2-8q-uncontrolled-t0.26-eps1e-3"
 # Every page with a problem to state: its id, its tasks and its family, if it is a family's.
 PAGES = {i: ([t], None) for i, t in TASKS.items()} | {i: ([m["task"] for m in f["members"]], f) for i, f in FAMILIES.items()}
-LATTICE = [t for t in [*TASKS.values(), *MEMBERS.values()] if t["model"].startswith(("hubbard", "heisenberg"))]
+LATTICE = [t for t in [*TASKS.values(), *MEMBERS.values()] if t["model"].startswith(("hubbard", "heisenberg", "tfim"))]
 # The tasks whose worked example a page shows: every simulated task, and the first scored member of each family.
 EXAMPLES = [t for t in TASKS.values() if t.get("check") != "bound"] + [
     next(m["task"] for m in f["members"] if m["scored"]) for f in FAMILIES.values()]
@@ -43,12 +43,15 @@ def board():
 
 def test_the_rules_page_says_which_tasks_follow_the_spectral_rule(board):
     ruled = {i for i, t in {**TASKS, **MEMBERS}.items() if site_problems.follows_spectral_rule(t)}
-    assert ruled == {t["id"] for t in SUITE["tasks"] if t["suite_version"] != "0.2.0"}  # 0.2.0 added the families' models
+    # 0.2.0 added the families' models, and no task checked by a bound has a spectrum to follow the rule with
+    assert ruled == {t["id"] for t in SUITE["tasks"] if t["suite_version"] != "0.2.0" and t.get("check") != "bound"}
     assert all(site_problems.follows_spectral_rule(t) is None for t in BOUND)
     text = site_pages.rules_page(board).split("<h2>Evolution times</h2>")[1].split("<h2")[0]
     assert f"{len(ruled)} of the {len(TASKS)} single tasks" in text and "families do not follow" in text
     for family in FAMILIES.values():
         assert str(family["members"][0]["task"]["t"]) in text
+    for task in BOUND:
+        assert f"t = {task['t']} for the {site_problems.BOUND_MODEL_NAME[task['model']]}" in text
 
 
 def test_the_rules_page_covers_the_tasks_checked_by_a_bound(board):
@@ -237,14 +240,29 @@ def _lattice_terms(task):
         out[p] = out.get(p, 0) + coefficient
 
     if task["model"].startswith("heisenberg"):
-        for j in range(n - 1):
+        ring = "with site n the same as site 0" in problem.formula
+        for j in range(n if ring else n - 1):
             for ch in "XYZ":
-                add(1.0, **{f"q{j}": ch, f"q{j + 1}": ch})
+                add(1.0, **{f"q{j}": ch, f"q{(j + 1) % n}": ch})
         for p, c in task["terms"]:  # the field is data: any strength in the range the page gives
             if p.count("I") == n - 1:
                 assert set(p) == {"I", "Z"} and -1 <= c <= 1
                 out[p] = c
-        assert len(out) == 3 * (n - 1) + n
+        assert len(out) == 3 * (n if ring else n - 1) + n
+        return out
+    if task["model"].startswith("tfim"):
+        side = int(re.search(r"(\d+) &times; \1 grid", problem.symbols)[1])
+        J, g = 1.0, float(re.search(r"&minus; (\d+) &Sigma;<sub>a</sub> X", problem.formula)[1])
+        assert side * side == n and f"J = {J:g} and the field g = {g:g}" in problem.symbols
+        for r in range(side):
+            for c in range(side):
+                q = side * r + c  # "Qubit 10r + c", for the side of the grid
+                if c + 1 < side:
+                    add(-J, **{f"q{q}": "Z", f"q{q + 1}": "Z"})
+                if r + 1 < side:
+                    add(-J, **{f"q{q}": "Z", f"q{q + side}": "Z"})
+                add(-g, **{f"q{q}": "X"})
+        assert f"Qubit {side}r + c" in problem.qubits and len(out) == 2 * side * (side - 1) + n
         return out
     U = float(re.search(r"\) \+ (\d+) &Sigma;", problem.formula)[1])
     for i, j in site_problems.bonds(problem, n // 2):
