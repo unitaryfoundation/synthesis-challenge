@@ -134,7 +134,15 @@ def cmd_build(args):
     if args.precision:
         best = attempt(args.precision)
     else:  # bisect on a log scale for the loosest shared precision that passes, then a few points past it
-        lo, hi = args.tune  # lo passes, hi need not
+        if args.tune:
+            lo, hi = args.tune  # lo passes, hi need not
+        else:  # from the formula's own error and the number of words, adding word errors in the worst case
+            c = build(task, args.method, args.steps, None)
+            words = sum(g[0] in ("RZ", "U2") for g in c["gates"])
+            budget = 0.98 * task["epsilon"] - error(task, c)
+            lo = 0.9 * budget / words
+            hi = 40 * lo
+            print(json.dumps({"words": words, "budget": budget, "lo": lo, "hi": hi}), flush=True)
         best = attempt(lo)
         if not best[1]["ok"]:
             raise SystemExit("the tight end does not pass")
@@ -167,7 +175,7 @@ def main(argv=None):
     bp.add_argument("--steps", type=int, required=True)
     bp.add_argument("--precision", type=float)
     bp.add_argument("--tune", type=float, nargs=2)
-    bp.add_argument("--rounds", type=int, default=6)
+    bp.add_argument("--rounds", type=int, default=7)
     bp.add_argument("--out")
     args = ap.parse_args(argv)
     {"formula": cmd_formula, "build": cmd_build}[args.cmd](args)
