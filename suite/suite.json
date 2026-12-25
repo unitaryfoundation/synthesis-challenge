@@ -483,7 +483,6 @@
   "baseline-heisenberg-chain-suzuki4-even-odd-parallel",
   "baseline-heisenberg-chain-suzuki4-pauli-type",
   "baseline-heisenberg-ring-100q-suzuki4-certified",
-  "baseline-hubbard-10x5-100q-bm4-certified",
   "baseline-hubbard-10x5-100q-suzuki4-certified",
   "baseline-hubbard-1x4-8q-ancilla-fanout",
   "baseline-hubbard-1x4-8q-commuting-groups",

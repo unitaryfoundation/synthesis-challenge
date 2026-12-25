@@ -229,6 +229,9 @@ def test_a_certified_baseline_is_named_after_its_formula():
     task, _ = verify.load_task(TASK_ID)
     assert baselines.certified_baseline_id(task, 4) == "baseline-heisenberg-chain-100q-suzuki4-certified"
     assert baselines.certified_baseline_id(task, baselines.O4) == "baseline-heisenberg-chain-100q-o4-certified"
+    # a "-t" inside the task's name is not its time
+    schwinger = {"id": "lattice-evolution.schwinger-truncated-100q-t0.38-eps1e-3"}
+    assert baselines.certified_baseline_id(schwinger, 4) == "baseline-schwinger-truncated-100q-suzuki4-certified"
 
 
 def test_the_groupings_of_the_ring_and_the_ising_lattice():

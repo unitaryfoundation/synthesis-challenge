@@ -55,6 +55,7 @@ import argparse
 import json
 import math
 import pathlib
+import re
 import time
 from importlib.metadata import version
 
@@ -1437,7 +1438,9 @@ def _formula_slug(order):
 
 
 def certified_baseline_id(task, order):
-    return f"baseline-{task['id'].split('.', 1)[1].split('-t')[0]}-{_formula_slug(order)}-certified"
+    # The task's name without its time and epsilon: "-t" and a digit, so that a name such as "schwinger-truncated" stays.
+    name = re.sub(r"-t[0-9][0-9.]*-eps.*$", "", task["id"].split(".", 1)[1])
+    return f"baseline-{name}-{_formula_slug(order)}-certified"
 
 
 def certified_submission(task, suite, formula, recipe, *, source_repository, source_revision):
