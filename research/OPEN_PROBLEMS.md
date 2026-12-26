@@ -13,7 +13,7 @@ Read on 2026-12-24 at `main` commit 439c8f9, suite 0.3.0. Entries merge every da
 
 `fieldnotes/2026-12-24-baseline-headroom.md` estimates the room left on every task, and `fieldnotes/2026-12-24-entry-diversity.md` drafted the list of absent methods that this page turns into items. Every arXiv id below was checked against its abstract page on 2026-12-24.
 
-**Not on this page:** methods the gate set or the caps rule out. Measurement, feed-forward, catalysis and mixed-unitary synthesis are outside the gate set, and qubitization or linear combinations of unitaries do not fit under the 12-qubit limit ([`README.md`](../README.md#scope)).
+**Not on this page:** methods the gate set or the caps rule out. Measurement, feed-forward and catalysis are outside the gate set, mixed-unitary synthesis is admitted only on the `-mixed` tasks, and qubitization or linear combinations of unitaries do not fit under the 12-qubit limit ([`README.md`](../README.md#scope)).
 
 ## On every task
 
@@ -96,7 +96,7 @@ Open:
 
 Also open, without a paper: a cheaper basis change. 864 of the frontier's T gates go to the synthesised Givens rotations of its sine transform (`notes/hubbard-1x4-8q-dst-splitting-mitm.md`).
 
-Closed or measured: `fieldnotes/2026-12-21-hubbard-rate-classes-by-magnitude.md`, `fieldnotes/2026-12-24-baseline-headroom.md` (at most about 9% left from words), `fieldnotes/2026-12-25-ncf-and-controlled-halving-pilots.md` (the halved controlled S2 of arXiv:2511.13855: 9,492 T, `general`).
+Closed or measured: `fieldnotes/2026-12-21-hubbard-rate-classes-by-magnitude.md`, `fieldnotes/2026-12-24-baseline-headroom.md` (at most about 9% left from words), `fieldnotes/2026-12-25-ncf-and-controlled-halving-pilots.md` (the halved controlled formula of arXiv:2511.13855: 9,492 T in S2 and 5,854 T in O4 at one step, both `general`).
 
 ## Heisenberg chain, 10 qubits
 
@@ -124,6 +124,7 @@ The headroom fieldnote finds at most about 14% left from words; only fewer rotat
 Open:
 
 - **A product formula chosen from a catalogue** (Morales et al., arXiv:2210.15817), certified by the same commutator bound (Childs et al., arXiv:1912.08854). May fail: one step is about a seventh of the T-count, so a formula pays only if it removes a whole step, which the fitted splitting already did once.
+- **Splitting weights fitted to the bound itself, on fields other than the task's.** The entry to beat fits six shares of a fourth-order formula to this task's own bound, which makes it `instance_specific` (`notes/heisenberg-chain-100q-fitted-splitting.md`). The family fit of `fieldnotes/2026-12-25-family-fitted-splitting-pilot.md` frees every weight of R = 16 to 30 ramps, fits them once on draws that are never scored, and checks them on held-out draws; but it minimises the exact error, which a 100-qubit task never computes, so here the fit would have to target the bound of `verify/certified.py`. This applies to the Hubbard chain below too. May fail: the bound adds up norms of nested commutators, so it does not see the cancellation between terms that a fit to the exact error finds, and a weight list without order conditions keeps low-order commutators that the bound counts in full.
 
 ## Hubbard chain, 100 qubits (checked by a bound)
 
@@ -149,6 +150,7 @@ Open:
 
 - **A product formula chosen from a catalogue** (Morales et al., arXiv:2210.15817), applied unchanged to every field. May fail: a significant record has to cut one axis while the other rises by at most 5%, at both scored sizes, so trading depth for T-count does not count (`fieldnotes/2026-12-24-baseline-headroom.md`).
 - **A randomised term order as one fixed sample** (Childs, Ostrander and Su, arXiv:1805.08385). May fail: the worst of the three fields counts at each size.
+- **The family fit at R = 16 or 18 ramps, with 10-qubit draws.** `submissions/heisenberg-chain-family-fitted-splitting/`, merged after this page was read, fits one formula's weights once for the whole family: 6,198 T and T-depth 1,762 at 8 qubits, 8,262 and 1,845 at 10. To save time, its pilot skipped a fit with 10-qubit draws wherever the 8-qubit fit failed, so on Heisenberg R = 16 and 18 were never fitted at 10 qubits; had either passed, its own rule would have chosen it, at a lower estimated cost (`fieldnotes/2026-12-25-family-fitted-splitting-pilot.md`). May fail: fewer ramps leave fewer weights to cancel the error with, the fit is local and its start decides much, and the worst of the three scored fields still counts at each size.
 
 Closed or measured: `fieldnotes/2026-12-24-first-wave-size-families.md`, `fieldnotes/2026-12-22-v02-size-scaling.md`, `fieldnotes/2026-12-24-v03-longer-time-pilot.md`.
 

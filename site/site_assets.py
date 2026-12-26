@@ -273,10 +273,10 @@ header.hero h1{{font-size:clamp(30px,6vw,44px);margin:0;letter-spacing:-1px}}
 header.hero p{{font-size:18px;max-width:640px;margin:0;color:#e4e4e7}}
 header.hero p a{{color:{HILITE};text-decoration:underline}}
 header.hero p a:hover{{background:{HILITE};color:#111;text-decoration:none}}
-.topnav{{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}}
+.topnav{{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}}
 .topnav a{{display:inline-flex;align-items:center;gap:7px;color:#e4e4e7;
 font-family:'Space Mono',ui-monospace,monospace;
-font-size:14px;font-weight:700;padding:7px 14px;
+font-size:13px;font-weight:700;padding:7px 10px;
 border:1px solid rgba(255,255,255,.18);border-radius:8px;
 background:rgba(255,255,255,.06)}}
 .topnav a[aria-current]{{background:#fff;color:#111;border-color:#fff}}
@@ -378,6 +378,31 @@ main:focus{{outline:none}}
 .steps{{margin:8px 0;padding-left:22px;line-height:1.6}}
 .steps li{{margin:4px 0}}
 .faqpage{{max-width:72ch}}
+/* The Background page (site_background.py): a text column, and one pipeline drawn for a wide and for a narrow screen. */
+.bgtext{{max-width:72ch}}
+.bgtext h2{{margin-top:30px}}
+.bgtext li{{margin:6px 0}}
+.pipefig{{margin:22px 0 6px;max-width:960px}}
+.pipefig svg{{display:block;width:100%;height:auto}}
+.pipefig .tall{{display:none;max-width:350px}}
+.pipefig figcaption{{font-size:13px;color:var(--mut);max-width:72ch;margin-top:10px}}
+@media(max-width:860px){{.pipefig .wide{{display:none}}
+.pipefig .tall{{display:block}}}}
+.pipeline .box{{fill:var(--soft);stroke:var(--ln)}}
+.pipeline .term,.pipeline .tgate{{fill:var(--ac)}}
+.pipeline .wire{{fill:none;stroke:var(--ink);stroke-width:1.3}}
+.pipeline .anc{{fill:none;stroke:var(--ink);stroke-width:1.3;stroke-dasharray:3 3}}
+.pipeline .gate{{fill:#fff;stroke:var(--ink);stroke-width:1.2}}
+.pipeline .rot{{fill:#fff;stroke:var(--ac);stroke-width:2}}
+.pipeline .arrow{{fill:none;stroke:var(--mut);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}}
+.pipeline text.stage{{font-size:14px;font-weight:700;fill:var(--ink)}}
+.pipeline text.sub{{font-size:12px;fill:var(--mut)}}
+.pipeline text.formula{{font-size:14px;fill:var(--ink)}}
+.pipeline text.glyph{{font-size:11px;font-weight:600;fill:var(--ink)}}
+.pipeline text.idle{{fill:var(--mut);font-weight:400}}
+.pipeline text.tglyph{{fill:#fff}}
+.pipeline text.name{{font-size:12px;font-weight:700;fill:var(--ink)}}
+.pipeline text.small,.pipeline tspan.small{{font-size:10px}}
 .taskcard .taskid{{margin:0 0 8px;font-size:12px;overflow-wrap:anywhere}}
 header.hero .heroid{{font-size:13px;margin:4px 0 10px;overflow-wrap:anywhere}}
 .taskid code,.heroid code{{background:none;padding:0}}
@@ -461,6 +486,7 @@ dl.facts .hint{{color:#666;margin-left:8px}}
 .pic .back{{fill:var(--bg)}}
 .pic .atom{{fill:var(--bg);stroke:var(--ink);stroke-width:1.5}}
 .pic .atom.el-Li{{fill:var(--ac);fill-opacity:.22}}
+.pic .atom.el-Be{{fill:var(--ac);fill-opacity:.12}}
 .pic .atom.el-N{{fill:var(--mut);fill-opacity:.35}}
 .pic.thumb{{float:right;width:108px;margin:0 0 6px 10px}}
 .pic.thumb .el{{font-size:9.5px}}

@@ -26,6 +26,8 @@ make test
 
 ## Adding a task
 
+A new task or family usually starts as a pilot in `fieldnotes/`. When a pilot's verdict is go and it proposes one, open an issue labelled `task-proposal` at once and name it by number in the note; a contributor who cannot set labels asks the maintainer to add it. The suite change follows as a maintainer's pull request, as below, without waiting for outside demand. The label stays until that pull request lands, or until the maintainer declines the proposal with the reason on the issue.
+
 A frozen task is never edited. Replacing one means adding a new task under a new id. Keep the old task in `suite/suite.json` and under `suite/tasks/` for as long as any merged entry names it: entries are immutable, and the verifier refuses one whose task it does not know. To add a task:
 
 1. **Define it in `suite/suite.json`.** Give it its track, model, qubits, whether it is controlled, its caps and its time `t`.
@@ -39,7 +41,7 @@ A frozen task is never edited. Replacing one means adding a new task under a new
    - the 12-qubit limit.
 
    It refuses a task that fails any of them.
-3. **Calibrate the caps** with `calibration/calibrate_caps.py` on the pinned `ubuntu-24.04` runner (via the `calibrate-caps` workflow, `.github/workflows/calibrate-caps.yml`), never on a workstation. The caps must let a worst-case legal circuit verify within 60 s, with about 20% margin below the measured value, since runs on the hosted image vary. The workflow fails when a draft dense-op cap does not fit, and keeps `caps.json` as a run artifact for the freeze pull request to cite; its `pinned_runner` and `runner` fields are read from the runner's environment, including the image version.
+3. **Calibrate the caps** with `calibration/calibrate_caps.py` on the pinned `ubuntu-24.04` runner (via the `calibrate-caps` workflow, `.github/workflows/calibrate-caps.yml`), never on a workstation. A run takes 20 to 40 minutes on the hosted runner, and runner speed varies by up to about 45% between runs, so set each cap from the slowest of several runs. Dispatch them one at a time, because GitHub keeps only one pending run of the workflow and cancels the others. The caps must let a worst-case legal circuit verify within 60 s, with about 20% margin below the measured value, since runs on the hosted image vary. The workflow fails when a draft dense-op cap does not fit, and keeps `caps.json` as a run artifact for the freeze pull request to cite; its `pinned_runner` and `runner` fields are read from the runner's environment, including the image version.
 4. **Seed the baselines** before the task opens: `uv run --frozen python baselines/baselines.py --task <id> --source-revision <commit>`. Then list the new baseline ids under `baselines` in `suite/suite.json`. The baselines go in the same pull request as the task, opened by a maintainer.
    - **Check that ancillas matter.** If the task allows ancillas, at least one baseline should use them and stay on the frontier, with fewer T gates or less T-depth than the best baseline without them. If none does, find out why before the task is frozen: a cap of 0, or one that no known method can use, leaves that axis idle.
 5. **Bump the suite's minor version** (recording the prior version in `compatible_versions` in `suite/suite.json` so previously merged immutable entries stay valid), re-pin the manifest and run the tests.
@@ -83,9 +85,9 @@ A task with `"check": "bound"` in `suite/suite.json` is too large to simulate. `
 
 ## Regenerating the baselines
 
-`baselines/baselines.py` tunes each variant against the verifier, with a verified error of at most 0.98 ε. It skips a variant that another variant of the same task matches or beats. `--rebuild` checks that every committed baseline still rebuilds byte for byte from its recipe; the tests run it.
+`baselines/baselines.py` tunes each variant against the verifier, with a verified error of at most 0.98 ε. It skips a variant that another variant of the same task matches or beats. `--rebuild` checks that every committed baseline still rebuilds byte for byte from its recipe; the tests run it. A merged baseline is never rewritten: when `--certified` later finds a cheaper formula for a task, the new one is a baseline of its own, with its step count in its id, and `SUPERSEDED_CERTIFIED` in `baselines/baselines.py` keeps the old id for the steps it was committed with.
 
-Changing a baseline moves the bar every later entry is measured against, so it always comes with a suite version bump, in the same pull request and under the same rule as above.
+A baseline joins the replay at its merge place: it raises the bar only for the entries merged after it, and never re-judges an earlier one, whose level was final when it merged. Its place is when its directory first appeared on `main`, so a baseline changed in place keeps its old place and would re-judge the entries merged since then; to raise the bar, add the stronger baseline under a new id. A baseline with no place in that history, as in a test tree outside git, counts from the start. Changing the baselines always comes with a suite version bump, in the same pull request and under the same rule as above.
 
 Merge a pull request that changes the baselines with a merge commit, not a squash, so the commit named in each baseline's `provenance.source_revision` stays reachable from `main`.
 
@@ -135,6 +137,15 @@ A test may read the committed entries, but it must not assume who wrote them, ho
 The contributors page (`contributors.html`) lists every handle that an entry's `authors`, a write-up's entry or a fieldnote's `author:` line credits, in alphabetical order, never ranked. An entry page shows the entries it builds on, from the optional `builds_on` field of `submission.json` (see [`SUBMIT.md`](SUBMIT.md)), and the entries that build on it. The field is not in the shared envelope schema, which allows extra fields: `site/site_data.py` is the only code that reads it, and it ignores a malformed one with a warning rather than fail the build, as the board does for its other optional fields.
 
 **First with a tag.** On each task or family, the board marks the first valid entry in merge order that uses a method tag, but only once a maintainer has confirmed that the entry does use it: tags are the submitter's own words, and an unconfirmed tag earns nothing. To confirm one, a maintainer adds the entry's id and the tags to `site/confirmed_tags.json` in a pull request of its own, and re-pins the manifest as for any change under `site/`. The build fails on a confirmation that names an entry that is not merged, or a tag its `submission.json` does not declare. Confirming an earlier entry's tag later moves the mark to it.
+
+### Background
+
+The Background page (`background.html`, built by `site/site_background.py`) introduces the problem to a newcomer: why Hamiltonian simulation matters, why T gates are the cost, and how a Hamiltonian becomes a Clifford+T circuit.
+
+- **No figure of the board.** The page reads the suite and its task list, never the entries, so no merge changes it. A test builds it with and without entries.
+- **No rule of its own.** Where it paraphrases a rule, "What counts" in [`README.md`](README.md#what-counts) stays the binding wording. A change to a rule may need a change to the page.
+- **Every claim cites `refs.bib`.** A citation of a key that is missing there fails the build. Copy a new entry's title, authors, journal, DOI and arXiv id from its arXiv or publisher page, never from memory.
+- **One figure, drawn twice.** The pipeline is laid out side by side for a wide screen and top to bottom for a narrow one, and a style rule shows one of the two.
 
 ## Copied files
 

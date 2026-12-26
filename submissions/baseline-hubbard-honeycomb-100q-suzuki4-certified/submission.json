@@ -1,0 +1,41 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.6.0",
+ "track_id": "lattice-evolution",
+ "task_ids": [
+  "lattice-evolution.hubbard-honeycomb-100q-t0.97-eps1e-3@0.6.0"
+ ],
+ "submission_id": "baseline-hubbard-honeycomb-100q-suzuki4-certified",
+ "authors": [
+  "@mathysrennela"
+ ],
+ "baseline": true,
+ "method": {
+  "name": "fourth-order Suzuki + gridsynth (Ross-Selinger), certified by a commutator bound",
+  "tags": [
+   "commuting-groups",
+   "higher-order-product"
+  ]
+ },
+ "recipe": {
+  "script": "baselines/baselines.py",
+  "check": "bound",
+  "order": 4,
+  "grouping": "honeycomb-colours",
+  "middle": 2,
+  "steps": 43,
+  "rotation_precision": 2.691687439626959e-09,
+  "pygridsynth": "2.0.0",
+  "max_error_over_epsilon": 0.98
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "sha256": "e19d44847296ae48150528d793f7358e9104a204c1c96dbaade539e4e879cbb0"
+ },
+ "provenance": {
+  "source_repository": "https://github.com/unitaryfoundation/synthesis-challenge",
+  "source_revision": "5dc19659e428693485412d9e3e5a5aad2e957c86"
+ }
+}

@@ -145,3 +145,22 @@ def test_halving_with_words_passes_on_a_small_task():
 def test_split_refuses_a_non_palindrome():
     with pytest.raises(ValueError):
         halving.split([(0, 0.5), (1, 1.0), (2, 0.5)])
+
+
+# --- the spike's default tuning range ---
+
+def test_default_range_starts_where_every_word_exists_on_hubbard_2x2():
+    """The default range once started at 9.8e-7 for the axis words on Hubbard 2x2, beyond baselines/axis_words.py."""
+    sys.path.insert(0, str(ROOT / "spikes"))
+    import issue317_pilots as spike
+
+    task, _ = verify.load_task(spike.HUBBARD_2X2)
+    lo, hi, info = spike.default_range(task, "ncf-rzaxis", 8)
+    assert info["clamped"] and lo == spike.FLOOR["ncf-rzaxis"] < hi
+    _, gs, kinds = ncf.sweep(task)
+    make = ncf.rz_axis()
+    for k, pieces in ncf.schedule(len(gs), float(task["t"]), 8, "S2")[:2 * len(gs)]:
+        if kinds[k] == "fused":
+            C, q, images = ncf.frame([p for p, _ in gs[k]])
+            U = ncf.fused_unitary(images, pieces, gs[k])
+            assert ncf.distance(U, ncf.word_matrix(make(U, lo))) <= lo

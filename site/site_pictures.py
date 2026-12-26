@@ -28,15 +28,15 @@ import site_problems
 from site_data import verify
 
 W = 340  # width of a full drawing in SVG units; a phone shows it at about that many pixels
-SCALE = 80  # SVG units per angstrom at full size, the same for every molecule
+SCALE = 80  # SVG units per angstrom at full size, or less for a molecule that would be wider than W
 THUMB = (120, 72)  # size of a thumbnail, which fits each molecule to its width at up to THUMB_SCALE units per angstrom
 THUMB_SCALE = 45
 ANGSTROM = "\u00c5"
 
 # Balls tell the elements apart. Their sizes are not to scale: only the distances between centres are.
-RADIUS = {"H": 17, "Li": 28, "N": 23}
-ELEMENT = {"H": "hydrogen", "Li": "lithium", "N": "nitrogen"}
-TINT = {"Li": "el-Li", "N": "el-N"}  # the class of an element that the stylesheet tints; the others are left plain
+RADIUS = {"H": 17, "Li": 28, "Be": 25, "N": 23}
+ELEMENT = {"H": "hydrogen", "Li": "lithium", "Be": "beryllium", "N": "nitrogen"}
+TINT = {"Li": "el-Li", "Be": "el-Be", "N": "el-N"}  # the class of an element that the stylesheet tints; the others are left plain
 NUMBER = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight")
 
 
@@ -70,6 +70,9 @@ PICTURES = {
     "n2_stretched_sto3g_6e6o_jw_tapered": Molecule(
         name="the stretched nitrogen molecule", bond_order=3, frozen="1s, 2s",
         active=("\u03c0_x", "\u03c0_x*", "\u03c3", "\u03c0_y", "\u03c3*", "\u03c0_y*")),
+    "beh2_stretched_sto3g_fc_4e5o_jw": Molecule(
+        name="stretched beryllium hydride", frozen="Be 1s", dropped="2\u03c3_u",
+        active=("2\u03c3_g", "1\u03c3_u", "3\u03c3_g", "1\u03c0_x", "1\u03c0_y")),
     "hubbard_2x2_jw": Lattice(name="a ring", sites=((0, 0), (1, 0), (1, 1), (0, 1))),
     "hubbard_1x4_jw": Lattice(name="a row", sites=((0, 0), (1, 0), (2, 0), (3, 0))),
 }
@@ -239,7 +242,7 @@ def molecule_svg(placed, bonds, name, *, order=1, small=False):
     mid = (min(x for _, x, _ in placed) + max(x for _, x, _ in placed)) / 2
     top = max(y for *_, y in placed)
     across = max(x for _, x, _ in placed) - min(x for _, x, _ in placed)
-    scale = min(THUMB_SCALE, (THUMB[0] - 2 * reach - 4) / across) if small else SCALE
+    scale = min(THUMB_SCALE, (THUMB[0] - 2 * reach - 4) / across) if small else min(SCALE, (W - 2 * reach - 36) / across)
     width, pad = (THUMB[0], 0) if small else (across * scale + 2 * reach + 36, 10)
     at = [(width / 2 + (x - mid) * scale, pad + reach + (top - y) * scale) for _, x, y in placed]
     out, bottom = [], max(y for _, y in at) + reach

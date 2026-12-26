@@ -146,7 +146,8 @@ def test_every_page_states_its_problem(board):
         assert "class=eq" in page and "Pauli terms" in page and "acts on qubit k" in page, i
         assert "Lower is better on T-count, T-depth and ancillas." in page, i
         assert "{" not in re.sub(r"(?s)<(script|style).*?</\1>", "", page), i  # an unfilled template
-        assert ("Childs et al.</a>" in page) == ("heisenberg" in i), i
+        assert ("Childs et al.</a>" in page) == ("heisenberg" in i and "6x6" not in i), i
+        assert ("Decker et al.</a>" in page) == ("heisenberg-6x6" in i), i
         assert set(re.findall(r"references\.html#([\w-]+)", page)) <= keys, i
     for i, family in FAMILIES.items():
         assert site_pages.prose(family["scenario"]) in pages[i] and site_pages.prose(family["member_description"]) in pages[i]
@@ -239,6 +240,18 @@ def _lattice_terms(task):
         p = "".join(at.get(f"q{k}", "I") for k in range(n))
         out[p] = out.get(p, 0) + coefficient
 
+    if task["model"] == "heisenberg_grid":
+        side = int(re.search(r"(\d+) &times; \1 grid", problem.symbols)[1])
+        assert side * side == n and f"Qubit {side}r + c" in problem.qubits
+        for r in range(side):
+            for c in range(side):
+                q = side * r + c
+                for other in [q + 1] * (c + 1 < side) + [q + side] * (r + 1 < side):
+                    for ch in "XYZ":
+                        add(1.0, **{f"q{q}": ch, f"q{other}": ch})
+        field = {p: c for p, c in task["terms"] if p.count("I") == n - 1}  # data: any strength in the page's range
+        assert len(field) == n and all(set(p) == {"I", "Z"} and -1 <= c <= 1 for p, c in field.items())
+        return out | field
     if task["model"].startswith("heisenberg"):
         ring = "with site n the same as site 0" in problem.formula
         for j in range(n if ring else n - 1):
@@ -265,7 +278,20 @@ def _lattice_terms(task):
         assert f"Qubit {side}r + c" in problem.qubits and len(out) == 2 * side * (side - 1) + n
         return out
     U = float(re.search(r"\) \+ (\d+) &Sigma;", problem.formula)[1])
-    for i, j in site_problems.bonds(problem, n // 2):
+    bonds = site_problems.bonds(problem, n // 2)
+    if grid := re.search(r"(\d+) &times; (\d+) grid", problem.symbols):  # rows x columns, as the page gives them
+        rows, cols = int(grid[1]), int(grid[2])
+        assert rows * cols == n // 2 and f"Site {cols}r + c is the site in row r and column c" in problem.qubits
+        bonds, honeycomb = [], "only where r + c is even" in problem.symbols
+        assert honeycomb == (task["model"] == "hubbard_honeycomb")
+        for r in range(rows):
+            for c in range(cols):
+                bonds += [(cols * r + c, cols * r + c + 1)] if c + 1 < cols else []
+                bonds += [(cols * r + c, cols * (r + 1) + c)] if r + 1 < rows and not (honeycomb and (r + c) % 2) else []
+        # the page's rule, U / 4 = 1 times (I - Z_a - Z_b + Z_a Z_b), with the U of its formula
+        assert U == 4 and ("the repulsion on a site with qubits a and b is I &minus; Z<sub>a</sub> &minus; Z<sub>b</sub> + "
+                           "Z<sub>a</sub> Z<sub>b</sub>") in problem.pauli_rule
+    for i, j in bonds:
         for spin in (0, 1):
             a, b = sorted((2 * i + spin, 2 * j + spin))
             for ch in "XY":
@@ -284,6 +310,17 @@ def test_the_lattice_formula_expands_to_the_task_files_terms(task):
     problem = site_problems.PROBLEMS[task["model"]]
     if problem.bonds:  # the bonds are also spelled out
         assert all(str(bond) in problem.formula for bond in problem.bonds)
+
+
+def test_the_schwinger_page_states_the_hops_and_the_range_of_the_rest():
+    task = TASKS["lattice-evolution.schwinger-truncated-100q-t0.38-eps1e-3"]
+    problem, n = site_problems.PROBLEMS[task["model"]], task["system_qubits"]
+    assert "&frac14; &Sigma;<sub>j = 0 .. n&minus;2</sub> (X<sub>j</sub> X<sub>j+1</sub> + Y<sub>j</sub> Y<sub>j+1</sub>)" in problem.formula
+    hops = {p: c for p, c in task["terms"] if set(p) != {"I", "Z"}}
+    assert hops == {"I" * j + ch * 2 + "I" * (n - j - 2): 0.25 for j in range(n - 1) for ch in "XY"}
+    diagonal = [[q for q, ch in enumerate(p) if ch == "Z"] for p, _ in task["terms"] if set(p) <= {"I", "Z"}]
+    assert "|j &minus; k| &le; 3" in problem.symbols and max(s[-1] - s[0] for s in diagonal) == 3
+    assert all(len(s) in (1, 2) for s in diagonal) and "m = 0.5 and the coupling g = 0.3" in problem.symbols
 
 
 def test_the_hubbard_words_and_the_pauli_strings_are_the_same_operator():
@@ -494,7 +531,7 @@ def commands(board, pages):
     for i, (tasks, _) in PAGES.items():
         page = pages[i]
         if tasks[0] in BOUND:
-            name = next(p.name for p in sorted((verify.ROOT / "submissions").glob("baseline-*-certified"))
+            name = next(p.name for p in sorted((verify.ROOT / "submissions").glob("baseline-*-certified*"))
                         if f'"{i}@' in (p / "submission.json").read_text())
             entry = {"id": name, "baseline": True, "envelope": {"authors": ["@a"]}, "level": "frontier", "task_id": i, "family_id": None,
                      "receipt": {"passed": True, "resources": {"t_count": 9, "t_depth": 9, "ancillas": 0}, "error": {

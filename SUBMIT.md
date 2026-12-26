@@ -180,7 +180,7 @@ The entry passes only if every member does. [How it is ranked](#how-it-is-ranked
 
 ### Entries for a task checked by a bound
 
-The 100-qubit tasks take a product formula instead of a circuit, because they are certified by an error bound and never simulated (see the README). The entry still holds `circuit.txt` and `submission.json`, and `circuit.txt` reads:
+The tasks checked by a bound, at 36 and 100 qubits, take a product formula instead of a circuit, because their error is certified and never simulated (see the README). The entry still holds `circuit.txt` and `submission.json`, and `circuit.txt` reads:
 
 ```text
 synthesis-formula 1
@@ -201,6 +201,28 @@ Z0 -0.0481 THTSHT
 - **Command:** `synth.py new <task id> <id> --formula formula.json ...`, with `{"steps": 12, "order": 6, "factors": [[["X0X1", 0.0123, "HTSHTHtH"], ...], ...]}`.
 
 `baselines/baselines.py` has a worked example in `certified_formula` and `tune_certified`.
+
+### Entries with mixtures
+
+Only the tasks whose id ends in `-mixed`, with `"mixtures": true` in their task file, take a mixture. The verifier refuses one anywhere else. A *mixture* is one token that lists Clifford+T words with integer counts. Each time the circuit runs, word j is drawn with probability nⱼ / N, where N is the sum of the counts, afresh and independently of every other draw.
+
+```text
+synthesis-circuit 2
+task molecular-evolution.h4-chain-8q-uncontrolled-t0.62-eps1e-3-mixed
+qubits 8
+3 H{2:HTHtS,1:ZHTHTZ,1:sHTHtSS}H
+```
+
+- **The token:** `{n1:word1,n2:word2,...}`, with 2 to 64 elements. A word is over the letters of section 2, applied left to right, or `-` for the empty word. A count is a positive integer without leading zeros, and the counts sum to at most 2⁵³.
+- **One spelling:** the words are distinct and in ASCII order, so `-` comes first and capitals before lowercase. The counts have no common factor. `synth.py new` writes the token from a gate list: `["MIX", 3, [[2, "HTHtS"], [1, "sHTHtSS"], [1, "ZHTHTZ"]]]`, in any order and with any common factor.
+- **In a circuit:** a mixture is a single-qubit operation, so it sits in a run, between letters or alone, as in `3 H{...}H` above.
+- **In a formula:** the token takes the place of a term's word, and each element approximates the term's e^{−icZ}: `Z0 -0.0481 {1:THTSHT,1:sTHTSHTS}`.
+- **The check:** a circuit passes when d(Ŵ) + Σ δₖ plus the numerical margin is at most ε. Ŵ is your circuit with each mixture replaced by the polar factor of its mean, and δₖ bounds half the diamond distance from mixture k's channel to that factor. A formula passes when `steps` × (the bound on the step + each term's error) ≤ ε, a term's error being its δ against its rotation when it holds a mixture. [The README](README.md#mixed-unitary-tasks) states the guarantee.
+- **What is ranked:** the most any draw can have. A mixture counts as its element with the most T gates, on both T-count and T-depth.
+- **Caps:** every letter of every element counts towards the gate cap, and a run that holds a mixture is a dense op.
+- **Tag:** `mixed-unitary`.
+
+The cheapest mixtures make the mean exact: the elements' errors cancel on average, and δ is then about half the mean square error of the elements. `baselines/mixed_words.py` builds such mixtures from gridsynth words.
 
 ## 4. Check it locally
 
@@ -263,8 +285,8 @@ A [family entry](#family-entries) has a figure on each axis at each size, the wo
 - **Swapping neighbouring gates on disjoint qubits** never changes the T-depth. The duplicate check counts the result as the same circuit and refuses it.
 - **Moving a gate past a commuting one that shares a qubit with it**, such as a T past the control of a CNOT, can change the T-depth. The result is a different circuit, so an order with a lower T-depth can be filed and is ranked like any other entry. Try such orders before you file: one entry with your best schedule is better than several that differ only in order.
 
-Entries are judged in merge order alone, against the baselines and the significant records merged before them. If two pull requests on the same task are open together, the one merged first counts: if it is a significant record, the other is measured against it too, however early its circuit was written.
+Entries are judged in merge order alone, against the baselines and the significant records merged before them. A baseline merged after your entry never changes its level. If two pull requests on the same task are open together, the one merged first counts: if it is a significant record, the other is measured against it too, however early its circuit was written.
 
 Once the checks pass, a comment on the pull request gives your entry's verified figures and whether it would move the frontier as of that run. That is provisional: an entry merged before yours can change it. Maintainers merge a pull request directly once its checks pass; there is no merge queue. If something has merged on your task since your checks ran, a maintainer may run them again first, and the duplicate check then refuses a circuit that is already on `main`. Before you ask for a merge, pull `main` and run `cli/synth.py frontier <task id>` again: if a merged entry now matches or beats yours, it adds nothing.
 
-The suite is at `0.4.0`, so a new submission names `0.4.0` in `challenge_version` and in the `@` suffix of each entry in `task_ids`, for a v0.1 task as for a family. Entries merged earlier, which name `0.3.0`, `0.2.0`, `0.1.0` or `0.1.0-draft`, stay valid.
+The suite is at `0.7.0`, so a new submission names `0.7.0` in `challenge_version` and in the `@` suffix of each entry in `task_ids`, for a v0.1 task as for a family. Entries merged earlier, which name `0.6.0`, `0.5.0`, `0.4.0`, `0.3.0`, `0.2.0`, `0.1.0` or `0.1.0-draft`, stay valid.

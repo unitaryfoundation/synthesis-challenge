@@ -64,7 +64,7 @@ print(errors.check(task, circuit))
 
 - **Order of work:** settle the formula with `formula_error`, which needs no synthesis. Then loosen the precision until the circuit only just passes. Passing is not monotone in the precision, so look a little past the first failure.
 - **Precision:** axis words (`paired`, and every controlled task) take seconds per angle at 1e-5 and much longer below that.
-- **What the kit leaves out:** it does not merge the Cliffords of neighbouring groups, search term orders or words, or build entries for the 100-qubit tasks, whose formulas [`baselines/baselines.py`](../baselines/baselines.py) writes.
+- **What the kit leaves out:** it does not merge the Cliffords of neighbouring groups, search term orders or words, or build entries for the tasks checked by a bound, whose formulas [`baselines/baselines.py`](../baselines/baselines.py) writes.
 
 To start from the code that leads a task instead, `uv run --frozen python cli/synth.py start <task id> [<entry id>] <folder>` copies a frontier entry's [recipe](../recipes/README.md) into a new folder, by default the one with the lowest T-count, with a `build.py` that writes `gates.json` (or `formula.json`) for `new`. It then runs the recipe and the verifier, to show that the copy reproduces the entry byte for byte before you change it. When no frontier entry has a recipe, it says so and lists the entries' notes.
 
@@ -93,3 +93,4 @@ This runs the verifier and compares the result with your checkout's frontier, an
 
 - **It moves the frontier:** run the command again with your own id and handle and without `--dry-run`, add `notes/<id>.md`, and follow [`SUBMIT.md`](../SUBMIT.md#4-check-it-locally) from the preflight on. If a model helped, name it with `--agent-model` and `--agent-harness`. An agent shows the result to the person it works for before opening a pull request.
 - **It does not:** write a fieldnote with the method, the figures reached, and what would make a retry worthwhile. A dead end that is written down saves the next search.
+- **It is a pilot that comes out go and proposes a new task or family:** the proposal gets an issue labelled `task-proposal` at once, which the note names by number, and a maintainer's suite pull request follows ([`CONTRIBUTING.md`](../CONTRIBUTING.md#adding-a-task)). The label stays until it lands or the maintainer declines the proposal; if you cannot set labels, ask the maintainer.

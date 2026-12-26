@@ -18,6 +18,7 @@ import group_circuits as gc  # noqa: E402
 import n2_task  # noqa: E402
 
 N2 = "molecular-evolution.n2-stretched-10q-uncontrolled-t0.64-eps1e-3"
+BEH2 = "molecular-evolution.beh2-stretched-10q-uncontrolled-t0.48-eps1e-3"
 EXACT = baselines.ExactRz()
 
 
@@ -106,15 +107,17 @@ def test_a_layered_circuit_needs_an_uncontrolled_task():
         baselines.build_layered_circuit(task, EXACT, grouping=baselines.LAYERED, steps=1)
 
 
-def test_the_committed_layered_baselines_name_their_recipes():
+@pytest.mark.parametrize("task_id, name, regime", [(N2, "-n2-stretched-", "general"), (BEH2, "-beh2-stretched-", "instance_specific")])
+def test_the_committed_layered_baselines_name_their_recipes(task_id, name, regime):
+    """The two-rate rule was chosen on molecules that include BeH2 but not N2, so only N2's baselines are general."""
     suite = verify.load_suite()
-    task, _ = verify.load_task(N2)
-    found = [json.loads((d / verify.ENVELOPE_FILE).read_text()) for d in baselines.baseline_dirs() if "-n2-stretched-" in d.name]
-    assert {e["submission_id"] for e in found} == {i for i in suite["baselines"] if "-n2-stretched-" in i} and found
+    task, _ = verify.load_task(task_id)
+    found = [json.loads((d / verify.ENVELOPE_FILE).read_text()) for d in baselines.baseline_dirs() if name in d.name]
+    assert {e["submission_id"] for e in found} == {i for i in suite["baselines"] if name in i} and found
     for env in found:
         recipe = env["recipe"]
         assert env["submission_id"] == baselines.layered_baseline_id(task, recipe["grouping"], recipe["ancillas"])
-        assert env["training_regime"] == "general"
+        assert env["training_regime"] == regime
         # Ancillas change the layout only, so every ancilla count of a grouping has the same formula and words.
         same = next(e["recipe"] for e in found if e["recipe"]["grouping"] == recipe["grouping"])
         assert (recipe["steps"], recipe["rotation_precision"]) == (same["steps"], same["rotation_precision"])

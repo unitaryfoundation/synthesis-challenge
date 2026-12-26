@@ -48,13 +48,19 @@ group diagonalised and its rotations in parallel layers. It writes a circuit for
     python baselines/baselines.py [--task TASK_ID] [--variant NAME]   # tune and write
     python baselines/baselines.py --family FAMILY_ID [--order 4|bm4|o4] [--grouping NAME] [--ancillas N]
     python baselines/baselines.py --layered TASK_ID [--grouping layered|layered-pairs]
+    python baselines/baselines.py --mixed TASK_ID [--workers N]       # a task that admits mixtures
     python baselines/baselines.py --rebuild [SUBMISSION_ID ...]       # rebuild and compare
+
+--mixed is for a task with "mixtures": true (a mixed-unitary variant of another task). Its baseline keeps the
+formula of the lowest-T baseline of the task it is a variant of, and puts a mixture of gridsynth words
+(mixed_words.py) in place of each rotation's word.
 """
 
 import argparse
 import json
 import math
 import pathlib
+import re
 import time
 from importlib.metadata import version
 
@@ -70,6 +76,8 @@ import certified  # noqa: E402
 import group_circuits  # noqa: E402
 import layout  # noqa: E402
 import verify  # noqa: E402
+import mixed_words  # noqa: E402
+import mixtures  # noqa: E402
 from axis_words import AxisWords  # noqa: E402
 from hamiltonian import hamiltonian_matrix  # noqa: E402
 
@@ -571,7 +579,21 @@ def split_terms(terms, grouping):
     with two qubits per site, then the on-site terms. "even-odd-ring": "even-odd"
     for a ring of an even number of sites, with the closing bond between the last
     site and site 0 among the odd bonds, since it shares site 0 with bond (0, 1).
+    "even-odd-diagonal": the hops of a Jordan-Wigner chain with one qubit per
+    site that start on an even qubit, those that start on an odd one, then every
+    term made of Z only (the staggered Schwinger model). "hopping-colours": the
+    hops of a Hubbard grid with two qubits per site in the four colours of
+    disjoint bonds (between columns c and c + 1 for even c, for odd c, then
+    between rows r and r + 1 for even r, for odd r), then the on-site terms.
+    Its width is the shortest distance in sites of a hop between rows.
+    "honeycomb-colours": the hops of a Hubbard model on a brick wall, with the
+    same qubits, in its three colours (between columns c and c + 1 of row r for
+    even r + c, for odd r + c, then between rows), then the on-site terms.
     """
+    hop_sites = [(s[0] // 2, s[-1] // 2) for s in ([q for q, ch in enumerate(p) if ch != "I"] for p, _ in terms)
+                 if s and s[0] // 2 != s[-1] // 2] if grouping in ("hopping-colours", "honeycomb-colours") else []
+    width = min((j - i for i, j in hop_sites if j - i > 1), default=None)
+
     def key(p):
         support = [q for q, ch in enumerate(p) if ch != "I"]
         if grouping == "pauli-type":
@@ -587,8 +609,26 @@ def split_terms(terms, grouping):
             return 2 if len(support) == 1 else 1 if support == [0, len(p) - 1] else support[0] % 2
         if grouping == "even-odd-hopping":
             return 2 if support[0] // 2 == support[-1] // 2 else (support[0] // 2) % 2
+        if grouping == "even-odd-diagonal":
+            return 2 if set(p) <= {"I", "Z"} else support[0] % 2
+        if grouping == "hopping-colours":
+            i, j = support[0] // 2, support[-1] // 2
+            if i == j:
+                return 4
+            if j - i == 1:  # within a row; with no hop between rows, the chain is one row
+                return (i % width if width else i) % 2
+            if j - i != width:
+                raise ValueError(f"hopping-colours grouping needs nearest-neighbour hops on a grid, not {p}")
+            return 2 + (i // width) % 2
+        if grouping == "honeycomb-colours":
+            i, j = support[0] // 2, support[-1] // 2
+            if i == j:
+                return 3
+            if width is None or j - i not in (1, width) or (j - i == width and sum(divmod(i, width)) % 2):
+                raise ValueError(f"honeycomb-colours grouping needs the hops of a brick wall, not {p}")
+            return 2 if j - i == width else sum(divmod(i, width)) % 2
         raise ValueError(f"unknown grouping {grouping!r}")
-    groups = [[t for t in terms if key(t[0]) == k] for k in range(3)]
+    groups = [[t for t in terms if key(t[0]) == k] for k in range(5)]
     groups = [g for g in groups if g]
     for g in groups:
         if not all(_commute(a, b) for i, (a, _) in enumerate(g) for b, _ in g[i + 1:]):
@@ -1043,7 +1083,7 @@ def run(task_ids=None, variants=None, source_revision="unrecorded"):
     synth = GridSynth()
     for tmeta in suite["tasks"]:
         tid = tmeta["id"]
-        if task_ids and tid not in task_ids:
+        if (task_ids and tid not in task_ids) or tmeta.get("mixtures"):  # a task with mixtures has --mixed
             continue
         task, msha = verify.load_task(tid)
         U_tgt = verify.target_unitary(task)
@@ -1233,6 +1273,12 @@ LAYERED_METHOD = {LAYERED: "two-rate second-order Trotter, diagonalised groups i
                   PAIRED: "two-rate second-order Trotter, diagonalised groups with equal rotations paired by parity"}
 
 
+# The two-rate rule's order of the groups, threshold and rate were chosen on LiH, H4 and stretched BeH2
+# (fieldnotes/2026-12-24-v03-stretched-n2-task.md), this BeH2 task's own Hamiltonian among them. So its layered baselines
+# use the task's own error for more than the steps and one precision, and are not "general".
+LAYERED_RULE_CHOSEN_ON = {"beh2_stretched_sto3g_fc_4e5o_jw"}
+
+
 def layered_baseline_id(task, grouping, ancillas):
     return f"baseline-{task_slug(task['id'])}-{grouping}" + {0: "", 1: "-1-ancilla"}.get(ancillas, f"-{ancillas}-ancillas")
 
@@ -1253,9 +1299,9 @@ def layered_submission(task, suite, recipe, circuit, *, source_repository, sourc
         "artifact": {"kind": "synthesis-circuit", "path": verify.CIRCUIT_FILE,
                      "sha256": verify.sha256_bytes(text.encode("ascii"))},
         "provenance": {"source_repository": source_repository, "source_revision": source_revision},
-        # Only the steps and one precision depend on the task's error; the rest is a rule on the terms, and its
-        # constants were chosen on other molecules (fieldnotes/2026-12-24-v03-stretched-n2-task.md).
-        "training_regime": "general",
+        # Only the steps and one precision depend on the task's error; the rest is a rule on the terms, whose
+        # constants were chosen on other molecules, unless the task is listed above.
+        "training_regime": "instance_specific" if task["model"] in LAYERED_RULE_CHOSEN_ON else "general",
     }
     return sid, {verify.CIRCUIT_FILE: text, verify.ENVELOPE_FILE: json.dumps(env, indent=1, ensure_ascii=False) + "\n"}
 
@@ -1305,8 +1351,20 @@ def run_layered(task_id, groupings, source_revision, out=SUBMISSIONS):
 # --- tasks checked by a bound ---
 
 CERTIFIED_GROUPING = {"heisenberg_chain": "even-odd", "hubbard_chain": "even-odd-hopping", "heisenberg_ring": "even-odd-ring",
-                      "tfim_grid": "pauli-type"}
+                      "tfim_grid": "pauli-type", "hubbard_grid": "hopping-colours", "schwinger_truncated": "even-odd-diagonal",
+                      "hubbard_honeycomb": "honeycomb-colours", "heisenberg_grid": "pauli-type"}
 CERTIFIED_EXPANSION = 6  # the order the bound is expanded to; one above the formula's own order is the least useful
+# Models whose bound fits the work cap only at a lower expansion order. At the formula's own order 4 the rows X_1 to X_3
+# vanish and the whole bound is in the remainder pieces: looser, but much cheaper. See
+# fieldnotes/2026-12-24-patch-norm-bound-pilot.md, fieldnotes/2026-12-25-schwinger-truncated-100q-pilot.md,
+# fieldnotes/2026-12-25-honeycomb-hubbard-100q-pilot.md and fieldnotes/2026-12-26-heisenberg-6x6-pilot.md.
+# Every other model keeps CERTIFIED_EXPANSION.
+CERTIFIED_EXPANSION_BY_MODEL = {"hubbard_grid": 4, "schwinger_truncated": 4, "hubbard_honeycomb": 4, "heisenberg_grid": 4}
+
+
+def certified_expansion(task):
+    """The order a baseline's bound is expanded to on this task."""
+    return CERTIFIED_EXPANSION_BY_MODEL.get(task["model"], CERTIFIED_EXPANSION)
 
 
 def _mask(pauli):
@@ -1330,7 +1388,7 @@ def certified_formula(task, synth, *, order, grouping, middle, steps, precision)
                          "" if precision is None else
                          "".join(verify.GATE_LETTER[g] for g in synth.synthesize_rz(2.0 * c * time, precision)))
                         for p, c in groups[k]])
-    return certified.Formula(steps, CERTIFIED_EXPANSION, factors)
+    return certified.Formula(steps, certified_expansion(task), factors)
 
 
 def tune_certified(task, order, grouping, log=print):
@@ -1344,8 +1402,12 @@ def tune_certified(task, order, grouping, log=print):
     H = certified.hamiltonian(task)
     for middle in range(len(certified_groups(task, grouping, 0))):
         unit = certified_formula(task, synth, order=order, grouping=grouping, middle=middle, steps=1, precision=None)
-        rows = certified.formula_rows([{(x, z): c for x, z, c, _ in f} for f in unit.factors], H, CERTIFIED_EXPANSION,
-                                      certified._Work(task["max_work"]))
+        try:
+            rows = certified.formula_rows([{(x, z): c for x, z, c, _ in f} for f in unit.factors], H, unit.order,
+                                          certified._Work(task["max_work"]))
+        except certified.WorkCap:  # this order of the groups takes more work than the task allows: no entry could use it
+            log(f"    middle={middle}: over the work cap of {task['max_work']}")
+            continue
         first = None
         for steps in range(1, 100000):
             bound = math.fsum(c / (m + 1) / steps ** (m + 1) for m, c in enumerate(rows)) * (1.0 + certified.ROUNDING)
@@ -1400,13 +1462,25 @@ def _formula_slug(order):
     return order if order in SPLITTINGS else f"suzuki{order}"
 
 
-def certified_baseline_id(task, order):
-    return f"baseline-{task['id'].split('.', 1)[1].split('-t')[0]}-{_formula_slug(order)}-certified"
+# Merged entries are immutable, so a certified baseline that a later tuner beats keeps its id and its recipe, and the
+# better one becomes a baseline of its own, with its step count in its id. Each id here maps to the steps it was
+# committed with. The ring's was tuned before PR 327 widened the step window.
+SUPERSEDED_CERTIFIED = {"baseline-heisenberg-ring-100q-suzuki4-certified": 10996}
+
+
+def certified_baseline_id(task, order, steps=None):
+    """The baseline's id; given its steps, a baseline that supersedes a committed one gets its own id."""
+    # The task's name without its time and epsilon: "-t" and a digit, so that a name such as "schwinger-truncated" stays.
+    name = re.sub(r"-t[0-9][0-9.]*-eps.*$", "", task["id"].split(".", 1)[1])
+    sid = f"baseline-{name}-{_formula_slug(order)}-certified"
+    if steps is None or SUPERSEDED_CERTIFIED.get(sid, steps) == steps:
+        return sid
+    return f"{sid.removesuffix('-certified')}-{steps}-steps-certified"
 
 
 def certified_submission(task, suite, formula, recipe, *, source_repository, source_revision):
     """(id, {file name: text}) of a baseline for a task that is checked by a bound."""
-    sid = certified_baseline_id(task, recipe["order"])
+    sid = certified_baseline_id(task, recipe["order"], recipe.get("steps"))
     text = certified.dumps(task["id"], formula)
     env = {
         "schema_version": "0.1.0", "challenge_id": verify.CHALLENGE_ID, "challenge_version": suite["version"],
@@ -1433,7 +1507,11 @@ def run_certified(task_id, orders, source_revision, out=SUBMISSIONS):
     suite, (task, _) = verify.load_suite(), verify.load_task(task_id)
     for order in orders:
         print(f"{task_id}: order {order}", flush=True)
-        formula, recipe = tune_certified(task, order, CERTIFIED_GROUPING[task["model"]])
+        best = tune_certified(task, order, CERTIFIED_GROUPING[task["model"]])
+        if best is None:
+            print(f"  order {order}: no formula within the task's caps, not written", flush=True)
+            continue
+        formula, recipe = best
         sid, files = certified_submission(task, suite, formula, recipe, source_repository="https://github.com/unitaryfoundation/synthesis-challenge",
                                           source_revision=source_revision)
         (out / sid).mkdir(parents=True, exist_ok=True)
@@ -1555,6 +1633,188 @@ def run_family(family_id, orders, groupings, source_revision, members=None, out=
                 _write_family(family, suite, recipe, circuits, source_revision, out)
 
 
+# --- tasks that admit mixtures ---
+
+# For each task with mixtures, the baseline of the task it is a variant of whose formula it keeps: the lowest-T one.
+MIXED_SOURCE = {
+    "molecular-evolution.h4-chain-8q-uncontrolled-t0.62-eps1e-3": "baseline-h4-chain-8q-multirate",
+    "lattice-evolution.heisenberg-chain-100q-t0.4-eps1e-3": "baseline-heisenberg-chain-100q-bm4-certified",
+    "lattice-evolution.hubbard-chain-100q-t0.97-eps1e-3": "baseline-hubbard-chain-100q-bm4-certified",
+    "lattice-evolution.heisenberg-ring-100q-t100-eps1e-3": "baseline-heisenberg-ring-100q-suzuki4-11216-steps-certified",
+    "lattice-evolution.tfim-10x10-100q-t0.4-eps1e-3": "baseline-tfim-10x10-100q-suzuki4-certified",
+    "lattice-evolution.hubbard-10x5-100q-t0.97-eps1e-3": "baseline-hubbard-10x5-100q-suzuki4-certified",
+    "lattice-evolution.schwinger-truncated-100q-t0.38-eps1e-3": "baseline-schwinger-truncated-100q-bm4-certified",
+}
+MIXED_TAGS = ["mixed-unitary"]
+# The share of what is left of epsilon after the exact-rotation circuit's own error that the mixtures of a simulated
+# baseline may take, all at one budget: the rest is room for the margin and the polar factors' rounding.
+MIXED_ROOM = 0.999
+
+
+def mixed_baseline_id(source_id):
+    return f"{source_id}-mixed"
+
+
+def _versions():
+    return {"pygridsynth": version("pygridsynth"), "scipy": version("scipy")}
+
+
+def _mixture_table(jobs, workers):
+    """{key: mixture or None} for jobs [(key, phi, budget)], in parallel when workers > 1."""
+    if workers > 1:
+        import multiprocessing
+        with multiprocessing.get_context("fork").Pool(workers) as pool:
+            done = pool.map(_mixture_job, jobs, chunksize=1)
+    else:
+        done = [_mixture_job(j) for j in jobs]
+    return dict(done)
+
+
+_MIX_SYNTH = None
+
+
+def _mixture_job(job):
+    global _MIX_SYNTH
+    _MIX_SYNTH = _MIX_SYNTH or GridSynth()
+    key, phi, budget = job
+    return key, mixed_words.rotation_mixture(_MIX_SYNTH, phi, budget)
+
+
+def mixed_formula(source, workers=1):
+    """The source formula with each word replaced by a mixture at that word's own budget, its word_error + word_slack.
+
+    A term keeps its word when no mixture with fewer T gates meets the budget. Each term's error can then only fall,
+    so the certificate is at most the source's.
+    """
+    jobs = sorted({(c, w) for f in source.factors for _, _, c, w in f if mixtures.t_count(w)})
+    table = _mixture_table([((c, w), 2.0 * c, certified.word_error(w, c) + certified.word_slack(w)) for c, w in jobs],
+                           workers)
+
+    def pick(c, w):
+        mix = table.get((c, w))
+        return mix if mix is not None and mix.max_t < mixtures.t_count(w) else w
+    return certified.Formula(source.steps, source.order, [[(x, z, c, pick(c, w)) for x, z, c, w in f]
+                                                         for f in source.factors])
+
+
+class _SlotSynth:
+    """A synth that records each rotation's angle and returns a placeholder gate for it, one per distinct angle."""
+
+    def __init__(self):
+        self.angles = {}
+
+    def synthesize_rz(self, theta, precision=None):
+        th = math.remainder(theta, 2.0 * math.pi)
+        k = round(th / (math.pi / 4.0))
+        if abs(th - k * math.pi / 4.0) < 1e-13:
+            return GridSynth.EXACT[k % 8]
+        name = self.angles.setdefault(round(th, 13), f"@{len(self.angles)}")
+        return (name,)
+
+
+def _slot_circuit(task, source_recipe):
+    """The source's circuit with each rotation a placeholder: (circuit, {placeholder: angle})."""
+    synth = _SlotSynth()
+    circ = build_trotter_circuit(task, synth, steps=source_recipe["steps"], precision=None,
+                                 variant=source_recipe["variant"],
+                                 small_term_threshold=source_recipe.get("small_term_threshold"))
+    return circ, {name: th for th, name in synth.angles.items()}
+
+
+def _exact_slot_error(task, circ, angles):
+    """d of the circuit with every placeholder an exact rotation, and the number of rotations."""
+    def rz_matrix(th):
+        return np.diag(np.exp([-0.5j * th, 0.5j * th]))
+    gates = [(verify.Polar(rz_matrix(angles[g[0]])), (g[1],)) if str(g[0]).startswith("@") else (g[0], tuple(g[1:]))
+             for g in circ["gates"]]
+    V, idx, _ = verify.simulate_isometry(circ["n_qubits"], task["target_qubits"], gates)
+    err = verify.phase_invariant_isometry_error(V, idx, verify.target_unitary(task))
+    return err["achieved_error"], sum(1 for g in circ["gates"] if str(g[0]).startswith("@"))
+
+
+def mixed_circuit(task, source_recipe, budget, workers=1):
+    """The source's circuit with each rotation a mixture at `budget`: {"task_id", "n_qubits", "gates"}."""
+    circ, angles = _slot_circuit(task, source_recipe)
+    table = _mixture_table([(name, th, budget) for name, th in sorted(angles.items())], workers)
+    missing = [n for n, m in table.items() if m is None]
+    if missing:
+        raise RuntimeError(f"no mixture within {budget:.3e} for {len(missing)} rotations")
+    gates = [["MIX", g[1], table[g[0]]] if str(g[0]).startswith("@") else g for g in circ["gates"]]
+    return {"submission_id": "baseline", "task_id": task["id"], "n_qubits": circ["n_qubits"], "gates": gates}
+
+
+def _mixed_envelope(task, suite, sid, source_env, recipe, text, method):
+    return {
+        "schema_version": "0.1.0", "challenge_id": verify.CHALLENGE_ID, "challenge_version": suite["version"],
+        "track_id": task["track"], "task_ids": [f"{task['id']}@{suite['version']}"], "submission_id": sid,
+        "authors": [BASELINE_AUTHOR], "baseline": True,
+        "method": {"name": method, "tags": sorted(set(source_env["method"]["tags"]) | set(MIXED_TAGS))},
+        "recipe": recipe,
+        "artifact": {"kind": "synthesis-circuit", "path": verify.CIRCUIT_FILE,
+                     "sha256": verify.sha256_bytes(text.encode("ascii"))},
+        "provenance": {"source_repository": "https://github.com/unitaryfoundation/synthesis-challenge",
+                       "source_revision": recipe.pop("_source_revision")},
+    }
+
+
+def mixed_submission(task, suite, recipe, source_revision, workers=1):
+    """(id, {file name: text}) of the baseline of a task with mixtures, from its recipe."""
+    source = recipe["mixed_from"]
+    source_env = json.loads((SUBMISSIONS / source / verify.ENVELOPE_FILE).read_text())
+    parent, _ = verify.load_task(task["mixed_variant_of"])
+    sid = mixed_baseline_id(source)
+    if task.get("check") == "bound":
+        formula = mixed_formula(_certified_from_recipe(parent, recipe["source_recipe"]), workers)
+        text = certified.dumps(task["id"], formula)
+        method = source_env["method"]["name"] + "; each rotation a mixture of gridsynth words, drawn afresh on every use"
+    else:
+        circ = mixed_circuit(task, recipe["source_recipe"], recipe["rotation_budget"], workers)
+        text = verify.dumps_circuit(task["id"], circ["n_qubits"], circ["gates"])
+        method = source_env["method"]["name"] + "; each rotation a mixture of gridsynth words, drawn afresh on every use"
+    env = _mixed_envelope(task, suite, sid, source_env, {**recipe, "_source_revision": source_revision}, text, method)
+    return sid, {verify.CIRCUIT_FILE: text, verify.ENVELOPE_FILE: json.dumps(env, indent=1, ensure_ascii=False) + "\n"}
+
+
+def mixed_recipe(task, workers=1):
+    """The recipe of the baseline of a task with mixtures: its source, and for a simulated task the one budget."""
+    parent_id = task["mixed_variant_of"]
+    source = MIXED_SOURCE[parent_id]
+    source_env = json.loads((SUBMISSIONS / source / verify.ENVELOPE_FILE).read_text())
+    rec = {"script": "baselines/baselines.py", "mixed_from": source,
+           "source_recipe": {k: v for k, v in source_env["recipe"].items() if k != "script"},
+           "generator": "baselines/mixed_words.py", "generator_settings": mixed_words.GENERATOR, **_versions(),
+           "max_error_over_epsilon": MAX_ERROR_OVER_EPSILON}
+    if task.get("check") == "bound":
+        rec["mixture_budget"] = "word_error + word_slack of the word it replaces"
+        return rec
+    circ, angles = _slot_circuit(task, rec["source_recipe"])
+    d, rotations = _exact_slot_error(task, circ, angles)
+    room = MAX_ERROR_OVER_EPSILON * task["epsilon"] - d
+    if room <= 0:
+        raise RuntimeError(f"{task['id']}: the source's formula alone has error {d:.3e}")
+    # One budget for every rotation, rounded down to four significant figures so that the recipe reads plainly.
+    budget = float(f"{MIXED_ROOM * room / rotations:.4g}")
+    while budget * rotations > MIXED_ROOM * room:
+        budget = float(f"{budget * 0.9999:.4g}")
+    print(f"  exact-rotation error {d:.4e}, {rotations} rotations, budget {budget:.4e} each", flush=True)
+    rec["rotation_budget"] = budget
+    return rec
+
+
+def run_mixed(task_id, source_revision, workers=1, out=SUBMISSIONS):
+    suite, (task, _) = verify.load_suite(), verify.load_task(task_id)
+    if not task.get("mixtures"):
+        raise SystemExit(f"{task_id} does not admit mixtures")
+    recipe = mixed_recipe(task, workers)
+    sid, files = mixed_submission(task, suite, recipe, source_revision, workers)
+    (out / sid).mkdir(parents=True, exist_ok=True)
+    for name, text in files.items():
+        (out / sid / name).write_text(text)
+    r = verify.verify_submission_dir(out / sid)
+    print(f"  {sid}: {'passed' if r['passed'] else 'FAILED: ' + str(r['reason'])}"
+          + (f", {verify.figures(r)}" if r["passed"] else ""), flush=True)
+
+
 def baseline_dirs():
     for d in sorted(SUBMISSIONS.glob("*/")):
         env_path = d / verify.ENVELOPE_FILE
@@ -1562,12 +1822,15 @@ def baseline_dirs():
             yield d
 
 
-def rebuild(ids=None, write=False):
+def rebuild(ids=None, write=False, workers=1, skip_mixed=False):
     """Rebuild each baseline circuit from its recorded recipe and compare it byte for byte.
 
     With write=True, rewrite circuit.txt and the envelope's artifact.sha256
     instead of comparing: for a change of the circuit format, where the
     circuit is the same and only its text changes.
+
+    A baseline of a task with mixtures synthesises a mixture for each of its
+    distinct rotations, which takes minutes; skip_mixed leaves those out.
     """
     synth = GridSynth()
     bad = []
@@ -1578,6 +1841,20 @@ def rebuild(ids=None, write=False):
         rec = env["recipe"]
         suite = verify.load_suite()
         accepted_versions = verify.accepted_suite_versions(suite)
+        if "mixed_from" in rec and skip_mixed:
+            continue
+        if "mixed_from" in rec:
+            if {k: rec.get(k) for k in _versions()} != _versions():
+                raise SystemExit(f"{d.name}: recorded pygridsynth and scipy {[rec.get(k) for k in _versions()]} are "
+                                 "not those installed")
+            task, _ = verify.load_task(env["task_ids"][0].partition("@")[0])
+            _, files = mixed_submission(task, {**suite, "version": env["challenge_version"]},
+                                        {k: v for k, v in rec.items()}, env["provenance"]["source_revision"],
+                                        workers=workers)
+            same = all((d / name).read_bytes() == text.encode() for name, text in files.items())
+            print(f"{d.name}: {'reproduced' if same else 'DIFFERS'}", flush=True)
+            bad += [] if same else [d.name]
+            continue
         if rec.get("check") == "bound":
             if rec.get("pygridsynth") != version("pygridsynth"):
                 raise SystemExit(f"{d.name}: recorded pygridsynth {rec.get('pygridsynth')!r} is not installed")
@@ -1661,6 +1938,8 @@ def main():
                     help="with --family: write baselines from the RECIPE lines in these outputs of --member runs")
     ap.add_argument("--source-revision", default="unrecorded",
                     help="commit of this repository the tuning ran at, recorded in each submission.json")
+    ap.add_argument("--mixed", metavar="TASK_ID", help="a task that admits mixtures: write its baseline")
+    ap.add_argument("--workers", type=int, default=1, help="with --mixed or --rebuild: processes for the mixtures")
     ap.add_argument("--rebuild", nargs="*", metavar="SUBMISSION_ID",
                     help="rebuild baselines from their recipes and compare; default all")
     ap.add_argument("--write", action="store_true",
@@ -1669,7 +1948,9 @@ def main():
     if args.order and not (args.family or args.certified):
         ap.error("--order needs --family or --certified")
     if args.rebuild is not None:
-        rebuild(args.rebuild, write=args.write)
+        rebuild(args.rebuild, write=args.write, workers=args.workers)
+    elif args.mixed:
+        run_mixed(args.mixed, args.source_revision, args.workers)
     elif args.layered:
         run_layered(args.layered, args.grouping or (LAYERED, PAIRED), args.source_revision)
     elif args.certified:
