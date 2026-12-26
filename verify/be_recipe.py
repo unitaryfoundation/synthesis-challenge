@@ -340,14 +340,12 @@ def data_shapes(layout):
 
 
 def pack(values, bits):
-    """Unsigned integers of `bits` bits, most significant first, as standard base64 of the bytes."""
-    total = 0
-    for v in values:
-        assert 0 <= v < 1 << bits
-        total = total << bits | v
-    size = -(-len(values) * bits // 8)
-    total <<= size * 8 - len(values) * bits
-    return base64.b64encode(total.to_bytes(size, "big")).decode()
+    """Unsigned integers of `bits` bits, most significant first, as standard base64 of the bytes (spare bits 0)."""
+    v = np.asarray(values, dtype=np.uint64)
+    assert bits <= 63 and (v < np.uint64(1) << np.uint64(bits)).all()
+    shifts = np.arange(bits - 1, -1, -1, dtype=np.uint64)
+    flat = ((v[:, None] >> shifts) & np.uint64(1)).astype(np.uint8).ravel()
+    return base64.b64encode(np.packbits(flat).tobytes()).decode()
 
 
 def unpack(text, count, bits, what):
@@ -357,12 +355,11 @@ def unpack(text, count, bits, what):
         raise Refused(f"{what}: not base64") from None
     need(base64.b64encode(raw).decode() == text, f"{what}: not in canonical base64")
     need(len(raw) == -(-count * bits // 8), f"{what}: {len(raw)} bytes, not {-(-count * bits // 8)}")
-    total = int.from_bytes(raw, "big")
-    spare = len(raw) * 8 - count * bits
-    need(total & ((1 << spare) - 1) == 0, f"{what}: padding bits are not 0")
-    total >>= spare
-    mask = (1 << bits) - 1
-    return [(total >> (bits * (count - 1 - i))) & mask for i in range(count)]
+    flat = np.unpackbits(np.frombuffer(raw, dtype=np.uint8))
+    need(not flat[count * bits:].any(), f"{what}: padding bits are not 0")
+    shifts = np.arange(bits - 1, -1, -1, dtype=np.uint64)
+    m = flat[:count * bits].reshape(count, bits).astype(np.uint64)
+    return [int(x) for x in (m << shifts).sum(axis=1, dtype=np.uint64)]
 
 
 def check_layout(layout, system_qubits):
