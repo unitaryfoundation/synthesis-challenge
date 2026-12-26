@@ -70,7 +70,7 @@ The baselines of the v0.1 tasks are second-order Trotter circuits with gridsynth
 
 ## Proposed tasks
 
-These tasks and families are not on the board: each was proposed by a pilot whose verdict was go, and none is in `suite/suite.json` yet, so nobody can enter one. Each has an issue labelled [`task-proposal`](https://github.com/unitaryfoundation/synthesis-challenge/labels/task-proposal), opened when its pilot came out go. A row leaves this table when the suite change lands, and the task joins the tables above, or when the maintainer declines the proposal, with the reason on its issue.
+These tasks and families are not on the board: each was proposed by a pilot whose verdict was go, and none is in `suite/suite.json` yet, so nobody can enter one. Each has an issue labelled [`task-proposal`](https://github.com/unitaryfoundation/synthesis-challenge/labels/task-proposal). A row leaves this table when the suite change lands, and the task joins the tables above, or when the maintainer declines the proposal, with the reason on its issue.
 
 | Proposal | Issue | Pilot fieldnote | Status |
 | --- | --- | --- | --- |
