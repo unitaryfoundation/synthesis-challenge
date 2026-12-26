@@ -227,7 +227,7 @@ The cheapest mixtures make the mean exact: the elements' errors cancel on averag
 
 ### Entries for a block-encoding task
 
-No block-encoding task is open yet; [the README](README.md#the-block-encoding-track) states the track's rules. An entry there is a circuit U whose block ⟨0|U|0⟩ encodes (H + shift) / α, and `circuit.txt` reads:
+No block-encoding task is open yet; [the README](README.md#the-block-encoding-track) states the track's rules. An entry there is a circuit U whose block ⟨0|U|0⟩ encodes (H + shift) / α. As a gate list, `circuit.txt` reads:
 
 ```text
 synthesis-block-encoding 1
@@ -247,7 +247,7 @@ ANDDG 0 1 12
 - **The header:** the task, the number of qubits, the declaration as one line of JSON, then the roles. `block` lists the qubits whose |0⟩ defines the block, `system` lists system qubit i of the Hamiltonian in place i, and `pg` lists the phase gradient register, top bit first, or nothing. Every other qubit is work, and must start and end in 0.
 - **The declaration**, under [`schemas/block_encoding_declaration.schema.json`](schemas/block_encoding_declaration.schema.json):
   - `alpha`, the normalisation.
-  - `family` and `parameters`, labels for the board that are never checked or ranked.
+  - `family`, a label of lowercase words joined by hyphens, and `parameters`, numbers for the board. Neither is checked or ranked.
   - `shift`, if any: `f` = [f₀, f₁, f₂] with `f_at_electrons` = f(N₀), and optionally `o` = {`one_body`: ξ, `constant`: κ} for O = Σ ξ_pq E_pq + κ.
   - α and the shift enter the check, so a wrong value fails it.
 - **Operations,** one per line:
@@ -256,10 +256,28 @@ ANDDG 0 1 12
   - The marks: `BEGIN` and `END` around a rotation on one system qubit, `SCOPE <q> ...` and `ENDSCOPE` around the part that touches the system, read off those qubits, and `COMPARE <coin> ... / <limit> ... / <flag>` and `ENDCOMPARE` around an inequality test of a uniform coin. `REFLECT <q> ...` and `ENDREFLECT` go around H on those qubits, a reflection about 0, and H again.
   - A mark is a hint: what the marked gates do is recomputed, so a wrong mark only costs a refusal or a looser bound.
 - **Qubits** are plain indices, up to the task's `max_qubits`. The grammar is strict: ASCII, LF line endings, one space between fields, no blank lines or comments.
-- **The check:** ‖α ⟨0|U|0⟩ − (H + shift)‖ and the leakage are both at most the task's δ. [`verify/block_encoding.py`](verify/block_encoding.py) states the proof.
+- **The check:** ‖α ⟨0|U|0⟩ − (H + shift)‖ and the leakage are both at most the task's δ, with a proven allowance for rounding, and a pass is rechecked in mpmath. [`verify/block_encoding.py`](verify/block_encoding.py) states the proof.
 - **What is ranked:** α × T per use, logical qubits and T-depth, on the expanded circuit. The words that prepare and unprepare the phase gradient state, one-qubit gates on `pg` outside a `BEGIN` block, are left out and reported apart.
 
 The circuit builders of [`spikes/double_factorization.py`](spikes/double_factorization.py) write circuits with these marks, and `block_encoding.dumps` writes the file from them.
+
+**A recipe instead of a gate list.** A large entry, such as FeMoco, would be of the order of 10⁸ lines as a gate list. It can give a recipe instead, which the verifier builds into the gate list above and then counts and checks as one:
+
+```text
+synthesis-block-encoding-recipe 1
+task <task id>
+declare {"alpha":...,"family":"reflected-double-factorization","parameters":{},"shift":{...}}
+layout {"angle_bits":25,"bases":1168,"basis_bits":28,"builder":"reflected-df-one-orbital-1","gradient":[...],"inner_coin_bits":19,"lookups":{"angles":[8,"clean"],"inner":[6,"clean"],"outer":[4,"clean"]},"orbitals":54,"outer_coin_bits":17}
+data outer_alt <count> <bits> <base64>
+...
+data basis <count> <bits> <base64>
+```
+
+- **The builder** is one the verifier knows. Today there is one, `reflected-df-one-orbital-1`: double factorization with the reflection, one orbital rotated at a time, lean, with select-swap lookups. [`verify/be_recipe.py`](verify/be_recipe.py) states what each array holds.
+- **The data** are packed unsigned integers, most significant bit first, in standard base64. The arrays are `outer_alt`, `outer_keep`, `inner_alt`, `inner_keep`, `coef_negative`, `active`, `factor_negative` and `basis`, in that order, each with the count and bit width the layout implies.
+- **The bases** are each factor's Givens angles at `basis_bits`. The verifier rebuilds every label's angles from them and quantises them to `angle_bits`, so the file stays small: about 8.1 MB for FeMoco at 28 basis bits, under the 8 MiB cap.
+- **Nothing in it is trusted:** a wrong table, sign or basis builds a circuit whose block is not (H + shift) / α, and the check fails it. The receipt records the SHA-256 of the gate list the verifier built.
+- **The writer** of [`spikes/be_recipe_writer.py`](spikes/be_recipe_writer.py) makes a recipe from integrals, as an entrant's own tool would.
 
 ## 4. Check it locally
 

@@ -23,8 +23,31 @@ marks that say where to look. Nothing the entrant declares is taken on trust:
   is covered by the file's SHA-256. alpha and the shift enter the bound, so a wrong one fails the
   check; the family and its parameters are descriptive and never enter a verdict or a figure.
 
-What is not yet proven: the rounding allowance of the doubles (`rounding`) is a generous count of
-operations, not a machine-checked bound; see the README's block-encoding section.
+- **A recipe** (`verify/be_recipe.py`) is turned into such a gate list by the verifier itself, and then
+  judged exactly as one.
+
+ROUNDING. The bound is proven for the doubles the check computes in, given IEEE binary64 arithmetic with
+round to nearest (unit u = 2^-53), a correctly rounded sqrt, and libm's cos and sin within one ulp.
+Every other function's accuracy, LAPACK's SVD included, is not assumed. Three parts:
+
+- The derivation. Each derived operator carries a bound on its norm, on the l1 norm of its stored
+  coefficients and on the norm of its error (`Poly`, `Fermion`): a basis rotation's Frobenius error
+  (`Rotations.matrix`), what that error does to a rotated monomial, and the roundings of each tensor
+  contraction, product and sum, counted as Higham's gamma_k against the l1 norm of what is summed
+  (`MajoranaForm.rotated`, `FermionForm.rotated`, `_added`, `_product_bounds`). The weights add gamma_Kw
+  of the block's norm (`certify`). Every monomial is an operator of norm at most 1, so an l1 error of
+  the coefficients bounds an error in norm.
+- The comparison. Every norm is bounded a posteriori from the stored numbers: a factorization from
+  LAPACK is used as it comes, and what it leaves out, the residual, is computed with its own rounding
+  bound and added (`trace_norm_ub`, `spectral_ub`, `product_ub`). Sums of nonnegative numbers are taken
+  with math.fsum, exactly rounded, and raised by a few u (`FloatSums`). The rounding of the target and of
+  the differences is added (`_final`, `fermion_distance`).
+- The words and the gradient state: their 2x2 products and overlaps, with the error of each gate
+  (`word_block`, `gradient_words`).
+
+A SECOND SAFEGUARD. When the bound in doubles passes, every reduction of the final comparison is done
+again from the same stored numbers in mpmath at 128 bits (`MpSums`), and the entry passes only if that
+bound is within delta too.
 
 The rest of this docstring is the proof the check follows, as developed in
 `spikes/select_rotations.py` (`fieldnotes/2026-12-23-v03-select-basis-rotations.md` and
@@ -133,6 +156,38 @@ class Refused(ValueError):
 def need(ok, why):
     if not ok:
         raise Refused(why)
+
+
+# --- rounding: IEEE binary64, round to nearest ---
+
+UNIT = 2.0 ** -53  # the unit roundoff u
+
+
+def gamma(k):
+    """Higham's gamma_k = k u / (1 - k u): the relative error of k roundings in a row (Higham, 2nd ed., 3.1)."""
+    need(k * UNIT < 0.01, "too many roundings for the error analysis")
+    return k * UNIT / (1 - k * UNIT)
+
+
+def up(x, k=4):
+    """x, a computed sum or product of at most k nonnegative roundings, raised to bound the exact value."""
+    return float(x) * (1 + gamma(k + 2))
+
+
+class Basis:
+    """A computed rotation matrix m and a bound err on the Frobenius norm of its error."""
+    __slots__ = ("m", "err")
+
+    def __init__(self, m, err):
+        self.m, self.err = m, err
+
+
+class Poly(dict):
+    """A polynomial {mask: coefficient} in the Majorana operators, with the bounds of `Fermion`."""
+
+    def __init__(self, *a, nrm=0.0, L=0.0, err=0.0):
+        super().__init__(*a)
+        self.nrm, self.L, self.err = nrm, L, err
 
 
 def qubits_of(op):
@@ -480,7 +535,10 @@ def word_block(gates, q, bits, k, where):
             else:
                 raise Refused(f"{where}: {name} on {qs} does not belong in a word on qubit {q}")
         a, b = np.angle(V[0, 0]), np.angle(V[1, 1])
-        dist = np.linalg.norm(V - np.diag(np.exp([1j * a, 1j * b])), 2)
+        # The 2x2 product is off by at most 8 u per entry and per gate (unitary factors), the diagonal by 8 u,
+        # and the norm is raised from the Frobenius norm of the difference, which bounds it.
+        D = V - np.diag(np.exp([1j * a, 1j * b]))
+        dist = up(math.sqrt(math.fsum((np.abs(D) ** 2).ravel().tolist())), 8) + 16 * UNIT * (len(gates) + 2)
         out.append((b - a, (a + b) / 2, float(dist)))
     return tuple(np.array(c)[group] for c in zip(*out))
 
@@ -609,6 +667,7 @@ class Rotations:
         self.phase = np.zeros(1 << k)
         self.dist = np.zeros(1 << k)
         self.count = 0
+        self.float_merges = 0  # sums of float angles, each a rounding of its own
 
     def push(self, pauli, r, theta, where):
         """exp(i pi r P / unit) exp(-i theta P / 2)."""
@@ -631,6 +690,7 @@ class Rotations:
             if not {a, b} & {c, d} or not (moves & ((r0 != 0) | (theta0 != 0))).any():
                 continue
             if (a, b) == (c, d):
+                self.float_merges += bool(theta.any() and theta0.any())
                 r, theta, at = r + r0, theta + theta0, i
             break
         # A full turn is -1, exactly for the integers and up to the residue for the floats.
@@ -654,23 +714,37 @@ class Rotations:
         return np.stack([theta - 2 * math.pi * r / self.unit for _, _, r, theta in self.stack], axis=1)
 
     def matrix(self, angles):
-        """O with F^dag g_a F = sum_b O[a, b] g_b for F the product so far."""
+        """O with F^dag g_a F = sum_b O[a, b] g_b for F the product so far, as a `Basis`.
+
+        Its error: each angle t = theta - 2 pi r / unit is off by at most 4 u (2 |t| + 4 pi) (1 + m), as
+        |theta| <= |t| + 4 pi, a word's angle from np.angle is within 8 pi u, and each of the m sums of
+        float angles in this scope rounds once more; cos and sin are within 2 u of the exact values (libm within one ulp); a step on
+        two rows of norm sqrt(2) adds at most sqrt(2) (|dt| + 4 u + gamma_2 sqrt(2)) in Frobenius norm,
+        since the exact steps are orthogonal and keep earlier errors as they are. The sum, raised by 2%
+        for the second-order terms, bounds ||O - O_exact||_F while it stays below 0.01.
+        """
         O = np.eye(2 * self.n)
+        err = 0.0
         for (a, b, _, _), t in zip(self.stack, angles):
             c, s = math.cos(t), math.sin(t)
             O[[a, b]] = np.array([[c, s], [-s, c]]) @ O[[a, b]]
-        return O
+            dt = 4 * UNIT * (2 * abs(t) + 4 * math.pi) * (1 + self.float_merges)
+            err += math.sqrt(2) * (dt + 4 * UNIT + math.sqrt(2) * gamma(2))
+        err *= 1.02
+        need(err < 0.01, "a basis rotation too long for the error analysis")
+        return Basis(O, err)
 
 
-def rotate(poly, O):
+def rotate(poly, basis):
     """{mask: coefficient} with every g_a replaced by sum_b O[a, b] g_b. Degree at most MAX_DEGREE.
 
     The rows of O are orthonormal, so products with a repeated operator cancel and only
-    the antisymmetric part is left.
+    the antisymmetric part is left. The bounds are set by `MajoranaForm.rotated`.
     """
+    O = basis.m
     if (O == np.eye(len(O))).all():
-        return poly
-    size, out = len(O), {}
+        return Poly(poly)
+    size, out = len(O), Poly()
     by_degree = {}
     for mask, c in poly.items():
         by_degree.setdefault(mask.bit_count(), []).append((mask, c))
@@ -701,7 +775,7 @@ def rotate(poly, O):
 
 def multiply(p, q):
     """Product of two polynomials in the Majorana operators."""
-    out = {}
+    out = Poly()
     for m1, c1 in p.items():
         for m2, c2 in q.items():
             swaps, m = 0, m1 >> 1
@@ -902,13 +976,13 @@ class Scope:
                 form.add_into(total, form.rotated(it, self.matrix(place, angles)))
             return total
         need(form.majorana, "Paulis at more than one place need the Majorana form")
-        total = {}
+        total = form.zero()
         for j in used.tolist():
-            poly = {0: 1.0}
+            poly = form.scalar(1.0)
             for place in self.places:
                 p = (_ints(place[2][0], [j])[0], _ints(place[2][1], [j])[0], int(place[2][2][j]))
                 if p[:2] != (0, 0) or p[2] % 4:
-                    poly = multiply(rotate(pauli_poly({p: 1.0}, self.n), self.matrix(place, place[1][j])), poly)
+                    poly = form.product(form.rotated({p: 1.0}, self.matrix(place, place[1][j])), poly)
             form.add_into(total, poly, complex(weights[j]))
         return total
 
@@ -923,22 +997,59 @@ class MajoranaForm:
         self.n = n
 
     def zero(self):
-        return {}
+        return Poly()
 
     def scalar(self, c):
-        return {0: c}
+        return Poly({0: c}, nrm=abs(c), L=abs(c), err=UNIT * abs(c))
 
     def add_into(self, total, part, scale=1.0):
         for m, c in part.items():
             total[m] = total.get(m, 0) + scale * c
-        return total
+        return _added(total, part, scale)
 
-    def rotated(self, items, O):
-        poly = pauli_poly(items, self.n)
-        return poly if O is None else rotate(poly, O)
+    def rotated(self, items, basis):
+        """sum w F^dag P F. Bounds, with S = sum |w| and rho = sqrt(2n) (1 + e) the largest l1 norm of a row:
+
+        each g_a goes to a row of O, of l1 norm at most sqrt(2n) exactly and rho computed, so a monomial
+        of degree d has l1 norm at most rho^d after antisymmetrising; an error e in O changes it by at
+        most d sqrt(2n) e rho^(d-1); its tensor contractions and antisymmetrising sum at most
+        2 n d + d! + 4 roundings. Each monomial is a Pauli operator, of norm 1.
+        """
+        poly = Poly(pauli_poly(items, self.n))
+        S = math.fsum(abs(w) for w in items.values()) * (1 + gamma(len(items) + 2))
+        if basis is None:
+            poly.nrm, poly.L, poly.err = S, S, gamma(4) * S
+            return poly
+        d = max((m.bit_count() for m in poly), default=0)
+        size = 2 * self.n
+        rho = math.sqrt(size) * (1 + basis.err)
+        out = rotate(poly, basis)
+        out.nrm, out.L = S, S * rho ** d
+        out.err = S * (d * math.sqrt(size) * basis.err * rho ** max(d - 1, 0) + gamma(size * d + 32) * rho ** d)
+        return out
 
     def product(self, a, b):
-        return multiply(a, b)
+        out = multiply(a, b)
+        return _product_bounds(out, a, b, gamma(len(a) * len(b) + 4))
+
+
+def _added(total, part, scale):
+    """The bounds of total += scale part: each coefficient add rounds once, by at most u times the new l1 norm."""
+    if not hasattr(total, "err"):  # a plain polynomial, such as a target's: no bounds are kept
+        return total
+    s = abs(scale)
+    total.nrm += s * getattr(part, "nrm", 0.0)
+    total.L += s * getattr(part, "L", 0.0) * (1 + 2 * UNIT)
+    total.err += s * getattr(part, "err", 0.0) + 2 * UNIT * total.L
+    return total
+
+
+def _product_bounds(out, a, b, g, c=1.0):
+    """||AB - A'B'|| <= e_a (|B| + e_b) + |A| e_b, plus the rounding of the product's coefficients."""
+    out.nrm = a.nrm * b.nrm
+    out.L = c * a.L * b.L * (1 + g)
+    out.err = a.err * (b.nrm + b.err) + a.nrm * b.err + g * c * a.L * b.L
+    return out
 
 
 class Fermion:
@@ -953,6 +1064,9 @@ class Fermion:
         self.c = c
         self.h = np.zeros((N, N), dtype=complex) if h is None else h
         self.X = {} if X is None else X
+        # For a derived operator: a bound on its norm, on the l1 norm of its coefficients, and on the
+        # norm of the difference between the operator its coefficients give and the exact one.
+        self.nrm = self.L = self.err = 0.0
 
     def trace(self):
         """tr(op) / 2^N."""
@@ -979,7 +1093,10 @@ class FermionForm:
         return Fermion(self.N)
 
     def scalar(self, c):
-        return Fermion(self.N, c)
+        out = Fermion(self.N, c)
+        out.nrm = out.L = abs(c)
+        out.err = UNIT * abs(c)
+        return out
 
     def add_into(self, total, part, scale=1.0):
         total.c += scale * part.c
@@ -991,22 +1108,30 @@ class FermionForm:
                 total.X[key] += scale * X
             else:
                 total.X[key] = scale * X
-        return total
+        return _added(total, part, scale)
 
-    def orbital_rotation(self, O):
+    def orbital_rotation(self, basis):
         """R with F^dag a_i F = sum_j R[i, j] a_j, from O with F^dag g_a F = sum_b O[a, b] g_b."""
-        if O is None:
+        if basis is None:
             return np.eye(self.N)
+        O = basis.m
         R = O[0::2, 0::2]
         need((O[1::2, 1::2] == R).all() and not O[0::2, 1::2].any() and not O[1::2, 0::2].any(),
              "a rotation does not conserve the number of electrons, which the fermion form needs")
         _spin_blocks(R, "a rotation")
         return R
 
-    def rotated(self, items, O):
-        """F^dag (sum of Z strings) F for an orbital rotation F."""
+    def rotated(self, items, basis):
+        """F^dag (sum of Z strings) F for an orbital rotation F.
+
+        Bounds, with S = sum |w| and rho = sqrt(n) (1 + e): a row of R has n entries, one spin, so its l1
+        norm is at most sqrt(n) exactly and rho computed. The constant takes at most S, the one-body part
+        4 S rho^2 and the two-body part 4 S rho^4. An error e in R changes them by at most 2 sqrt(n) e rho
+        and 4 sqrt(n) e rho^3 per unit, and their products and sums take at most 2 n + 8 roundings. Each
+        monomial a^dag a or a^dag a^dag a a has norm at most 1, and each item, a rotated Z string, norm 1.
+        """
         N, n = self.N, self.N // 2
-        R = self.orbital_rotation(O)
+        R = self.orbital_rotation(basis)
         c0, lin, quad = 0, np.zeros(N, dtype=complex), np.zeros((N, N), dtype=complex)
         for (x, z, k), w in items.items():
             need(x == 0, "the fermion form takes only Z strings at a rotated place")
@@ -1033,6 +1158,12 @@ class FermionForm:
                         C = C.real if real else C
                         # n_i n_j, i != j, rotated: sum R_ia R_ib R_jc R_jd a_a^dag a_c^dag a_d a_b, exactly.
                         out.X[s, t] = (M[s].T @ C @ M[t]).reshape(n, n, n, n)
+        S = math.fsum(abs(w) for w in items.values()) * (1 + gamma(len(items) + 2))
+        e = 0.0 if basis is None else basis.err
+        rho = math.sqrt(n) * (1 + e)
+        out.nrm, out.L = S, S * (1 + 4 * rho ** 2 + 4 * rho ** 4)
+        out.err = S * (8 * math.sqrt(n) * e * rho + 16 * math.sqrt(n) * e * rho ** 3
+                       + gamma(2 * N + 8) * (1 + 4 * rho ** 2 + 4 * rho ** 4))
         return out
 
     def product(self, a, b):
@@ -1044,25 +1175,152 @@ class FermionForm:
             for t in (0, 1):
                 X = np.multiply.outer(A[s], B[t])
                 out.X[s, t] = X.real if not X.imag.any() else X
-        return out
+        # The coefficients: c c', c h' + c' h, h h' (N terms each) and four outer products, of l1 norm
+        # at most 6 L L' in all.
+        return _product_bounds(out, a, b, gamma(self.N + 4), 6.0)
 
 
-def _centred(u):
+class FloatSums:
+    """Reductions in doubles, each raised so that it bounds the exact value of the stored numbers."""
+    name = "doubles"
+
+    @staticmethod
+    def lift(x):
+        return float(x)
+
+    @staticmethod
+    def abs_sum(a):
+        a = np.asarray(a).ravel()
+        return up(math.fsum(np.abs(a).tolist()), 4) if a.size else 0.0  # |complex| within 2 u; fsum exact-rounded
+
+    @staticmethod
+    def fro(a):
+        a = np.asarray(a).ravel()
+        return up(math.sqrt(math.fsum((np.abs(a) ** 2).tolist())), 8) if a.size else 0.0
+
+    @staticmethod
+    def sum(xs):
+        xs = list(xs)
+        return up(math.fsum(xs), 4) if xs else 0.0
+
+    @staticmethod
+    def raise_(x, k):
+        return up(x, k)
+
+    sqrt = staticmethod(math.sqrt)
+
+
+class MpSums:
+    """The same reductions in mpmath at 128 bits, from the same stored doubles: the second safeguard."""
+    name = "mpmath"
+
+    def __init__(self):
+        from mpmath.ctx_mp import MPContext
+        self.m = MPContext()
+        self.m.prec = 128
+
+    def lift(self, x):
+        return self.m.mpf(float(x))
+
+    def abs_sum(self, a):
+        a = np.asarray(a).ravel()
+        if np.iscomplexobj(a):  # |z| in doubles is within 2 u of the exact modulus, so raise it by 4 u
+            return self.m.fsum(np.abs(a).tolist()) * (1 + self.m.mpf(2) ** -50)
+        return self.m.fsum(a.tolist(), absolute=True)
+
+    def fro(self, a):
+        a = np.asarray(a).ravel()
+        if np.iscomplexobj(a):
+            return self.m.sqrt(self.m.fsum(a.real.tolist(), squared=True) + self.m.fsum(a.imag.tolist(), squared=True))
+        return self.m.sqrt(self.m.fsum(a.tolist(), squared=True))
+
+    def sum(self, xs):
+        return self.m.fsum(xs)
+
+    def raise_(self, x, k):
+        return x * (1 + self.m.mpf(2) ** -120)
+
+    def sqrt(self, x):
+        return self.m.sqrt(x)
+
+
+def _residual(Mx, U, s, Vh):
+    """R = Mx - U diag(s) Vh in doubles, and the shadow |Mx| + |U| diag(s) |Vh|: |R_exact - R| <= gamma_(k+2) shadow."""
+    return Mx - (U * s) @ Vh, np.abs(Mx) + (np.abs(U) * s) @ np.abs(Vh)
+
+
+def trace_norm_ub(Mx, R=FloatSums):
+    """An upper bound on the trace norm of the stored matrix Mx, valid whatever the accuracy of its SVD.
+
+    With the computed U, s, Vh: Mx = sum_i s_i u_i v_i^H + Res exactly, so ||Mx||_* <= sum_i s_i |u_i| |v_i|
+    + ||Res||_* and ||Res||_* <= sqrt(r) ||Res||_F; Res is computed with the error of `_residual`.
+    """
+    Mx = np.asarray(Mx)
+    if not Mx.any():
+        return R.lift(0)
+    U, s, Vh = np.linalg.svd(Mx)
+    k = len(s)
+    res, shadow = _residual(Mx, U[:, :k], s, Vh[:k])
+    factored = R.sum(R.lift(x) * R.fro(U[:, i]) * R.fro(Vh[i]) for i, x in enumerate(s.tolist()))
+    rest = R.fro(res) + R.lift(gamma(k + 2)) * R.fro(shadow) * R.lift(1 + gamma(k + 2))
+    return R.raise_(factored + R.sqrt(R.lift(min(Mx.shape))) * rest, 8)
+
+
+def spectral_ub(Mx, R=FloatSums):
+    """An upper bound on the spectral norm of the stored matrix Mx, valid whatever the accuracy of its SVD.
+
+    ||U diag(s) Vh|| <= s_max ||U|| ||Vh||, ||U||^2 <= 1 + ||U^H U - I||_F, and the residual by its Frobenius norm.
+    """
+    Mx = np.asarray(Mx)
+    if not Mx.any():
+        return R.lift(0)
+    U, s, Vh = np.linalg.svd(Mx)
+    k = len(s)
+    U, Vh = U[:, :k], Vh[:k]
+    res, shadow = _residual(Mx, U, s, Vh)
+
+    def defect(Q):
+        G = Q.conj().T @ Q
+        return R.fro(G - np.eye(len(G))) + R.lift(gamma(len(Q) + 2)) * R.fro(np.abs(Q).T @ np.abs(Q)) + R.lift(UNIT)
+    top = R.lift(s[0]) * R.sqrt((1 + defect(U)) * (1 + defect(Vh.conj().T)))
+    rest = R.fro(res) + R.lift(gamma(k + 2)) * R.fro(shadow) * R.lift(1 + gamma(k + 2))
+    return R.raise_(top + rest, 8)
+
+
+def centred_ub(u, R=FloatSums):
     """A bound on ||sum u_ab (a_a^dag a_b - delta_ab / 2)||: half the trace norms of its Hermitian parts.
 
-    For Hermitian u it is sum_k eps_k (n_k - 1/2), of norm sum |eps_k| / 2.
+    For Hermitian h it is sum_k eps_k (n_k - 1/2), of norm sum |eps_k| / 2 = ||h||_* / 2. Forming h = (u + u^H) / 2
+    and k = (u - u^H) / 2i rounds once per entry, by at most u (|u| + |u^H|) / 2, which the trace norm sees as at
+    most sqrt(n) times its Frobenius norm.
     """
     h, k = (u + u.conj().T) / 2, (u - u.conj().T) / 2j
-    return float(np.linalg.svd(h, compute_uv=False).sum() + np.linalg.svd(k, compute_uv=False).sum()) / 2
+    form = R.lift(UNIT) * R.sqrt(R.lift(len(u))) * R.fro(np.abs(u) + np.abs(u.conj().T))
+    return R.raise_((trace_norm_ub(h, R) + trace_norm_ub(k, R)) / 2 + form, 4)
 
 
-def _product_bound(M, n):
-    """A bound on ||sum M[(a, b), (c, d)] A_ab B_cd|| for centred one-body A and B (`_centred` for each factor)."""
-    U, sv, Vt = np.linalg.svd(M)
-    big = sv > sv[0] * 1e-13 if len(sv) and sv[0] > 0 else np.zeros(len(sv), dtype=bool)
-    # Small singular values: ||sum u_ab A_ab|| <= sqrt(n) for a unit u, so n per term.
-    return float(sum(s * _centred(U[:, k].reshape(n, n)) * _centred(Vt[k].reshape(n, n))
-                     for k, s in zip(np.flatnonzero(big), sv[big]))) + float(sv[~big].sum() * n)
+def product_ub(Mx, n, R=FloatSums):
+    """A bound on ||sum M[(a, b), (c, d)] A_ab B_cd|| for centred one-body A and B, whatever the SVD's accuracy.
+
+    With the computed singular triples of the large singular values, M = sum_k s_k u_k v_k^T + Res exactly. Each
+    term is bounded by s_k `centred_ub`(u_k) `centred_ub`(v_k); each A_ab B_cd has norm at most 1, so the
+    residual adds at most sum |Res|, computed with the error of `_residual`.
+    """
+    if not Mx.any():
+        return R.lift(0)
+    U, sv, Vt = np.linalg.svd(Mx)
+    big = np.flatnonzero(sv > sv[0] * 1e-13)
+    Ub, sb, Vb = U[:, big], sv[big], Vt[big]
+    res, shadow = _residual(Mx, Ub, sb, Vb)
+    factored = R.sum(R.lift(s) * centred_ub(Ub[:, i].reshape(n, n), R) * centred_ub(Vb[i].reshape(n, n), R)
+                     for i, s in enumerate(sb.tolist()))
+    rest = R.abs_sum(res) + R.lift(gamma(len(big) + 2)) * R.abs_sum(shadow) * R.lift(1 + gamma(len(big) + 2))
+    return R.raise_(factored + rest, 4)
+
+
+def l1(op, R=FloatSums):
+    """The l1 norm of a fermion operator's stored coefficients, an upper bound on its norm."""
+    return R.raise_(abs(R.lift(abs(op.c))) + R.abs_sum(op.h) + R.sum(R.abs_sum(X) for X in op.X.values()), 4)
 
 
 def _blocks(a, b):
@@ -1099,28 +1357,38 @@ def centred_parts(op):
     return c, h, Q, M
 
 
-def fermion_distance(a, b):
-    """A bound on ||a - b||, from coefficients made unique, so equal operators give exactly 0.
+def fermion_distance(a, b, R=FloatSums):
+    """An upper bound on ||a - b|| for the stored coefficients of a and b, from coefficients made unique.
 
     The smaller of two valid bounds: the sum of |coefficient| over normal-ordered monomials
     (two-body ones antisymmetrised), each of norm at most 1; and the form of `centred_parts`, with
-    products bounded by a singular value decomposition over the pairs and one-body parts by `_centred`.
-    A Z string is a product of centred operators, so the second fits the errors of these circuits.
+    products bounded by `product_ub` and one-body parts by `centred_ub`. A Z string is a product of
+    centred operators, so the second fits the errors of these circuits. The rounding of the difference,
+    of the antisymmetrising and of `centred_parts` is added: at most gamma_(n^2 + 8) times 8 l1(a - b), plus
+    u (l1(a) + l1(b)) for the difference itself (`centred_parts` sums at most n^2 + 4 coefficients into each of
+    its outputs, with factors of at most 1, and each input enters outputs of total weight at most 8).
     """
     n = a.n
     dh, dc = a.h - b.h, a.c - b.c
     d = _blocks(a, b)
+    diff = Fermion(a.N, dc, dh, d)
     i = np.arange(n)
     below = (i[:, None, None, None] < i[None, None, :, None]) & (i[None, :, None, None] < i[None, None, None, :])
-    plain = abs(dc) + min(float(np.abs(dh).sum()), float(np.linalg.svd(dh, compute_uv=False).sum()))
+    size = R.lift(2 * UNIT) * (l1(a, R) + l1(b, R))
+    exact = R.lift(gamma(n * n + 8) * 8) * l1(diff, R)
+    plain = R.lift(abs(dc))
+    one = R.abs_sum(dh)
+    tn = trace_norm_ub(dh, R)
+    plain = plain + (one if one < tn else tn)
     for s in (0, 1):
-        plain += float(np.abs(_antisymmetrised(d[s, s])[below]).sum())
-    plain += float(np.abs(d[0, 1] + d[1, 0].transpose(2, 3, 0, 1)).sum())
-    c, h, Q, M = centred_parts(Fermion(a.N, dc, dh, d))
-    centred = abs(c) + _centred(h) + sum(_product_bound(q.reshape(n * n, n * n), n) for q in Q.values())
+        plain = plain + R.abs_sum(_antisymmetrised(d[s, s])[below])
+    plain = plain + R.abs_sum(d[0, 1] + d[1, 0].transpose(2, 3, 0, 1))
+    c, h, Q, M = centred_parts(diff)
+    centred = R.lift(abs(c)) + centred_ub(h, R) + R.sum(product_ub(q.reshape(n * n, n * n), n, R) for q in Q.values())
     if M.any():
-        centred += _product_bound(M.reshape(n * n, n * n), n)
-    return min(plain, centred)
+        centred = centred + product_ub(M.reshape(n * n, n * n), n, R)
+    best = plain if plain < centred else centred
+    return R.raise_(best + size + exact, 4), {"plain": plain, "centred": centred}
 
 
 def fermion_to_pauli(op):
@@ -1198,6 +1466,7 @@ def shift_operator(o, N, N0):
 def gradient_words(ops, pg, n_place):
     """Split off the one-qubit gates on pg before and after its blocks. Returns (s_in, s_out, overlap, rest)."""
     pgs, before, after, rest = set(pg), {q: np.eye(2) for q in pg}, {q: np.eye(2) for q in pg}, []
+    gates = {"before": 0, "after": 0}
     in_block, seen = False, set()
     for i, op in enumerate(ops):
         in_block = op[0] == "BEGIN" or (in_block and op[0] != "END")
@@ -1212,13 +1481,20 @@ def gradient_words(ops, pg, n_place):
         # A qubit's words split at the first block of the whole register.
         side = after if seen else before
         side[op[1]] = MAT[op[0]] @ side[op[1]]
+        gates["after" if seen else "before"] += 1
     into = out = 1.0
     b = len(pg)
     for i, q in enumerate(pg):  # pg[i] has place value 2^(b-1-i)
         ideal = np.array([1, np.exp(-2j * math.pi / (1 << (i + 1)))]) * SQ
         into *= np.vdot(ideal, before[q][:, 0])
         out *= after[q][0] @ ideal
-    s = [math.sqrt(max(0.0, 1 - abs(c) ** 2) + 1e-14) for c in (into, out)] if b else [0.0, 0.0]
+    # Rounding: each 2x2 product of unitaries is off by at most 8 u per entry and per gate, and the ideal
+    # state, the inner products and the product over qubits add 16 u per qubit; the moduli are at most 1.
+    # So |into - exact| <= e_in, and sqrt(1 - |into|^2) is raised by sqrt(2 e_in + 4 u) at most.
+    errs = [8 * UNIT * gates[k] + 16 * UNIT * (b + 1) for k in ("before", "after")]
+    s = [math.sqrt(max(0.0, 1 - abs(c) ** 2) + 2 * e + 4 * UNIT) * (1 + gamma(4))
+         for c, e in zip((into, out), errs)] if b else [0.0, 0.0]
+    gradient_words.overlap_error = sum(errs) + 4 * UNIT
     return s[0], s[1], into * out, rest
 
 
@@ -1590,17 +1866,6 @@ def reflected_operator(walk, form):
     return total
 
 
-def rounding(alpha, rotations, n, a_norm, strings):
-    """Allowance for doubles, in the units of A. A generous count of operations, not a machine-checked proof.
-
-    A product of R plane rotations of size 2n is off by at most about 8 R u in each row's
-    norm, with u = 2^-53, and an operator of degree 4 by four times that. The sums and the norm
-    add a few u per string and per dimension.
-    """
-    u = 2.0 ** -53
-    return 64 * u * ((rotations + 8 * n) * 4 * alpha + (strings + (1 << min(n, 10))) * (alpha + a_norm))
-
-
 def certify(circuit, terms, alpha, eps=None, dense_up_to=10, *, shift=None, labels="hints",
             adders="auto", form="auto", keep=False):
     """Bounds for the whole file. Raises Refused when the structure cannot be checked.
@@ -1678,44 +1943,101 @@ def certify(circuit, terms, alpha, eps=None, dense_up_to=10, *, shift=None, labe
         shift_value = f[0] + f[1] * N0 + f[2] * N0 ** 2
         need(abs(shift_value - shift["value"]) <= 1e-9 * (1 + abs(shift_value)), "the declared value is not f(N0)")
     derived = got
+    # Every weight is a product of at most `flags` + 2 exact integers and powers of 2, a phase and a sign,
+    # summed over at most 2^V labels: a relative error of at most gamma_Kw, with the phases' own error
+    # (at most 4 u per block and radian of phase). Each item is an operator of norm 1, so the weights move
+    # the block by at most gamma_Kw times its norm, three times over for the products of a reflection.
+    phase = max(float(np.abs(sc.rot.phase).max(initial=0.0)) for sc, _, _ in halves)
+    blocks = sum(sc.blocks for sc, _, _ in halves)
+    Kw = (1 << V) + 4 * R + 64 + int((blocks + 8) * (phase + 4))
+    E_w = 3 * gamma(Kw) * derived.nrm
+    E_D = derived.err
+    dist_ub = up(dist, (1 << V) + 8)
+    pg_error = abs(1 - overlap) + s_in * s_out + gradient_words.overlap_error if pg else 0.0
+    ctx = {"alpha": alpha, "eps": eps, "terms": terms, "shift": shift, "ns": ns, "F": F, "got": got,
+           "dense_up_to": dense_up_to, "N0": shift["electrons"] if shift is not None else None}
+    parts = _final(FloatSums, ctx)
+    allowance = alpha * (E_D + E_w)
+    bound = up(parts["operator"] + allowance + alpha * (dist_ub + pg_error), 8)
+    leak = up(alpha * (s_in + s_out), 4)
+    passed = None if eps is None else bound <= eps and leak <= eps
+    recheck = None
+    if passed:
+        # The second safeguard: every reduction of the final comparison again, in mpmath at 128 bits.
+        mp = MpSums()
+        mparts = _final(mp, ctx)
+        a_ = mp.lift(alpha)
+        mbound = mparts["operator"] + a_ * (mp.lift(E_D) + mp.lift(E_w)) + a_ * (mp.lift(dist_ub) + mp.lift(pg_error))
+        recheck = {"bound": float(mbound), "passed": bool(mbound <= mp.lift(eps))}
+        passed = recheck["passed"]
+    return {"bound": bound, "operator_error": parts["operator"], "operator_plain": parts["plain"],
+            "word_error": alpha * dist_ub, "word_error_worst_label": alpha * worst,
+            "pg_error": alpha * pg_error, "leakage": leak, "rounding": allowance + parts["rounding"],
+            "mpmath_recheck": recheck,
+            "blocks": blocks, "rotations": rotations,
+            "t_count": t_count(circuit["ops"]), "qubits": n, "labels": m,
+            "label_bits": V, "flags": R, "form": form, "reflection": None if reflect is None else reflect["s"],
+            "shift_value": shift_value, "passed": passed,
+            **({"derived": derived} if keep else {})}
+
+
+def _final(S, ctx):
+    """The final comparison ||alpha B - A||, reduced by S (`FloatSums`, or `MpSums` for the recheck).
+
+    Returns the operator bound (the comparison plus the rounding of A and of alpha B as stored), its plain
+    part, and that rounding. Rounding of the target: it is built from the task's numbers by sums of at most
+    K products of exact factors (powers of 2, 1j^k, signs), so its stored coefficients are within gamma_K of
+    its l1 norm: K = 64 N^4 + 64 through the Pauli strings of integrals, n^2 + 16 for the fermion form
+    (the trace and the shift), 16 for Pauli strings given as such.
+    """
+    alpha, terms, shift, ns, F, got = (ctx[k] for k in ("alpha", "terms", "shift", "ns", "F", "got"))
+    N0 = ctx["N0"]
+    a = S.lift(alpha)
     if F.majorana:
-        want = fermion_to_pauli(terms.fermion()) if isinstance(terms, Integrals) else string_terms(terms)
+        E_t = S.lift(0)
+        if isinstance(terms, Integrals):
+            op = terms.fermion()
+            want = fermion_to_pauli(op)
+            E_t = S.lift(gamma(64 * ns ** 4 + 64)) * l1(op, S)
+        else:
+            want = string_terms(terms)
         if shift is not None:
             for p, c in number_shift(shift["f"], ns, F).items():
                 want[p] = want.get(p, 0) + c
             if shift.get("o") is not None:
-                for p, c in fermion_to_pauli(shift_operator(shift["o"], ns, N0)).items():
+                op = shift_operator(shift["o"], ns, N0)
+                E_t = E_t + S.lift(gamma(64 * ns ** 4 + 64)) * l1(op, S)
+                for p, c in fermion_to_pauli(op).items():
                     want[p] = want.get(p, 0) + c
-        got = pauli_terms(got)
-        diff = {p: alpha * got.get(p, 0) - want.get(p, 0) for p in got.keys() | want.keys()}
-        pauli_norm = math.fsum(abs(c) for c in diff.values())
-        a_norm = math.fsum(abs(c) for c in want.values())
-        spectral = float(np.linalg.norm(dense(diff, ns), 2)) if ns <= dense_up_to else None
-        operator = pauli_norm if spectral is None else min(spectral, pauli_norm)
-        slack = rounding(alpha, rotations, ns, a_norm, len(diff))
-    else:
-        want = terms.fermion()
-        if shift is not None:
-            F.add_into(want, number_shift(shift["f"], ns, F))
-            if shift.get("o") is not None:
-                F.add_into(want, shift_operator(shift["o"], ns, N0))
-        scaled = F.zero()
-        F.add_into(scaled, got, alpha)
-        pauli_norm = operator = fermion_distance(scaled, want)
-        a_norm = fermion_distance(want, F.zero())
-        n_orb = ns // 2
-        slack = rounding(alpha, rotations, ns, a_norm, ns * ns + 4 * n_orb ** 4)
-    pg_error = abs(1 - overlap) + s_in * s_out if pg else 0.0
-    bound = operator + alpha * (dist + pg_error) + slack
-    leak = alpha * (s_in + s_out)
-    return {"bound": bound, "operator_error": operator, "operator_pauli_norm": pauli_norm,
-            "word_error": alpha * dist, "word_error_worst_label": alpha * worst,
-            "pg_error": alpha * pg_error, "leakage": leak, "rounding": slack,
-            "blocks": sum(sc.blocks for sc, _, _ in halves), "rotations": rotations,
-            "t_count": t_count(circuit["ops"]), "qubits": n, "labels": m,
-            "label_bits": V, "flags": R, "form": form, "reflection": None if reflect is None else reflect["s"],
-            "shift_value": shift_value, "passed": None if eps is None else bound <= eps and leak <= eps,
-            **({"derived": derived} if keep else {})}
+        g = pauli_terms(got)
+        keys = list(g.keys() | want.keys())
+        gv = np.array([g.get(k, 0) for k in keys], dtype=complex)
+        wv = np.array([want.get(k, 0) for k in keys], dtype=complex)
+        diff = alpha * gv - wv
+        # alpha g - w rounds twice per coefficient; the Pauli strings of the target are summed once more.
+        E_t = E_t + S.lift(gamma(16)) * S.abs_sum(wv)
+        E_c = S.lift(gamma(2)) * (a * S.abs_sum(gv) + S.abs_sum(wv))
+        plain = S.abs_sum(diff)
+        best = plain
+        if ns <= ctx["dense_up_to"]:
+            # Each string puts one entry in each row, so building the matrix moves its norm by at most gamma_m sum |c|.
+            spec = spectral_ub(dense(dict(zip(keys, diff)), ns), S) + S.lift(gamma(len(keys) + 4)) * plain
+            best = spec if spec < plain else plain
+        rounding = E_t + E_c
+        return {"operator": S.raise_(best + rounding, 4), "plain": plain, "rounding": float(rounding)}
+    want = terms.fermion()
+    if shift is not None:
+        F.add_into(want, number_shift(shift["f"], ns, F))
+        if shift.get("o") is not None:
+            F.add_into(want, shift_operator(shift["o"], ns, N0))
+    scaled = F.zero()
+    F.add_into(scaled, got, alpha)
+    n = ns // 2
+    E_t = S.lift(gamma(n * n + 16) * 4) * l1(want, S)
+    E_s = S.lift(UNIT) * l1(scaled, S)
+    dist, kinds = fermion_distance(scaled, want, S)
+    rounding = E_t + E_s
+    return {"operator": S.raise_(dist + rounding, 4), "plain": kinds["plain"], "rounding": float(rounding)}
 
 
 def verdict(circuit, terms, alpha, eps, **kw):
@@ -1746,8 +2068,7 @@ INDEX = r"(?:0|[1-9][0-9]{0,6})"
 MAX_FILE_BYTES = 8 * 1024 * 1024
 MAX_LINES = 1_000_000
 MAX_DECLARATION_BYTES = 256 * 1024
-FAMILIES = ("pauli-strings", "double-factorization", "reflected-double-factorization", "tensor-hypercontraction",
-            "other")
+MAX_FAMILY = 64  # characters of the family label; the schema gives its pattern
 
 
 def self_test():
@@ -1814,6 +2135,7 @@ def check_declaration(dec):
     problems = envelope_schema.errors(dec, envelope_schema.load("block_encoding_declaration.schema.json"))
     need(not problems, "declaration: " + "; ".join(problems))
     need(math.isfinite(dec["alpha"]) and dec["alpha"] > 0, "declaration: alpha must be a positive number")
+    need(len(dec["family"]) <= MAX_FAMILY, f"declaration: a family label has at most {MAX_FAMILY} characters")
     shift = dec.get("shift")
     if shift is not None:
         need(len(shift["f"]) == 3, "declaration: shift.f holds three coefficients, f0, f1 and f2")
@@ -1903,71 +2225,109 @@ def parse(text):
             "ops": ops}
 
 
+def op_line(op):
+    """The line of one operation in the grammar of `parse`."""
+    name = NAME_IN_FILE.get(op[0], op[0])
+    if op[0] == "COMPARE":
+        return f"COMPARE {' '.join(map(str, op[1]))} / {' '.join(map(str, op[2]))} / {op[3]}"
+    if op[0] in ("SCOPE", "REFLECT"):
+        return " ".join([name, *map(str, op[1])])
+    return " ".join([name, *map(str, op[1:])])
+
+
+def lines(task_id, circuit, declaration):
+    """The lines of the canonical text, one at a time."""
+    yield MAGIC
+    yield f"task {task_id}"
+    yield f"qubits {circuit['n']}"
+    yield "declare " + json.dumps(declaration, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    for key in ("block", "system", "pg"):
+        yield " ".join([key, *map(str, circuit[key])])
+    for op in circuit["ops"]:
+        yield op_line(op)
+
+
 def dumps(task_id, circuit, declaration):
     """The canonical text of a circuit (a dict of n, block, system, pg and ops) with its declaration."""
-    out = [MAGIC, f"task {task_id}", f"qubits {circuit['n']}",
-           "declare " + json.dumps(declaration, sort_keys=True, separators=(",", ":"), allow_nan=False)]
-    for key in ("block", "system", "pg"):
-        out.append(" ".join([key, *map(str, circuit[key])]))
-    for op in circuit["ops"]:
-        name = NAME_IN_FILE.get(op[0], op[0])
-        if op[0] == "COMPARE":
-            out.append(f"COMPARE {' '.join(map(str, op[1]))} / {' '.join(map(str, op[2]))} / {op[3]}")
-        elif op[0] in ("SCOPE", "REFLECT"):
-            out.append(" ".join([name, *map(str, op[1])]))
-        else:
-            out.append(" ".join([name, *map(str, op[1:])]))
-    return "\n".join(out) + "\n"
+    return "\n".join(lines(task_id, circuit, declaration)) + "\n"
 
 
-def resources(circuit):
-    """The figures of one use of U, on the expanded Clifford+T circuit.
+def built_sha256(task_id, circuit, declaration):
+    """The SHA-256 of the canonical gate-list text of a circuit, without holding the text."""
+    import hashlib
+    h = hashlib.sha256()
+    for line in lines(task_id, circuit, declaration):
+        h.update(line.encode() + b"\n")
+    return h.hexdigest()
+
+
+class Figures:
+    """The figures of one use of U, counted one operation at a time on the expanded Clifford+T circuit.
 
     The phase gradient state is prepared once and serves every use, so its words (the one-qubit gates
     on pg outside adder blocks, which `gradient_words` separates) are counted apart and left out of
     T per use and of T-depth. T-depth is the pinned rule of verify.count_resources: a T gate adds a layer
     on its qubit, a two-qubit gate aligns its two qubits.
     """
-    n, pg = circuit["n"], set(circuit["pg"])
-    in_block, word_ops = False, set()
-    for i, op in enumerate(circuit["ops"]):
-        in_block = op[0] == "BEGIN" or (in_block and op[0] != "END")
-        if pg & set(qubits_of(op)) and not in_block and op[0] in ONE_QUBIT:
-            word_ops.add(i)
-    t_use = t_grad = gates = ands = 0
-    depth = [0] * n
-    for i, op in enumerate(circuit["ops"]):
+
+    def __init__(self, pg):
+        self.pg, self.depth, self.in_block = set(pg), {}, False
+        self.t_use = self.t_grad = self.gates = self.ands = self.ops = 0
+
+    def add(self, op):
+        self.ops += 1
+        self.in_block = op[0] == "BEGIN" or (self.in_block and op[0] != "END")
         if op[0] in MARKS:
-            continue
-        ands += op[0] in ("AND", "AND_UNC")
+            return
+        word = op[0] in ONE_QUBIT and op[1] in self.pg and not self.in_block
+        self.ands += op[0] in ("AND", "AND_UNC")
+        depth = self.depth
         for name, qs in expand([op]):
-            gates += 1
+            self.gates += 1
             is_t = name in ("T", "Tdg")
-            if i in word_ops:
-                t_grad += is_t
-                continue
-            t_use += is_t
-            if len(qs) == 1:
-                depth[qs[0]] += is_t
+            if word:
+                self.t_grad += is_t
+            elif len(qs) == 1:
+                self.t_use += is_t
+                if is_t:
+                    depth[qs[0]] = depth.get(qs[0], 0) + 1
             else:
-                depth[qs[0]] = depth[qs[1]] = max(depth[qs[0]], depth[qs[1]])
-    return {"t_per_use": t_use, "t_depth": max(depth, default=0), "logical_qubits": n,
-            "gradient_t_count": t_grad, "t_count": t_use + t_grad, "and_gadgets": ands,
-            "expanded_gates": gates}
+                d = max(depth.get(qs[0], 0), depth.get(qs[1], 0))
+                depth[qs[0]] = depth[qs[1]] = d
+
+    def result(self, n):
+        return {"t_per_use": self.t_use, "t_depth": max(self.depth.values(), default=0), "logical_qubits": n,
+                "gradient_t_count": self.t_grad, "t_count": self.t_use + self.t_grad, "and_gadgets": self.ands,
+                "expanded_gates": self.gates, "operations": self.ops}
+
+
+def resources(circuit):
+    """`Figures` of a whole circuit."""
+    f = Figures(circuit["pg"])
+    for op in circuit["ops"]:
+        f.add(op)
+    return f.result(circuit["n"])
 
 
 def check_entry(text, task, target, **kw):
     """The verdict on one entry's circuit.txt for a block-encoding task, as a dict. Never raises Refused.
 
-    task: {"id", "system_qubits", "max_qubits", "electrons", "delta"}; target: the task's Hamiltonian as
-    `Integrals` or Pauli strings. Every ranked figure comes from the file, never from the envelope.
+    The file is a gate list (`parse`) or a recipe (`be_recipe`), which the verifier builds into a gate list
+    first. task: {"id", "system_qubits", "max_qubits", "electrons", "delta"}; target: the task's Hamiltonian
+    as `Integrals` or Pauli strings. Every ranked figure comes from the circuit, never from the envelope.
     """
+    import be_recipe
     try:
-        c = parse(text)
-        need(c["task"] == task["id"], f"the file is for {c['task']}, not {task['id']}")
+        if isinstance(text, str) and text.startswith(be_recipe.MAGIC + "\n"):
+            kind = "recipe"
+            tid, dec, c = be_recipe.circuit(text, task["system_qubits"])
+        else:
+            kind = "gates"
+            c = parse(text)
+            tid, dec = c["task"], c["declaration"]
+        need(tid == task["id"], f"the file is for {tid}, not {task['id']}")
         need(c["n"] <= task["max_qubits"], f"{c['n']} qubits, more than the task's {task['max_qubits']}")
         need(len(c["system"]) == task["system_qubits"], f"{len(c['system'])} system qubits, not {task['system_qubits']}")
-        dec = c["declaration"]
         shift = None
         if dec.get("shift") is not None:
             s = dec["shift"]
@@ -1980,14 +2340,20 @@ def check_entry(text, task, target, **kw):
     fig = resources(c)
     alpha = dec["alpha"]
     passed = bool(res["passed"])
+    recheck = res["mpmath_recheck"]
+    reason = None
+    if not passed:
+        reason = (f"bound {res['bound']:.6e} or leakage {res['leakage']:.6e} is above delta {task['delta']:.6e}"
+                  if recheck is None else f"the mpmath recheck gives a bound of {recheck['bound']:.6e}, above delta")
     return {
         "passed": passed,
-        "reason": None if passed else (f"bound {res['bound']:.6e} or leakage {res['leakage']:.6e} is above delta "
-                                       f"{task['delta']:.6e}"),
+        "reason": reason,
+        "entry_form": kind,
+        "built_sha256": built_sha256(tid, c, dec),
         "error": {"delta_target": task["delta"], "bound": res["bound"], "leakage": res["leakage"],
                   "operator_error": res["operator_error"], "word_error": res["word_error"],
                   "pg_error": res["pg_error"], "rounding": res["rounding"], "form": res["form"],
-                  "certified": True},
+                  "mpmath_recheck": recheck, "certified": True},
         "declared": {"alpha": alpha, "family": dec["family"], "shift_at_electrons": res["shift_value"]},
         "resources": {**fig, "alpha": alpha, "alpha_x_t": alpha * fig["t_per_use"]},
         "structure": {k: res[k] for k in ("blocks", "rotations", "labels", "label_bits", "flags", "reflection")},

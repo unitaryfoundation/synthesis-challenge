@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/unitaryfoundation/synthesis-challenge/schemas/block_encoding_declaration.schema.json",
   "title": "Block-encoding declaration",
-  "description": "What an entry on a block-encoding task declares, on the declare line of its circuit.txt (verify/block_encoding.py). alpha and shift enter the exact check, so a wrong value fails it; family and parameters are descriptive and never enter a verdict or a ranked figure. Numeric ranges the schema keywords cannot say (alpha > 0, three coefficients in f, a square real symmetric one_body of the task's orbitals) are checked by verify/block_encoding.py.",
+  "description": "What an entry on a block-encoding task declares, on the declare line of its circuit.txt (verify/block_encoding.py). alpha and shift enter the exact check, so a wrong value fails it; family and parameters are descriptive and never enter a verdict or a ranked figure. Numeric ranges the schema keywords cannot say (a family of at most 64 characters, alpha > 0, three coefficients in f, a square real symmetric one_body of the task's orbitals) are checked by verify/block_encoding.py.",
   "type": "object",
   "required": ["alpha", "family", "parameters"],
   "additionalProperties": false,
@@ -12,9 +12,9 @@
       "type": "number"
     },
     "family": {
-      "description": "The kind of encoding, for the board's labels only.",
+      "description": "The kind of encoding, a label for the board only, such as pauli-strings, double-factorization, reflected-double-factorization or tensor-hypercontraction: lowercase words joined by hyphens. It never selects a builder; a recipe names its builder in its layout.",
       "type": "string",
-      "enum": ["pauli-strings", "double-factorization", "reflected-double-factorization", "tensor-hypercontraction", "other"]
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
     },
     "parameters": {
       "description": "The family's parameters as the entrant reports them (coin bits, angle bits, factors kept, lookup block sizes and the like). Self-reported, shown on the board, never checked or ranked.",

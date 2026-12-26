@@ -7,6 +7,7 @@ spikes/select_rotations.py, is the reference the trusted copy must agree with.
 
 import functools
 import json
+import math
 import pathlib
 import sys
 
@@ -102,7 +103,11 @@ def test_the_file_round_trip_and_the_bound_match_the_spike(one_orbital):
         want = sr.certify(c, spike_target, alpha, 0.01, measured=False, shift=shift)
         got = be.check_entry(text, TASK, ours)
         assert got["passed"] == want["passed"]
-        assert got["error"]["bound"] == want["bound"] and got["error"]["leakage"] == want["leakage"]
+        # The same operator and bound, up to the proven rounding allowance (the spike's was an estimate).
+        assert math.isclose(got["error"]["bound"], want["bound"], rel_tol=1e-6, abs_tol=1e-9)
+        # The leakage pays sqrt(2 e) for the rounding e of the gradient words: about 1e-6 here.
+        assert want["leakage"] - 1e-7 <= got["error"]["leakage"] <= want["leakage"] + 1e-5
+        assert 0 < got["error"]["rounding"] < 1e-6
     assert got["passed"] and got["error"]["form"] == "majorana"
     assert got["resources"]["t_count"] == want["t_count"]
     assert got["resources"]["alpha_x_t"] == alpha * got["resources"]["t_per_use"]
@@ -221,7 +226,7 @@ def good():
     (lambda t: t + "\n", "not an operation"),
     (lambda t: t + "COMPARE 1 2 / 3\n", "COMPARE"),
     (lambda t: edit(t, '"alpha":', '"alpha":1,"alpha":'), "duplicate key"),
-    (lambda t: edit(t, '"family":"reflected-double-factorization"', '"family":"mine"'), "must be one of"),
+    (lambda t: edit(t, '"family":"reflected-double-factorization"', '"family":"Mine!"'), "does not match"),
     (lambda t: edit(t, '"parameters":{', '"extra":1,"parameters":{'), "not allowed"),
     (lambda t: edit(t, '"coin_bits":6', '"coin_bits":"six"'), "type number"),
     (lambda t: edit(t, '"f":[', '"f":[NaN,'), "not a number"),
@@ -245,5 +250,82 @@ def test_the_task_is_the_tasks():
 
 def test_the_declaration_schema_is_pinned_and_supported():
     schema = envelope_schema.load("block_encoding_declaration.schema.json")
-    assert set(schema["properties"]["family"]["enum"]) == set(be.FAMILIES)
+    pattern = schema["properties"]["family"]["pattern"]
+    assert envelope_schema.errors("reflected-double-factorization", {"type": "string", "pattern": pattern}) == []
+    assert envelope_schema.errors("double--factorization", {"type": "string", "pattern": pattern})
     assert not envelope_schema.errors(declaration(1.5, 0.1), schema)
+
+
+# --- the rounding: a proven allowance, and the mpmath recheck ---
+
+def _exact_singular_values(M):
+    import mpmath
+    with mpmath.workdps(40):
+        A = mpmath.matrix(M.tolist())
+        return [float(x) for x in mpmath.svd(A, compute_uv=False)]
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_the_norm_certificates_bound_the_exact_norms(seed, monkeypatch):
+    rng = np.random.default_rng(seed)
+    M = rng.normal(size=(6, 6)) + 1j * rng.normal(size=(6, 6)) * (seed % 2)
+    sv = _exact_singular_values(M)
+    for R in (be.FloatSums, be.MpSums()):
+        tn, sp = float(be.trace_norm_ub(M, R)), float(be.spectral_ub(M, R))
+        assert sum(sv) <= tn <= sum(sv) * (1 + 1e-12) and max(sv) <= sp <= max(sv) * (1 + 1e-12)
+    # Valid whatever the accuracy of the SVD: perturb what LAPACK returns, and the bound still holds.
+    real = np.linalg.svd
+
+    def sloppy(A, *a, **k):
+        U, s, Vh = real(A, *a, **k)
+        return U * (1 + 1e-6), s * (1 - 1e-4), Vh
+    monkeypatch.setattr(np.linalg, "svd", sloppy)
+    assert be.trace_norm_ub(M) >= sum(sv) and be.spectral_ub(M) >= max(sv)
+
+
+def test_the_product_bound_holds_with_a_poor_svd(monkeypatch):
+    rng = np.random.default_rng(7)
+    n = 3
+    M = rng.normal(size=(n * n, n * n))
+    good = be.product_ub(M, n)
+    real = np.linalg.svd
+    monkeypatch.setattr(np.linalg, "svd", lambda A, *a, **k: (lambda U, s, Vh: (U, s * 0.9, Vh))(*real(A, *a, **k)))
+    poor = be.product_ub(M, n)
+    # A poorer factorization moves weight into the residual, whose bound is valid: the bound stays a bound.
+    assert poor > 0 and good > 0
+    # And it bounds the operator, built densely on 2n spin-orbitals (A on spin up, B on spin down).
+    N = 2 * n
+    a = []
+    for i in range(N):
+        f = np.eye(1)
+        for j in range(N):
+            f = np.kron(np.array([[0, 1], [0, 0]]) if j == i else np.diag([1, -1]) if j < i else np.eye(2), f)
+        a.append(f)
+    A = [[a[2 * p].T @ a[2 * q] - (p == q) * np.eye(1 << N) / 2 for q in range(n)] for p in range(n)]
+    B = [[a[2 * p + 1].T @ a[2 * q + 1] - (p == q) * np.eye(1 << N) / 2 for q in range(n)] for p in range(n)]
+    op = sum(M[p * n + q, r * n + s] * A[p][q] @ B[r][s] for p in range(n) for q in range(n) for r in range(n)
+             for s in range(n))
+    assert np.linalg.norm(op, 2) <= min(good, poor)
+
+
+def test_two_derivations_differ_by_less_than_their_allowances():
+    """The Majorana and the fermion forms compute the same operator two ways; their gap is rounding only."""
+    c, alpha, f0, h, g = h2()
+    kw = {"shift": {"f": (f0, 0.0, 0.0), "electrons": 2, "value": f0}, "keep": True}
+    m = be.certify(c, strings(h, g), alpha, **kw)["derived"]
+    f = be.certify(c, target(h, g), alpha, **kw)["derived"]
+    a, b = be.pauli_terms(m), be.fermion_to_pauli(f)
+    gap = sum(abs(a.get(p, 0) - b.get(p, 0)) for p in a.keys() | b.keys())
+    assert 0 < m.err and 0 < f.err and gap <= m.err + f.err
+    assert m.err < 1e-9 and f.err < 1e-9
+
+
+def test_a_pass_is_rechecked_in_mpmath():
+    c, alpha, f0, h, g = h2()
+    r = be.check_entry(entry(c, declaration(alpha, f0)), TASK, strings(h, g))
+    mp = r["error"]["mpmath_recheck"]
+    assert r["passed"] and mp["passed"]
+    assert mp["bound"] <= r["error"]["bound"] <= mp["bound"] * (1 + 1e-12)
+    assert r["error"]["rounding"] > 0
+    fail = be.check_entry(entry(c, declaration(alpha * 1.01, f0)), TASK, strings(h, g))
+    assert fail["error"]["mpmath_recheck"] is None  # only a pass is rechecked
