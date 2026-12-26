@@ -1,0 +1,53 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.5.0",
+ "track_id": "lattice-evolution",
+ "family_id": "lattice-evolution.heisenberg-chain-t0.4-eps1e-3",
+ "task_ids": [
+  "lattice-evolution.heisenberg-chain-4q-t0.4-eps1e-3@0.5.0",
+  "lattice-evolution.heisenberg-chain-6q-t0.4-eps1e-3@0.5.0",
+  "lattice-evolution.heisenberg-chain-8q-f1-t0.4-eps1e-3@0.5.0",
+  "lattice-evolution.heisenberg-chain-8q-f2-t0.4-eps1e-3@0.5.0",
+  "lattice-evolution.heisenberg-chain-8q-f3-t0.4-eps1e-3@0.5.0",
+  "lattice-evolution.heisenberg-chain-10q-f1-t0.4-eps1e-3@0.5.0",
+  "lattice-evolution.heisenberg-chain-10q-f2-t0.4-eps1e-3@0.5.0",
+  "lattice-evolution.heisenberg-chain-10q-f3-t0.4-eps1e-3@0.5.0"
+ ],
+ "submission_id": "heisenberg-chain-family-fitted-splitting",
+ "authors": [
+  "@MathysRennela"
+ ],
+ "method": {
+  "name": "splitting weights fitted once for the whole family on chains with other random fields, then frozen; bond blocks, equal rotations paired",
+  "tags": [
+   "trotter-product",
+   "commuting-groups",
+   "symmetry-reduction",
+   "rotation-merging",
+   "unitary-synthesis"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit-family",
+  "path": ".",
+  "sha256": "50dedb5a5888378e296d3f563b7d8c100ba273720af483d23b04b7f929ddeec8",
+  "files": {
+   "circuit.10q-f1.txt": "9947fe416704ee514191a2e96bfdc8620a6c469feeeca158fe6fdecba3e6810c",
+   "circuit.10q-f2.txt": "0c37536ec3614e2ca389b1cd3760a3c02660a8226421fe5a870c5d8515cc5c7e",
+   "circuit.10q-f3.txt": "9dd51cc431da174acd7e971df921a5090118c9ba5f0776c01583580706c30da9",
+   "circuit.4q.txt": "81fa8d745493f4103664291eae12373625f3d8a9bfe5b74eb8c16cbe168f1a28",
+   "circuit.6q.txt": "d042f138af13e6338037542128e7e552defc176e3acc1580ef64e8c3ffa5135b",
+   "circuit.8q-f1.txt": "0af1f44664bd7b9a8d7d6f64797517560e0527f22a7825254e831ab8211f714a",
+   "circuit.8q-f2.txt": "ac15e3052784c474cf09437e157c9c9d6e8dde6d751ff37e54a5d87740b860ce",
+   "circuit.8q-f3.txt": "0eb444781af1d3d77dc74f0a680c3eb700276b98e941f849b264f7ab4b82e3e8"
+  }
+ },
+ "provenance": {
+  "source_repository": "https://github.com/unitaryfoundation/synthesis-challenge",
+  "source_revision": "fc42a1da86529fa1ef019aadb09af6eb6ac0c234",
+  "agent_model": "Claude Opus 5.5",
+  "agent_harness": "Claude Code"
+ },
+ "training_regime": "instance_specific"
+}
