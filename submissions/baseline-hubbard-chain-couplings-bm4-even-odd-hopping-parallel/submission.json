@@ -1,0 +1,114 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.10.0",
+ "track_id": "lattice-evolution",
+ "family_id": "lattice-evolution.hubbard-chain-couplings-t0.97-eps1e-3",
+ "task_ids": [
+  "lattice-evolution.hubbard-chain-4q-u2-t0.97-eps1e-3@0.10.0",
+  "lattice-evolution.hubbard-chain-4q-u4-t0.97-eps1e-3@0.10.0",
+  "lattice-evolution.hubbard-chain-4q-u6-t0.97-eps1e-3@0.10.0",
+  "lattice-evolution.hubbard-chain-6q-u2-t0.97-eps1e-3@0.10.0",
+  "lattice-evolution.hubbard-chain-6q-u4-t0.97-eps1e-3@0.10.0",
+  "lattice-evolution.hubbard-chain-6q-u6-t0.97-eps1e-3@0.10.0",
+  "lattice-evolution.hubbard-chain-8q-u2-t0.97-eps1e-3@0.10.0",
+  "lattice-evolution.hubbard-chain-8q-u4-t0.97-eps1e-3@0.10.0",
+  "lattice-evolution.hubbard-chain-8q-u6-t0.97-eps1e-3@0.10.0",
+  "lattice-evolution.hubbard-chain-10q-u2-t0.97-eps1e-3@0.10.0",
+  "lattice-evolution.hubbard-chain-10q-u4-t0.97-eps1e-3@0.10.0",
+  "lattice-evolution.hubbard-chain-10q-u6-t0.97-eps1e-3@0.10.0"
+ ],
+ "submission_id": "baseline-hubbard-chain-couplings-bm4-even-odd-hopping-parallel",
+ "authors": [
+  "@mathysrennela"
+ ],
+ "baseline": true,
+ "method": {
+  "name": "fourth-order Blanes-Moan + gridsynth (Ross-Selinger)",
+  "tags": [
+   "commuting-groups",
+   "higher-order-product"
+  ]
+ },
+ "recipe": {
+  "script": "baselines/baselines.py",
+  "order": "bm4",
+  "grouping": "even-odd-hopping",
+  "ancillas": 0,
+  "members": {
+   "4q-u2": {
+    "steps": 2,
+    "rotation_precision": 0.00013276480261506925
+   },
+   "4q-u4": {
+    "steps": 2,
+    "rotation_precision": 8.601755031097172e-05
+   },
+   "4q-u6": {
+    "steps": 3,
+    "rotation_precision": 7.162427688671344e-05
+   },
+   "6q-u2": {
+    "steps": 2,
+    "rotation_precision": 4.472216815552193e-05
+   },
+   "6q-u4": {
+    "steps": 3,
+    "rotation_precision": 4.110907301388543e-05
+   },
+   "6q-u6": {
+    "steps": 4,
+    "rotation_precision": 3.1010510533549446e-05
+   },
+   "8q-u2": {
+    "steps": 2,
+    "rotation_precision": 3.41544360960877e-05
+   },
+   "8q-u4": {
+    "steps": 3,
+    "rotation_precision": 1.8707232246561828e-05
+   },
+   "8q-u6": {
+    "steps": 4,
+    "rotation_precision": 1.912367810556931e-05
+   },
+   "10q-u2": {
+    "steps": 3,
+    "rotation_precision": 1.7551914395432773e-05
+   },
+   "10q-u4": {
+    "steps": 3,
+    "rotation_precision": 1.20563326065586e-05
+   },
+   "10q-u6": {
+    "steps": 4,
+    "rotation_precision": 1.892314028655497e-05
+   }
+  },
+  "pygridsynth": "2.0.0",
+  "max_error_over_epsilon": 0.98
+ },
+ "artifact": {
+  "kind": "synthesis-circuit-family",
+  "path": ".",
+  "sha256": "28c5c58b67a54e465fd63cd3a123aa7dedfcafe1386e09af44cd8ac732df17a1",
+  "files": {
+   "circuit.10q-u2.txt": "9d585a0df7700c17c8a838eea6b0112a9567a96b68633ac791ccc33cff5b144c",
+   "circuit.10q-u4.txt": "995cd02900ec3c6b6df6cdd4c0bffb0c9f2854dd6784b0d2e78e3c544127bb20",
+   "circuit.10q-u6.txt": "f3faccf0bff1d46ac6db0e072ea121b2799357e804703c4fd22fd161450cbcb0",
+   "circuit.4q-u2.txt": "04e7db8d1822de2429958571fbe2cea1a892a2598f32699b671e7e41291f1ade",
+   "circuit.4q-u4.txt": "c2cb41241b8ccb2fcb0969abf1ab6d5c0e09ac84677545bdac38837888543b96",
+   "circuit.4q-u6.txt": "d39d2e6eaac6423fde054bed5d28b80115ef33eb5290aec418a67d685ecf1e84",
+   "circuit.6q-u2.txt": "013a508a2d1b9510c308d24b6c9408f6786a27ba2176d0f8c5b0d11322c8ace4",
+   "circuit.6q-u4.txt": "c384aa7e00194822d933e2a777758de6dff830b501ead72816309f1f61f81b32",
+   "circuit.6q-u6.txt": "2be6b8906d9ec13d4f3c61fe3dbbded56a6409ae3b92455c45baeae07d4eb146",
+   "circuit.8q-u2.txt": "0d93f0713a0544dc47a6983a3a1ebbb1550c41b7d64f63846f31f0c6a168d1fa",
+   "circuit.8q-u4.txt": "1d86eea07c5be1536b56cac100c8c192cc9480a22d47ff0e51f82efdcb48d6d4",
+   "circuit.8q-u6.txt": "06baf41bfe898da3cce2b55bdf9e286cacc6d217ccdd83bc83c20a1b5721d2f8"
+  }
+ },
+ "provenance": {
+  "source_repository": "https://github.com/unitaryfoundation/synthesis-challenge",
+  "source_revision": "310d8416ed29b2619ef251dc0c2ce225c02bf0da"
+ }
+}

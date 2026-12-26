@@ -1,0 +1,115 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.10.0",
+ "track_id": "lattice-evolution",
+ "family_id": "lattice-evolution.hubbard-chain-couplings-t0.97-eps1e-3",
+ "task_ids": [
+  "lattice-evolution.hubbard-chain-4q-u2-t0.97-eps1e-3@0.10.0",
+  "lattice-evolution.hubbard-chain-4q-u4-t0.97-eps1e-3@0.10.0",
+  "lattice-evolution.hubbard-chain-4q-u6-t0.97-eps1e-3@0.10.0",
+  "lattice-evolution.hubbard-chain-6q-u2-t0.97-eps1e-3@0.10.0",
+  "lattice-evolution.hubbard-chain-6q-u4-t0.97-eps1e-3@0.10.0",
+  "lattice-evolution.hubbard-chain-6q-u6-t0.97-eps1e-3@0.10.0",
+  "lattice-evolution.hubbard-chain-8q-u2-t0.97-eps1e-3@0.10.0",
+  "lattice-evolution.hubbard-chain-8q-u4-t0.97-eps1e-3@0.10.0",
+  "lattice-evolution.hubbard-chain-8q-u6-t0.97-eps1e-3@0.10.0",
+  "lattice-evolution.hubbard-chain-10q-u2-t0.97-eps1e-3@0.10.0",
+  "lattice-evolution.hubbard-chain-10q-u4-t0.97-eps1e-3@0.10.0",
+  "lattice-evolution.hubbard-chain-10q-u6-t0.97-eps1e-3@0.10.0"
+ ],
+ "submission_id": "baseline-hubbard-chain-couplings-bm4-even-odd-hopping-1-ancilla",
+ "authors": [
+  "@mathysrennela"
+ ],
+ "baseline": true,
+ "method": {
+  "name": "fourth-order Blanes-Moan + gridsynth (Ross-Selinger), rotations shared through ancillas",
+  "tags": [
+   "commuting-groups",
+   "higher-order-product",
+   "hamming-weight-phasing"
+  ]
+ },
+ "recipe": {
+  "script": "baselines/baselines.py",
+  "order": "bm4",
+  "grouping": "even-odd-hopping",
+  "ancillas": 1,
+  "members": {
+   "4q-u2": {
+    "steps": 2,
+    "rotation_precision": 0.00012298608583895007
+   },
+   "4q-u4": {
+    "steps": 2,
+    "rotation_precision": 0.00011255378277640658
+   },
+   "4q-u6": {
+    "steps": 3,
+    "rotation_precision": 9.357366255748016e-05
+   },
+   "6q-u2": {
+    "steps": 2,
+    "rotation_precision": 4.454828515213711e-05
+   },
+   "6q-u4": {
+    "steps": 3,
+    "rotation_precision": 6.304745001732066e-05
+   },
+   "6q-u6": {
+    "steps": 4,
+    "rotation_precision": 5.6519523121366793e-05
+   },
+   "8q-u2": {
+    "steps": 2,
+    "rotation_precision": 3.617566202414862e-05
+   },
+   "8q-u4": {
+    "steps": 3,
+    "rotation_precision": 4.3100162369134404e-05
+   },
+   "8q-u6": {
+    "steps": 4,
+    "rotation_precision": 3.7071554139566486e-05
+   },
+   "10q-u2": {
+    "steps": 3,
+    "rotation_precision": 2.5959015085345946e-05
+   },
+   "10q-u4": {
+    "steps": 3,
+    "rotation_precision": 1.3761917162732438e-05
+   },
+   "10q-u6": {
+    "steps": 4,
+    "rotation_precision": 1.980784655517301e-05
+   }
+  },
+  "pygridsynth": "2.0.0",
+  "max_error_over_epsilon": 0.98
+ },
+ "artifact": {
+  "kind": "synthesis-circuit-family",
+  "path": ".",
+  "sha256": "7151aa5259fa6dc452d821dc40b5b2aa8a90f55059ada7f1075c50280ac0e6c6",
+  "files": {
+   "circuit.10q-u2.txt": "d00b8215f46332282afa4f71f5be951315ba19deade3738548dea6d995e00d75",
+   "circuit.10q-u4.txt": "3ed48a27468c23f29164c2b71c428f5513e30b81b6b640a9abfcf07aa9e6cdc1",
+   "circuit.10q-u6.txt": "92bde6195a6bf5769cb86708bfc14f3646400d3b20264ee597179965af988067",
+   "circuit.4q-u2.txt": "55ce05ed24cf8c335feb82a57d14cc2946d39bb460fdf03d6606eb0d575e2658",
+   "circuit.4q-u4.txt": "0ef6ced1dcef6261503cf47f61e6019781f3516f867580aca99ea862ed5b8724",
+   "circuit.4q-u6.txt": "7494c66e4aa1fde0a9cb9fba1db2e47e2d71f16372a98dd21d66f752f0b64ffd",
+   "circuit.6q-u2.txt": "2c4e768d842b7fff28244e9ddc074f10a1ccf665c30bffc4086c11386c8c42fe",
+   "circuit.6q-u4.txt": "f3f5d8f1b1b4a76e98936377e800d46998b4a9bd9a5c503984bda8cd5be66f9c",
+   "circuit.6q-u6.txt": "c17aa311b2e146336e59e225f7025ea2405f927f28cb9c90d51ad8bb9ae0ec42",
+   "circuit.8q-u2.txt": "2b597529139be731402eb7b2faa4f7035373425cc8757b5df50bd65eb886324e",
+   "circuit.8q-u4.txt": "26c57633a9f95f875dc31ef8947d6cc93b7933384e17569866ae1ed9d8ad1beb",
+   "circuit.8q-u6.txt": "051ae72a69740f0f58c998fa3f7e103814719bebeb1d0792993b247e03ac2075"
+  }
+ },
+ "provenance": {
+  "source_repository": "https://github.com/unitaryfoundation/synthesis-challenge",
+  "source_revision": "310d8416ed29b2619ef251dc0c2ce225c02bf0da"
+ }
+}

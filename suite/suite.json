@@ -1,5 +1,5 @@
 {
- "version": "0.9.0",
+ "version": "0.10.0",
  "compatible_versions": [
   "0.1.0-draft",
   "0.1.0",
@@ -8,7 +8,8 @@
   "0.4.0",
   "0.5.0",
   "0.6.0",
-  "0.7.0"
+  "0.7.0",
+  "0.9.0"
  ],
  "status": "frozen",
  "gate_set": [
@@ -911,7 +912,7 @@
   }
  ],
  "dense_op_caps_status": "set at the v0.1 freeze from calibrate_caps.py on the pinned ubuntu-24.04 runner (image 20261129.29.1, calibrate-caps run 50767059930): with the 400000-gate cap, a worst-case circuit at full width verifies within 60 s; each cap is about 20% below the measured value and rounded down",
- "tasks_manifest_sha256": "7e9aaa426f51a045f534ef70f9167535d6776ac9159a2cf446ccb6424c2d05c0",
+ "tasks_manifest_sha256": "ba77f4c47cf4aa1dd00c898d76a6dcd95a815518f63958bf016390de659a9ef3",
  "baselines": [
   "baseline-beh2-stretched-10q-layered",
   "baseline-beh2-stretched-10q-layered-1-ancilla",
@@ -954,6 +955,10 @@
   "baseline-hubbard-chain-bm4-even-odd-hopping-1-ancilla",
   "baseline-hubbard-chain-bm4-even-odd-hopping-2-ancillas",
   "baseline-hubbard-chain-bm4-even-odd-hopping-parallel",
+  "baseline-hubbard-chain-couplings-bm4-even-odd-hopping-1-ancilla",
+  "baseline-hubbard-chain-couplings-bm4-even-odd-hopping-parallel",
+  "baseline-hubbard-chain-couplings-suzuki4-even-odd-hopping-1-ancilla",
+  "baseline-hubbard-chain-couplings-suzuki4-even-odd-hopping-parallel",
   "baseline-hubbard-chain-suzuki4-even-odd-hopping-1-ancilla",
   "baseline-hubbard-chain-suzuki4-even-odd-hopping-2-ancillas",
   "baseline-hubbard-chain-suzuki4-even-odd-hopping-parallel",
@@ -1268,6 +1273,150 @@
       2300,
       1100
      ]
+    }
+   ]
+  },
+  {
+   "id": "lattice-evolution.hubbard-chain-couplings-t0.97-eps1e-3",
+   "track": "lattice-evolution",
+   "role": "scored",
+   "status": "open",
+   "dense_op_caps_status": "measured by calibrate_caps.py on the pinned ubuntu-24.04 runner in calibrate-caps runs 51939479306, 51942265658 and 51942276895, taking the slowest run for each 10-qubit member: the dense-op caps that fit were at least 5,819 with 0 ancillas, 1,756 with 1 and 727 with 2. The 10-qubit caps are 4,600 with 0 ancillas (under 80% of 5,819) and 1,450 with 1 (17% under 1,756, so that the 1-ancilla baselines, at up to 1,443 dense ops, fit), and the 10-qubit members take at most 1 ancilla, since 80% of 727 leaves no room for a known method with 2; the caps at smaller sizes, with 2 ancillas, are far below theirs",
+   "suite_version": "0.10.0",
+   "model": "hubbard_chain_couplings",
+   "t": 0.97,
+   "description": "Open Fermi-Hubbard chain (t_hop = 1) at three couplings, U = 2, 4 and 6, at one evolution time for every size. One member per coupling at each size.",
+   "member_description": "Open Fermi-Hubbard chain (t_hop = 1), on-site term U n_up n_down with the member's own U, Jordan-Wigner with the two spins of a site next to each other. Uncontrolled e^{-iHt}.",
+   "scenario": "Dynamics of the Hubbard chain from weak to intermediate coupling, at one time for every size, so that a method has to work across couplings as well as sizes.",
+   "members": [
+    {
+     "label": "4q-u2",
+     "task_id": "lattice-evolution.hubbard-chain-4q-u2-t0.97-eps1e-3",
+     "size": 4,
+     "scored": false,
+     "max_ancillas": 2,
+     "max_gates": 400000,
+     "max_dense_ops": 20000,
+     "U": 2
+    },
+    {
+     "label": "4q-u4",
+     "task_id": "lattice-evolution.hubbard-chain-4q-u4-t0.97-eps1e-3",
+     "size": 4,
+     "scored": false,
+     "max_ancillas": 2,
+     "max_gates": 400000,
+     "max_dense_ops": 20000,
+     "U": 4
+    },
+    {
+     "label": "4q-u6",
+     "task_id": "lattice-evolution.hubbard-chain-4q-u6-t0.97-eps1e-3",
+     "size": 4,
+     "scored": false,
+     "max_ancillas": 2,
+     "max_gates": 400000,
+     "max_dense_ops": 20000,
+     "U": 6
+    },
+    {
+     "label": "6q-u2",
+     "task_id": "lattice-evolution.hubbard-chain-6q-u2-t0.97-eps1e-3",
+     "size": 6,
+     "scored": false,
+     "max_ancillas": 2,
+     "max_gates": 400000,
+     "max_dense_ops": 20000,
+     "U": 2
+    },
+    {
+     "label": "6q-u4",
+     "task_id": "lattice-evolution.hubbard-chain-6q-u4-t0.97-eps1e-3",
+     "size": 6,
+     "scored": false,
+     "max_ancillas": 2,
+     "max_gates": 400000,
+     "max_dense_ops": 20000,
+     "U": 4
+    },
+    {
+     "label": "6q-u6",
+     "task_id": "lattice-evolution.hubbard-chain-6q-u6-t0.97-eps1e-3",
+     "size": 6,
+     "scored": false,
+     "max_ancillas": 2,
+     "max_gates": 400000,
+     "max_dense_ops": 20000,
+     "U": 6
+    },
+    {
+     "label": "8q-u2",
+     "task_id": "lattice-evolution.hubbard-chain-8q-u2-t0.97-eps1e-3",
+     "size": 8,
+     "scored": true,
+     "max_ancillas": 2,
+     "max_gates": 400000,
+     "max_dense_ops": 8000,
+     "U": 2
+    },
+    {
+     "label": "8q-u4",
+     "task_id": "lattice-evolution.hubbard-chain-8q-u4-t0.97-eps1e-3",
+     "size": 8,
+     "scored": true,
+     "max_ancillas": 2,
+     "max_gates": 400000,
+     "max_dense_ops": 8000,
+     "U": 4
+    },
+    {
+     "label": "8q-u6",
+     "task_id": "lattice-evolution.hubbard-chain-8q-u6-t0.97-eps1e-3",
+     "size": 8,
+     "scored": true,
+     "max_ancillas": 2,
+     "max_gates": 400000,
+     "max_dense_ops": 8000,
+     "U": 6
+    },
+    {
+     "label": "10q-u2",
+     "task_id": "lattice-evolution.hubbard-chain-10q-u2-t0.97-eps1e-3",
+     "size": 10,
+     "scored": true,
+     "max_ancillas": 1,
+     "max_gates": 400000,
+     "max_dense_ops": [
+      4600,
+      1450
+     ],
+     "U": 2
+    },
+    {
+     "label": "10q-u4",
+     "task_id": "lattice-evolution.hubbard-chain-10q-u4-t0.97-eps1e-3",
+     "size": 10,
+     "scored": true,
+     "max_ancillas": 1,
+     "max_gates": 400000,
+     "max_dense_ops": [
+      4600,
+      1450
+     ],
+     "U": 4
+    },
+    {
+     "label": "10q-u6",
+     "task_id": "lattice-evolution.hubbard-chain-10q-u6-t0.97-eps1e-3",
+     "size": 10,
+     "scored": true,
+     "max_ancillas": 1,
+     "max_gates": 400000,
+     "max_dense_ops": [
+      4600,
+      1450
+     ],
+     "U": 6
     }
    ]
   }
