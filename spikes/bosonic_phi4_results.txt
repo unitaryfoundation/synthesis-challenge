@@ -567,3 +567,140 @@ P2: lattice-evolution.phi4-3x3-9q-uncontrolled-t0.027-eps1e-3  terms=52
     steps= 5: precision=1.990e-05 T=18450 T-depth=5898 err/eps=0.971 dense=522 gates=47860 2.3s
     {"t_count": 11488, "t_depth": 3724, "ancillas": 0, "steps": 3, "precision": 2.5945527214040155e-05, "error": 0.0009048154276839349, "passed": true, "dense_ops": 324, "total_gates": 29946, "verify_seconds": 1.4504, "family": "pauli", "method": "pauli kit S2 plain anc0", "seconds": 142}
   (142 s)
+CMD bosonic_phi4.py merged --limit 0.8749 tune --name P1 --family split --formula S2 --time 0.027
+P1: lattice-evolution.phi4-2x4-8q-uncontrolled-t0.027-eps1e-3  terms=83
+  split S2 plain-qft plain anc0
+    steps= 1: no passing precision on the grid
+    steps= 2: no passing precision on the grid
+    steps= 3: no passing precision on the grid
+    steps= 4: no passing precision on the grid
+    steps= 5: precision=2.026e-05 T=21476 T-depth=6750 err/eps=0.874 dense=508 gates=54882 0.4s
+    steps= 6: precision=2.091e-05 T=25320 T-depth=7986 err/eps=0.867 dense=602 gates=64766 0.5s
+    steps= 7: precision=2.091e-05 T=29596 T-depth=9390 err/eps=0.864 dense=696 gates=75604 0.5s
+    {"t_count": 21476, "t_depth": 6750, "ancillas": 0, "steps": 5, "precision": 2.026005523298627e-05, "error": 0.000874184712445786, "passed": true, "dense_ops": 508, "total_gates": 54882, "verify_seconds": 0.4248, "family": "split", "method": "split S2 plain-qft plain anc0", "seconds": 81}
+  (82 s)
+CMD bosonic_phi4.py split P1 --variant plain --time 0.027 --limit 0.8749
+P1 split plain S2:
+    steps=5: precision=1.860e-05 T=23176 D=8203 trotter/eps=0.745
+    steps=6: precision=2.211e-05 T=27316 D=9625 trotter/eps=0.517
+  RESULT P1 split plain S2 t=0.027 steps=5 precision=1.860e-05 ancillas=0 T=23176 Tdepth=8203 gates=59172 error=8.3110e-04 dense=520 (reference cap 8000) passed=True (12 s)
+  (13 s)
+CMD bosonic_task.py tune --name P1 --family split --formula O4 --merge --time 0.027
+P1: lattice-evolution.phi4-2x4-8q-uncontrolled-t0.027-eps1e-3  terms=83
+  split O4 merged plain anc0
+    steps= 1: precision=4.431e-05 T=13968 T-depth=3716 err/eps=0.970 dense=380 gates=36252 0.3s
+    steps= 2: precision=2.654e-05 T=27806 T-depth=7338 err/eps=0.929 dense=730 gates=71898 0.3s
+    steps= 3: precision=1.879e-05 T=42140 T-depth=11186 err/eps=0.967 dense=1080 gates=108092 0.8s
+    {"t_count": 13968, "t_depth": 3716, "ancillas": 0, "steps": 1, "precision": 4.4308227303632964e-05, "error": 0.0009702380260572912, "passed": true, "dense_ops": 380, "total_gates": 36252, "verify_seconds": 0.3005, "family": "split", "method": "split O4 merged plain anc0", "seconds": 79}
+  (81 s)
+CMD bosonic_task.py tune --name P1 --family split --formula BM4 --merge --time 0.027
+P1: lattice-evolution.phi4-2x4-8q-uncontrolled-t0.027-eps1e-3  terms=83
+  split BM4 merged plain anc0
+    steps= 1: precision=4.142e-05 T=16646 T-depth=4404 err/eps=0.956 dense=450 gates=43398 0.4s
+    steps= 2: precision=2.514e-05 T=33554 T-depth=8838 err/eps=0.978 dense=870 gates=87164 0.6s
+    steps= 3: precision=1.651e-05 T=50724 T-depth=13468 err/eps=0.927 dense=1290 gates=131228 0.9s
+    {"t_count": 16646, "t_depth": 4404, "ancillas": 0, "steps": 1, "precision": 4.141784514364405e-05, "error": 0.0009556312895300978, "passed": true, "dense_ops": 450, "total_gates": 43398, "verify_seconds": 0.3853, "family": "split", "method": "split BM4 merged plain anc0", "seconds": 124}
+  (125 s)
+CMD bosonic_task.py tune --name P1 --family split --formula S4 --merge --time 0.027
+P1: lattice-evolution.phi4-2x4-8q-uncontrolled-t0.027-eps1e-3  terms=83
+  split S4 merged plain anc0
+    steps= 1: no passing precision on the grid
+    steps= 2: precision=2.288e-05 T=28294 T-depth=7402 err/eps=0.966 dense=730 gates=73062 0.5s
+    steps= 3: precision=1.310e-05 T=43248 T-depth=11448 err/eps=0.916 dense=1080 gates=111924 0.6s
+    steps= 4: precision=1.160e-05 T=57404 T-depth=15122 err/eps=0.969 dense=1430 gates=148626 1.0s
+    {"t_count": 28294, "t_depth": 7402, "ancillas": 0, "steps": 2, "precision": 2.2875732003183956e-05, "error": 0.0009663315369785984, "passed": true, "dense_ops": 730, "total_gates": 73062, "verify_seconds": 0.5016, "family": "split", "method": "split S4 merged plain anc0", "seconds": 97}
+  (98 s)
+CMD bosonic_task.py tune --name P1 --family split --formula S2 --merge --layer paired --time 0.027
+P1: lattice-evolution.phi4-2x4-8q-uncontrolled-t0.027-eps1e-3  terms=83
+  split S2 merged paired anc0
+Traceback (most recent call last):
+  File "/Users/mathysrennela/GitHub/synthesis-challenge/.claude/worktrees/agent-ae5eec67749591c92/spikes/bosonic_task.py", line 590, in <module>
+    main()
+  File "/Users/mathysrennela/GitHub/synthesis-challenge/.claude/worktrees/agent-ae5eec67749591c92/spikes/bosonic_task.py", line 578, in main
+    best = tune(task, U, build)
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mathysrennela/GitHub/synthesis-challenge/.claude/worktrees/agent-ae5eec67749591c92/spikes/bosonic_task.py", line 402, in tune
+    circ, res = attempt(steps, b.PRECISION_GRID[mid])
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mathysrennela/GitHub/synthesis-challenge/.claude/worktrees/agent-ae5eec67749591c92/spikes/bosonic_task.py", line 395, in attempt
+    circ = build(steps, precision)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mathysrennela/GitHub/synthesis-challenge/.claude/worktrees/agent-ae5eec67749591c92/spikes/bosonic_task.py", line 563, in build
+    return split_operator_circuit(task, name, synth, formula=args.formula, steps=steps,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mathysrennela/GitHub/synthesis-challenge/.claude/worktrees/agent-ae5eec67749591c92/spikes/bosonic_task.py", line 345, in split_operator_circuit
+    circ.flush()
+  File "/Users/mathysrennela/GitHub/synthesis-challenge/.claude/worktrees/agent-ae5eec67749591c92/spikes/bosonic_task.py", line 261, in flush
+    self.gates += formulas.exponential(group, 1.0, self.synth, self.precision, layer=self.layer,
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mathysrennela/GitHub/synthesis-challenge/.claude/worktrees/agent-ae5eec67749591c92/research/kit/formulas.py", line 66, in exponential
+    core = (layer(turns, synth, precision, ancillas) if control is None
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mathysrennela/GitHub/synthesis-challenge/.claude/worktrees/agent-ae5eec67749591c92/research/kit/rotations.py", line 39, in paired
+    return paired_rotations.rotation_layer(rotations, synth, precision)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mathysrennela/GitHub/synthesis-challenge/.claude/worktrees/agent-ae5eec67749591c92/spikes/paired_rotations.py", line 59, in rotation_layer
+    v = b._axis_word((math.cos(a), -math.sin(a), 0.0), synth, precision)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mathysrennela/GitHub/synthesis-challenge/.claude/worktrees/agent-ae5eec67749591c92/baselines/baselines.py", line 833, in _axis_word
+    return simplify_1q(_AXIS_WORDS.synthesize(axis, precision))
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mathysrennela/GitHub/synthesis-challenge/.claude/worktrees/agent-ae5eec67749591c92/baselines/axis_words.py", line 111, in synthesize
+    raise ValueError(f"no word of at most {MAX_T} T gates within {eps:.1e} of the axis")
+ValueError: no word of at most 38 T gates within 5.6e-08 of the axis
+  (65 s)
+CMD bosonic_task.py tune --name P1 --family pauli --formula O4 --time 0.027
+P1: lattice-evolution.phi4-2x4-8q-uncontrolled-t0.027-eps1e-3  terms=83
+  pauli kit O4 plain anc0
+    steps= 1: precision=3.263e-05 T=31860 T-depth=9992 err/eps=0.960 dense=910 gates=82878 0.6s
+    steps= 2: precision=1.499e-05 T=66918 T-depth=21074 err/eps=0.950 dense=1790 gates=173792 0.6s
+    steps= 3: precision=1.230e-05 T=101636 T-depth=31934 err/eps=0.879 dense=2670 gates=264936 1.5s
+    {"t_count": 31860, "t_depth": 9992, "ancillas": 0, "steps": 1, "precision": 3.2634117658524626e-05, "error": 0.0009595209139040634, "passed": true, "dense_ops": 910, "total_gates": 82878, "verify_seconds": 0.6158, "family": "pauli", "method": "pauli kit O4 plain anc0", "seconds": 194}
+  (196 s)
+CMD bosonic_task.py tune --name P1 --family pauli --formula BM4 --time 0.027
+P1: lattice-evolution.phi4-2x4-8q-uncontrolled-t0.027-eps1e-3  terms=83
+  pauli kit BM4 plain anc0
+    steps= 1: precision=3.064e-05 T=38466 T-depth=12060 err/eps=0.877 dense=1086 gates=100267 0.8s
+    steps= 2: precision=1.533e-05 T=80278 T-depth=25242 err/eps=0.936 dense=2142 gates=209451 1.1s
+    steps= 3: precision=1.114e-05 T=124062 T-depth=39010 err/eps=0.921 dense=3198 gates=323339 1.0s
+    {"t_count": 38466, "t_depth": 12060, "ancillas": 0, "steps": 1, "precision": 3.064277730636856e-05, "error": 0.0008768017040369434, "passed": true, "dense_ops": 1086, "total_gates": 100267, "verify_seconds": 0.8191, "family": "pauli", "method": "pauli kit BM4 plain anc0", "seconds": 242}
+  (243 s)
+CMD bosonic_task.py tune --name P2 --family split --formula S2 --merge --layer paired --time 0.027
+P2: lattice-evolution.phi4-3x3-9q-uncontrolled-t0.027-eps1e-3  terms=52
+  split S2 merged paired anc0
+Traceback (most recent call last):
+  File "/Users/mathysrennela/GitHub/synthesis-challenge/.claude/worktrees/agent-ae5eec67749591c92/spikes/bosonic_task.py", line 590, in <module>
+    main()
+  File "/Users/mathysrennela/GitHub/synthesis-challenge/.claude/worktrees/agent-ae5eec67749591c92/spikes/bosonic_task.py", line 578, in main
+    best = tune(task, U, build)
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mathysrennela/GitHub/synthesis-challenge/.claude/worktrees/agent-ae5eec67749591c92/spikes/bosonic_task.py", line 402, in tune
+    circ, res = attempt(steps, b.PRECISION_GRID[mid])
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mathysrennela/GitHub/synthesis-challenge/.claude/worktrees/agent-ae5eec67749591c92/spikes/bosonic_task.py", line 395, in attempt
+    circ = build(steps, precision)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mathysrennela/GitHub/synthesis-challenge/.claude/worktrees/agent-ae5eec67749591c92/spikes/bosonic_task.py", line 563, in build
+    return split_operator_circuit(task, name, synth, formula=args.formula, steps=steps,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mathysrennela/GitHub/synthesis-challenge/.claude/worktrees/agent-ae5eec67749591c92/spikes/bosonic_task.py", line 345, in split_operator_circuit
+    circ.flush()
+  File "/Users/mathysrennela/GitHub/synthesis-challenge/.claude/worktrees/agent-ae5eec67749591c92/spikes/bosonic_task.py", line 261, in flush
+    self.gates += formulas.exponential(group, 1.0, self.synth, self.precision, layer=self.layer,
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mathysrennela/GitHub/synthesis-challenge/.claude/worktrees/agent-ae5eec67749591c92/research/kit/formulas.py", line 66, in exponential
+    core = (layer(turns, synth, precision, ancillas) if control is None
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mathysrennela/GitHub/synthesis-challenge/.claude/worktrees/agent-ae5eec67749591c92/research/kit/rotations.py", line 39, in paired
+    return paired_rotations.rotation_layer(rotations, synth, precision)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mathysrennela/GitHub/synthesis-challenge/.claude/worktrees/agent-ae5eec67749591c92/spikes/paired_rotations.py", line 59, in rotation_layer
+    v = b._axis_word((math.cos(a), -math.sin(a), 0.0), synth, precision)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mathysrennela/GitHub/synthesis-challenge/.claude/worktrees/agent-ae5eec67749591c92/baselines/baselines.py", line 833, in _axis_word
+    return simplify_1q(_AXIS_WORDS.synthesize(axis, precision))
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mathysrennela/GitHub/synthesis-challenge/.claude/worktrees/agent-ae5eec67749591c92/baselines/axis_words.py", line 111, in synthesize
+    raise ValueError(f"no word of at most {MAX_T} T gates within {eps:.1e} of the axis")
+ValueError: no word of at most 38 T gates within 5.6e-08 of the axis
+  (23 s)
