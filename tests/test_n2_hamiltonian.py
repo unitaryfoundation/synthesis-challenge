@@ -73,10 +73,9 @@ def coulomb(order, alpha, z):
     return {k: R(*k, 0) for k in itertools.product(range(order + 1), repeat=3) if sum(k) <= order}
 
 
-def atomic_integrals(length):
-    """(overlap, one-electron Hamiltonian, repulsion (ab|cd)) of two nitrogens on the z axis."""
-    centres = (0.0, length)
-    orbitals = [(z, *shell) for z in centres for shell in SHELLS]
+def atomic_integrals(atoms):
+    """(overlap, one-electron Hamiltonian, repulsion (ab|cd)) of atoms (z, charge, shells) on the z axis."""
+    orbitals = [(z, *shell) for z, _, shells in atoms for shell in shells]
     prims = []  # (orbital, centre, exponent, powers, weight)
     for k, (z, exps, cs, (l, m, n)) in enumerate(orbitals):
         for a, c in zip(exps, cs):
@@ -104,10 +103,10 @@ def atomic_integrals(length):
     keys = sorted({k for q in pairs for k in q[4]})
     coefficient = {k: np.array([q[4].get(k, 0.0) for q in pairs]) for k in keys}
     index = ka * size + kb
-    for centre in centres:
+    for centre, charge, _ in atoms:
         R = coulomb(2, p, z - centre)
-        np.add.at(V, (ka, kb), -CHARGE * 2 * math.pi / p * sum(coefficient[k] * R[k] for k in keys))
-    # Contract the primitive pairs onto the 100 orbital pairs, one Hermite component of each side at a time.
+        np.add.at(V, (ka, kb), -charge * 2 * math.pi / p * sum(coefficient[k] * R[k] for k in keys))
+    # Contract the primitive pairs onto the orbital pairs, one Hermite component of each side at a time.
     alpha = p[:, None] * p[None, :] / (p[:, None] + p[None, :])
     R = coulomb(4, alpha, z[:, None] - z[None, :])
     front = 2 * math.pi ** 2.5 / (p[:, None] * p[None, :] * np.sqrt(p[:, None] + p[None, :]))
@@ -218,7 +217,7 @@ def pauli_matrix_of(terms, n):
 @pytest.fixture(scope="module")
 def rebuilt():
     length = DATA["geometry"]["atoms"][1][1][2] / BOHR
-    S, h, g = atomic_integrals(length)
+    S, h, g = atomic_integrals([(z, CHARGE, SHELLS) for z in (0.0, length)])
     electronic, orbitals = self_consistent_field(S, h, g, DATA["reference_occupation"])
     repulsion = CHARGE ** 2 / length
     C = np.array([o[3] for o in orbitals]).T
