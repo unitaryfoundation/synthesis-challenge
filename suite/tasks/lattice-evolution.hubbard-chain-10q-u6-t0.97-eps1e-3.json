@@ -10,12 +10,11 @@
  "system_qubits": 10,
  "controlled": false,
  "target_qubits": 10,
- "max_ancillas": 2,
+ "max_ancillas": 1,
  "max_gates": 400000,
  "max_dense_ops": [
   4600,
-  2000,
-  800
+  1450
  ],
  "t": 0.97,
  "epsilon": 0.001,

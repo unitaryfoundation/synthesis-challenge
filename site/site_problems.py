@@ -549,9 +549,12 @@ def limits(tasks, max_total_qubits):
     largest = max(t["target_qubits"] for t in tasks)
     k = task["max_ancillas"]
     ancillas = "No ancillas" if k == 0 else "At most 1 ancilla" if k == 1 else f"At most {k} ancillas"
-    if k and largest + k == max_total_qubits:
+    if k and max(t["target_qubits"] + t["max_ancillas"] for t in tasks) == max_total_qubits:
         ancillas += (f": the verifier simulates up to {max_total_qubits} qubits, and "
                      + (f"the largest member uses {largest}" if len(tasks) > 1 else f"the target uses {largest}"))
+    fewer = sorted({(t["system_qubits"], t["max_ancillas"]) for t in tasks if t["max_ancillas"] != k})
+    if fewer:  # members whose ancilla cap is lower, as calibrated for their verification time
+        ancillas += " (" + _and([f"{a} at {n} qubits" for n, a in fewer]) + ", where a dense op costs the verifier most)"
     caps = sorted({c for t in tasks for c in ([t["max_dense_ops"]] if isinstance(t["max_dense_ops"], int) else t["max_dense_ops"])})
     dense = f"{caps[0]:,}" if len(caps) == 1 else f"{caps[0]:,} to {caps[-1]:,}"
     return (f"{ancillas}. At most {task['max_gates']:,} gates and {dense} <a class=term href='../rules.html#dense-op'>dense "

@@ -533,16 +533,15 @@
    "expm_vs_eigh_below": 1e-11
   },
   "lattice-evolution.hubbard-chain-10q-u2-t0.97-eps1e-3": {
-   "sha256": "fa5ee3ff4e8e792f791426d897ba487d02de053722c5c9f4d91c75ccf155ea1d",
+   "sha256": "6baf7957a221b31f03811c429d61e9feed09c1f4a0eda21796492bef54374a82",
    "track": "lattice-evolution",
    "role": "family",
    "target_qubits": 10,
-   "max_ancillas": 2,
+   "max_ancillas": 1,
    "max_gates": 400000,
    "max_dense_ops": [
     4600,
-    2000,
-    800
+    1450
    ],
    "num_terms": 32,
    "t": 0.97,
@@ -552,16 +551,15 @@
    "expm_vs_eigh_below": 1e-11
   },
   "lattice-evolution.hubbard-chain-10q-u4-t0.97-eps1e-3": {
-   "sha256": "07f5ebba45635827ece9782ec9b643d54ad30216a50df4fea0a84b4233caea14",
+   "sha256": "bffc9809db768c001081bcde15a042d6a4d3d3b62375f03c7e09a0ee4e57e1bf",
    "track": "lattice-evolution",
    "role": "family",
    "target_qubits": 10,
-   "max_ancillas": 2,
+   "max_ancillas": 1,
    "max_gates": 400000,
    "max_dense_ops": [
     4600,
-    2000,
-    800
+    1450
    ],
    "num_terms": 32,
    "t": 0.97,
@@ -571,16 +569,15 @@
    "expm_vs_eigh_below": 1e-11
   },
   "lattice-evolution.hubbard-chain-10q-u6-t0.97-eps1e-3": {
-   "sha256": "22eba1f2e438a05c6e8c1ec15a4b8ecd197f83c054ce01e46b14003466d6516c",
+   "sha256": "2015f44a5c12326902c39b3e2a35c06f2db81fd0fc2c5519d87bb7c5846b945c",
    "track": "lattice-evolution",
    "role": "family",
    "target_qubits": 10,
-   "max_ancillas": 2,
+   "max_ancillas": 1,
    "max_gates": 400000,
    "max_dense_ops": [
     4600,
-    2000,
-    800
+    1450
    ],
    "num_terms": 32,
    "t": 0.97,

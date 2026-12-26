@@ -63,7 +63,7 @@ Three open size families, two added in 0.2.0 and one in 0.7.0. An entry holds on
 | --- | --- | --- | --- | ---: | ---: | --- |
 | `lattice-evolution` | `lattice-evolution.heisenberg-chain-t0.4-eps1e-3` | 4, 6, 8, 10 | 8, 10 (three fields each) | 2 | 0.4 | scored |
 | `lattice-evolution` | `lattice-evolution.hubbard-chain-t0.97-eps1e-3` | 4, 6, 8, 10 | 8, 10 | 2 | 0.97 | scored |
-| `lattice-evolution` | `lattice-evolution.hubbard-chain-couplings-t0.97-eps1e-3` | 4, 6, 8, 10 | 8, 10 (U = 2, 4 and 6 each) | 2 | 0.97 | scored |
+| `lattice-evolution` | `lattice-evolution.hubbard-chain-couplings-t0.97-eps1e-3` | 4, 6, 8, 10 | 8, 10 (U = 2, 4 and 6 each) | 2 (1 at 10 qubits) | 0.97 | scored |
 
 All members of a family share its time t, which does not follow the rule above. The Hubbard chain at three couplings uses the time of the Hubbard chain. The 100-qubit chains use the same times, the Ising lattice that of the Heisenberg chain and the two Hubbard lattices that of the Hubbard chain; the Heisenberg ring uses the t = n = 100 of the paper it follows, and the Schwinger model the spectral rule on its own 10-qubit member. The 4- and 6-qubit members are verified and shown, but never count; on the Hubbard chain at three couplings there are three at each size, as at the scored ones. [`SUBMIT.md`](SUBMIT.md#family-entries) says how to file a family entry.
 

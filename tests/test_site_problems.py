@@ -429,8 +429,11 @@ def test_the_limits_are_the_task_files(pages):
             continue
         assert f"{task['max_gates']:,} gates" in text
         assert (f"At most {task['max_ancillas']} ancilla" in text) == (task["max_ancillas"] > 0)
-        largest = max(t["target_qubits"] for t in tasks) + task["max_ancillas"]
+        largest = max(t["target_qubits"] + t["max_ancillas"] for t in tasks)
         assert ("simulates up to 12 qubits" in text) == (largest == SUITE["max_total_qubits"] and task["max_ancillas"] > 0)
+        for t in tasks:  # a member with a lower ancilla cap is named
+            if t["max_ancillas"] != task["max_ancillas"]:
+                assert f"{t['max_ancillas']} at {t['system_qubits']} qubits" in text
 
 
 def test_the_best_figures_come_from_the_board():
