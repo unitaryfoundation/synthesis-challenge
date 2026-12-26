@@ -434,6 +434,38 @@ dl.facts .hint{{color:#666;margin-left:8px}}
 @media(max-width:560px){{.problem{{padding:4px 12px 10px}}
 .problem dl.facts{{grid-template-columns:minmax(0,1fr);gap:0}}
 .problem dl.facts dd{{margin-bottom:10px}}}}
+/* The pictures of site_pictures.py: a molecule, its orbitals or a lattice. A drawing is never wider than its box. */
+.picture{{display:flex;flex-wrap:wrap;align-items:center;gap:10px 32px;margin:14px 0 16px}}
+.picture figcaption{{flex:1 1 260px;max-width:62ch;font-size:13.5px}}
+.picture figcaption p{{margin:0 0 7px}}
+.pic{{display:block;flex:0 1 auto;max-width:100%;height:auto}}
+.pic text{{font-size:12.5px;fill:var(--ink)}}
+.pic .small{{font-size:11px;fill:var(--mut)}}
+.pic .sub{{font-size:9.5px}}
+.pic .name,.pic .el,.pic .qn{{font-weight:600}}
+.pic .qn{{font-size:11.5px;font-variant-numeric:tabular-nums}}
+.pic .qn.on{{fill:#fff}}
+.pic .spin{{font-size:14px;fill:var(--mut)}}
+.pic .bond{{stroke:var(--mut);stroke-width:3.5;stroke-linecap:round}}
+.pic .tip{{fill:var(--mut)}}
+.pic .dim{{fill:none;stroke:var(--mut);stroke-width:1}}
+.pic .rule{{stroke:var(--ln);stroke-width:1}}
+.pic .level{{stroke:var(--ink);stroke-width:1.5}}
+.pic .ghost{{stroke-dasharray:3 4}}
+.pic .level.ghost{{stroke:var(--mut)}}
+.pic .electron{{fill:var(--ink)}}
+.pic .q{{fill:var(--bg);stroke:var(--ink);stroke-width:1.5}}
+.pic .q.ghost{{stroke:var(--mut)}}
+.pic .q.on{{fill:var(--ac);stroke:var(--ac)}}
+.pic .site{{fill:var(--soft);stroke:var(--ln);stroke-width:1.5}}
+.pic .back{{fill:var(--bg)}}
+.pic .atom{{fill:var(--bg);stroke:var(--ink);stroke-width:1.5}}
+.pic .atom.el-Li{{fill:var(--ac);fill-opacity:.22}}
+.pic .atom.el-N{{fill:var(--mut);fill-opacity:.35}}
+.pic.thumb{{float:right;width:108px;margin:0 0 6px 10px}}
+.pic.thumb .el{{font-size:9.5px}}
+.pic.thumb .bond{{stroke-width:2}}
+.pic.thumb .q,.pic.thumb .atom{{stroke-width:1}}
 .about{{display:block;color:var(--mut);font-size:12px;font-weight:400}}
 .chg,.chgsize{{display:block}}
 .chgsize{{font-weight:700;margin-top:4px}}

@@ -55,6 +55,7 @@ import argparse
 import json
 import math
 import pathlib
+import re
 import time
 from importlib.metadata import version
 
@@ -571,7 +572,18 @@ def split_terms(terms, grouping):
     with two qubits per site, then the on-site terms. "even-odd-ring": "even-odd"
     for a ring of an even number of sites, with the closing bond between the last
     site and site 0 among the odd bonds, since it shares site 0 with bond (0, 1).
+    "even-odd-diagonal": the hops of a Jordan-Wigner chain with one qubit per
+    site that start on an even qubit, those that start on an odd one, then every
+    term made of Z only (the staggered Schwinger model). "hopping-colours": the
+    hops of a Hubbard grid with two qubits per site in the four colours of
+    disjoint bonds (between columns c and c + 1 for even c, for odd c, then
+    between rows r and r + 1 for even r, for odd r), then the on-site terms.
+    Its width is the shortest distance in sites of a hop between rows.
     """
+    hop_sites = [(s[0] // 2, s[-1] // 2) for s in ([q for q, ch in enumerate(p) if ch != "I"] for p, _ in terms)
+                 if s and s[0] // 2 != s[-1] // 2] if grouping == "hopping-colours" else []
+    width = min((j - i for i, j in hop_sites if j - i > 1), default=None)
+
     def key(p):
         support = [q for q, ch in enumerate(p) if ch != "I"]
         if grouping == "pauli-type":
@@ -587,8 +599,19 @@ def split_terms(terms, grouping):
             return 2 if len(support) == 1 else 1 if support == [0, len(p) - 1] else support[0] % 2
         if grouping == "even-odd-hopping":
             return 2 if support[0] // 2 == support[-1] // 2 else (support[0] // 2) % 2
+        if grouping == "even-odd-diagonal":
+            return 2 if set(p) <= {"I", "Z"} else support[0] % 2
+        if grouping == "hopping-colours":
+            i, j = support[0] // 2, support[-1] // 2
+            if i == j:
+                return 4
+            if j - i == 1:  # within a row; with no hop between rows, the chain is one row
+                return (i % width if width else i) % 2
+            if j - i != width:
+                raise ValueError(f"hopping-colours grouping needs nearest-neighbour hops on a grid, not {p}")
+            return 2 + (i // width) % 2
         raise ValueError(f"unknown grouping {grouping!r}")
-    groups = [[t for t in terms if key(t[0]) == k] for k in range(3)]
+    groups = [[t for t in terms if key(t[0]) == k] for k in range(5)]
     groups = [g for g in groups if g]
     for g in groups:
         if not all(_commute(a, b) for i, (a, _) in enumerate(g) for b, _ in g[i + 1:]):
@@ -1305,8 +1328,18 @@ def run_layered(task_id, groupings, source_revision, out=SUBMISSIONS):
 # --- tasks checked by a bound ---
 
 CERTIFIED_GROUPING = {"heisenberg_chain": "even-odd", "hubbard_chain": "even-odd-hopping", "heisenberg_ring": "even-odd-ring",
-                      "tfim_grid": "pauli-type"}
+                      "tfim_grid": "pauli-type", "hubbard_grid": "hopping-colours", "schwinger_truncated": "even-odd-diagonal"}
 CERTIFIED_EXPANSION = 6  # the order the bound is expanded to; one above the formula's own order is the least useful
+# Models whose bound fits the work cap only at a lower expansion order. At the formula's own order 4 the rows X_1 to X_3
+# vanish and the whole bound is in the remainder pieces: looser, but much cheaper. See
+# fieldnotes/2026-12-24-patch-norm-bound-pilot.md and fieldnotes/2026-12-25-schwinger-truncated-100q-pilot.md.
+# Every other model keeps CERTIFIED_EXPANSION.
+CERTIFIED_EXPANSION_BY_MODEL = {"hubbard_grid": 4, "schwinger_truncated": 4}
+
+
+def certified_expansion(task):
+    """The order a baseline's bound is expanded to on this task."""
+    return CERTIFIED_EXPANSION_BY_MODEL.get(task["model"], CERTIFIED_EXPANSION)
 
 
 def _mask(pauli):
@@ -1330,7 +1363,7 @@ def certified_formula(task, synth, *, order, grouping, middle, steps, precision)
                          "" if precision is None else
                          "".join(verify.GATE_LETTER[g] for g in synth.synthesize_rz(2.0 * c * time, precision)))
                         for p, c in groups[k]])
-    return certified.Formula(steps, CERTIFIED_EXPANSION, factors)
+    return certified.Formula(steps, certified_expansion(task), factors)
 
 
 def tune_certified(task, order, grouping, log=print):
@@ -1344,8 +1377,12 @@ def tune_certified(task, order, grouping, log=print):
     H = certified.hamiltonian(task)
     for middle in range(len(certified_groups(task, grouping, 0))):
         unit = certified_formula(task, synth, order=order, grouping=grouping, middle=middle, steps=1, precision=None)
-        rows = certified.formula_rows([{(x, z): c for x, z, c, _ in f} for f in unit.factors], H, CERTIFIED_EXPANSION,
-                                      certified._Work(task["max_work"]))
+        try:
+            rows = certified.formula_rows([{(x, z): c for x, z, c, _ in f} for f in unit.factors], H, unit.order,
+                                          certified._Work(task["max_work"]))
+        except certified.WorkCap:  # this order of the groups takes more work than the task allows: no entry could use it
+            log(f"    middle={middle}: over the work cap of {task['max_work']}")
+            continue
         first = None
         for steps in range(1, 100000):
             bound = math.fsum(c / (m + 1) / steps ** (m + 1) for m, c in enumerate(rows)) * (1.0 + certified.ROUNDING)
@@ -1400,13 +1437,25 @@ def _formula_slug(order):
     return order if order in SPLITTINGS else f"suzuki{order}"
 
 
-def certified_baseline_id(task, order):
-    return f"baseline-{task['id'].split('.', 1)[1].split('-t')[0]}-{_formula_slug(order)}-certified"
+# Merged entries are immutable, so a certified baseline that a later tuner beats keeps its id and its recipe, and the
+# better one becomes a baseline of its own, with its step count in its id. Each id here maps to the steps it was
+# committed with. The ring's was tuned before PR 327 widened the step window.
+SUPERSEDED_CERTIFIED = {"baseline-heisenberg-ring-100q-suzuki4-certified": 10996}
+
+
+def certified_baseline_id(task, order, steps=None):
+    """The baseline's id; given its steps, a baseline that supersedes a committed one gets its own id."""
+    # The task's name without its time and epsilon: "-t" and a digit, so that a name such as "schwinger-truncated" stays.
+    name = re.sub(r"-t[0-9][0-9.]*-eps.*$", "", task["id"].split(".", 1)[1])
+    sid = f"baseline-{name}-{_formula_slug(order)}-certified"
+    if steps is None or SUPERSEDED_CERTIFIED.get(sid, steps) == steps:
+        return sid
+    return f"{sid.removesuffix('-certified')}-{steps}-steps-certified"
 
 
 def certified_submission(task, suite, formula, recipe, *, source_repository, source_revision):
     """(id, {file name: text}) of a baseline for a task that is checked by a bound."""
-    sid = certified_baseline_id(task, recipe["order"])
+    sid = certified_baseline_id(task, recipe["order"], recipe.get("steps"))
     text = certified.dumps(task["id"], formula)
     env = {
         "schema_version": "0.1.0", "challenge_id": verify.CHALLENGE_ID, "challenge_version": suite["version"],
@@ -1433,7 +1482,11 @@ def run_certified(task_id, orders, source_revision, out=SUBMISSIONS):
     suite, (task, _) = verify.load_suite(), verify.load_task(task_id)
     for order in orders:
         print(f"{task_id}: order {order}", flush=True)
-        formula, recipe = tune_certified(task, order, CERTIFIED_GROUPING[task["model"]])
+        best = tune_certified(task, order, CERTIFIED_GROUPING[task["model"]])
+        if best is None:
+            print(f"  order {order}: no formula within the task's caps, not written", flush=True)
+            continue
+        formula, recipe = best
         sid, files = certified_submission(task, suite, formula, recipe, source_repository="https://github.com/unitaryfoundation/synthesis-challenge",
                                           source_revision=source_revision)
         (out / sid).mkdir(parents=True, exist_ok=True)

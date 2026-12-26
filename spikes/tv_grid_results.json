@@ -239,13 +239,14 @@
   "ancillas": 0,
   "how": "tuned",
   "limit": 0.0009244504974005144,
+  "under": "rowmajor",
   "precision": 1.2202591710447759e-05,
   "command": "uv run --frozen --group dev python spikes/tv_grid.py tune ffft --time 0.21 --order 4 --under rowmajor",
   "log": [
    "steps=1: precision=1.220e-05 T=5328 D=1428 trotter/eps=0.877",
    "steps=2: precision=1.999e-05 T=9376 D=2526 trotter/eps=0.050"
   ],
-  "seconds": 56,
+  "seconds": 19,
   "passed": true,
   "t_count": 5328,
   "t_depth": 1428,
@@ -254,8 +255,7 @@
   "dense_ops": 696,
   "dense_op_cap": 5800,
   "gates": 14918,
-  "verify_seconds": 3.5688,
-  "under": "rowmajor"
+  "verify_seconds": 1.4941
  },
  "ffft t=0.5 order=4 ancillas=0 steps=4": {
   "technique": "ffft",

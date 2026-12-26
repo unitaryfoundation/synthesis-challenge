@@ -8,7 +8,7 @@ agent_harness: "Claude Code"
 
 ## Question
 
-The board has no task with Jordan-Wigner strings across a two-dimensional lattice. `fieldnotes/2026-12-23-v03-hamiltonian-candidates.md` built spinless fermions with hopping 1 and nearest-neighbour repulsion 2 (the t-V model) on an open 3 x 3 grid, Jordan-Wigner, row-major, 9 qubits and 36 terms, in `spikes/v03_candidates.py`. It found that the model fits the caps and recommended it as one task. It measured Suzuki formulas of orders 2 and 4 with one grouping only: at t = 0.21, the spectral rule's time, fourth order with 1 step, T-count 15,672 and T-depth 8,680 without ancillas, 11,190 and 4,188 with 2.
+When this pilot was set up, at 39de4bc, the board had no task with Jordan-Wigner strings across a two-dimensional lattice. Suite 0.5.0 has since added one at 100 qubits, `lattice-evolution.hubbard-10x5-100q-t0.97-eps1e-3`, so the question here is that of a small simulated sibling for it. `fieldnotes/2026-12-23-v03-hamiltonian-candidates.md` built spinless fermions with hopping 1 and nearest-neighbour repulsion 2 (the t-V model) on an open 3 x 3 grid, Jordan-Wigner, row-major, 9 qubits and 36 terms, in `spikes/v03_candidates.py`. It found that the model fits the caps and recommended it as one task. It measured Suzuki formulas of orders 2 and 4 with one grouping only: at t = 0.21, the spectral rule's time, fourth order with 1 step, T-count 15,672 and T-depth 8,680 without ancillas, 11,190 and 4,188 with 2.
 
 Two things decide whether such a task would rank anything new, and neither is known:
 
