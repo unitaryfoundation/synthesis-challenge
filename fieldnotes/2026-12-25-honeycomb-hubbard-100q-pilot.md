@@ -203,6 +203,14 @@ By the rule fixed above, with every criterion as committed:
 
 The honeycomb lattice fits the present bound and cap at expansion order 4 with room for a second formula and more. On the choice between issues 332 and 339 these figures say: the honeycomb can rank formulas of different length under the present cap, at 26% to 36% of it; the square lattice can rank Suzuki-length formulas at 76% to 82%, and BM4 only in an order of the groups picked to fit, unless its cap is raised. The nine BM4 orders measured on the square lattice take at most 61,437,390 units, so a cap of 62 million would admit them all, with no room beyond. Which lattice the board wants is the maintainers' decision; the square lattice is the harder instance, at 1.6 to 1.7 times the T gates.
 
+## Since these measurements: suite 0.5.0
+
+On 2026-12-26 this branch was merged with `main` at 56dde0e. Suite 0.5.0 there has added the square lattice as a task, `lattice-evolution.hubbard-10x5-100q-t0.97-eps1e-3`, at U = 4. So the choice between issues 332 and 339 is made, and a honeycomb task would now be a second two-dimensional Hubbard board. Nothing above was measured again after the merge. What the figures above still bear on:
+
+- **A BM4 baseline for the square-lattice task.** Its one baseline is `submissions/baseline-hubbard-10x5-100q-suzuki4-certified/`, at 53 steps and 18,419,620 T, the Suzuki 4 row measured here. BM4 runs over the cap in the five orders of the groups that `tune_certified` tries. In the order v0, v1, h0, h1, U it takes 56,252,794 units, 93.8% of the cap, and the tuned formula has 36 steps and 14,819,040 T, 19.5% fewer than the Suzuki baseline. The spike's square lattice has the task's 490 non-identity terms and its lambda_1 t of 310.4, but that formula was not certified against the task file itself.
+- **The cap.** A cap of 62 million would admit all nine BM4 orders measured, as said above.
+- **The tooling.** `baselines/baselines.py` now has a grouping by hopping colours and an expansion order per model, so of the two changes listed in the next section only a rule for three colours is still missing.
+
 ## What a suite change would contain
 
 By the path issue 332 gives, in a maintainer's pull request:
