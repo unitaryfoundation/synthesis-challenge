@@ -161,7 +161,7 @@ In a maintainer's pull request, as for the 10 x 5 Hubbard lattice:
 ## What was not run, and what this does not show
 
 - **Not run, too long for this laptop's budget:** the full work of expansion order 5. For nipogi: `uv run --frozen --group dev python spikes/heisenberg_2d.py work --grouping letters --order 4 --perm 012 --expansion 5 --cap 2000000000`. The verdict does not need it.
-- No cap was calibrated on the pinned runner. The slowest bound within the cap took 34 s here, with another job running.
+- No cap was calibrated on the pinned runner. The slowest bound within the cap took 35 s here, with another job running.
 - Tuning considered all 3 orders by letters, but only 10 colour orders for BM4 and 5 for Suzuki 4, and `tune_certified` builds words for the two most promising of each run. The other orders have work, steps and an estimate of T only.
 - One field draw. Whether another draw changes the ranking was not measured. The work does not depend on the values.
 - The exact error was computed at 8 and 9 qubits only. That the bound is as loose at 36 is an assumption.
