@@ -1283,7 +1283,9 @@ def rules_page(board):
                  "of the circuit with each mixture replaced by the polar factor of its mean, plus a bound on each "
                  "mixture's half diamond distance to that factor; for a formula, a term with a mixture adds that bound "
                  "against its rotation. One fixed draw has no guarantee. The ranked T-count and T-depth are those of "
-                 "the draw with the most T gates in every mixture, the most any draw can have. "
+                 "the draw with the most T gates in every mixture, the most any draw can have. A unitary circuit is "
+                 "valid there too, but an entry may not repeat an entry on the parent task unchanged unless every "
+                 "author of it is an author of that entry: the duplicate check refuses it. "
                  f"<a href='{REPO}/verify/mixtures.py'>verify/mixtures.py</a> has the proof, and "
                  f"<a href='{REPO}/SUBMIT.md#entries-with-mixtures'>SUBMIT.md</a> the format.</p>")
     P.append("<h2 id=record>Record</h2><p>On the task's Pareto frontier of (T-count, T-depth, ancillas). Ties are "

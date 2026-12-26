@@ -575,7 +575,7 @@
    "max_dense_ops": 5480,
    "t": 0.62,
    "scenario": "Mixed-unitary synthesis (arXiv:2203.10064, Problem 3.11; the mixing lemma of arXiv:1612.01011 and arXiv:1612.02689) on the scenario of molecular-evolution.h4-chain-8q-uncontrolled-t0.62-eps1e-3: One block of a Trotterized ground-state energy estimate (phase estimation, or a Krylov or filter method) for the linear H4 chain at 1.0 A, a moderately correlated test system (FCI - HF about 68 mHa). With t = pi / (lambda_max - lambda_min), epsilon / t is about 1.6 mHa, chemical accuracy.",
-   "description": "Mixed-unitary variant of molecular-evolution.h4-chain-8q-uncontrolled-t0.62-eps1e-3: the same Hamiltonian, time, epsilon and caps, and a run or a term may hold a mixture of Clifford+T words, one drawn afresh and independently on every use. The figures are for the averaged channel, checked within epsilon in half the diamond norm; one fixed draw has no guarantee. Linear H4 chain (spacing 1.0 A), STO-3G, all 4 orbitals active, Jordan-Wigner, uncontrolled e^{-iHt}.",
+   "description": "Mixed-unitary variant of molecular-evolution.h4-chain-8q-uncontrolled-t0.62-eps1e-3: the same Hamiltonian, time, epsilon, ancilla cap and gate cap, a dense-op cap of its own (5,480, calibrated for circuits with mixtures, against 6,000), and a run or a term may hold a mixture of Clifford+T words, one drawn afresh and independently on every use. The figures are for the averaged channel, checked within epsilon in half the diamond norm; one fixed draw has no guarantee. Linear H4 chain (spacing 1.0 A), STO-3G, all 4 orbitals active, Jordan-Wigner, uncontrolled e^{-iHt}.",
    "suite_version": "0.9.0",
    "mixtures": true,
    "mixed_variant_of": "molecular-evolution.h4-chain-8q-uncontrolled-t0.62-eps1e-3",
@@ -911,7 +911,7 @@
   }
  ],
  "dense_op_caps_status": "set at the v0.1 freeze from calibrate_caps.py on the pinned ubuntu-24.04 runner (image 20261129.29.1, calibrate-caps run 50767059930): with the 400000-gate cap, a worst-case circuit at full width verifies within 60 s; each cap is about 20% below the measured value and rounded down",
- "tasks_manifest_sha256": "02f80ec11c8afff7680807e373144bb41804ae3c99b0684c5f10bb6b6203a9d7",
+ "tasks_manifest_sha256": "7e9aaa426f51a045f534ef70f9167535d6776ac9159a2cf446ccb6424c2d05c0",
  "baselines": [
   "baseline-beh2-stretched-10q-layered",
   "baseline-beh2-stretched-10q-layered-1-ancilla",

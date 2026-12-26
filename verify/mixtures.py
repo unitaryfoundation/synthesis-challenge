@@ -33,7 +33,9 @@ element's length. The probabilities n_j / N round by U relative, and summing m t
 at most 2 U a term in each entry. The first term of delta can then be low by at most the largest element's error
 plus 8 U m; the second, since ||E_j|| <= 2, by at most 2.05 times the largest element's error. slack adds
 32 U L_max + 8 U m, above 3.05 (8 U L_max), plus WORD_SLACK for the remaining few tens of U (the phase, the norms, a
-W itself rounded within an ulp of a unitary). It is an allowance argued as certified.word_slack argues its own, not a
+W itself rounded within an ulp of a unitary). Each norm is of a matrix of norm at most 2 and is computed within
+16 U of it relative (see norm), so the norms of delta, the first and the squared ones weighted by p_j / 2, cost at
+most 32 U + 64 U in all, about 1e-14, inside WORD_SLACK. It is an allowance argued as certified.word_slack argues its own, not a
 machine-checked proof.
 
 Stdlib only: the pre-commit hook imports it.
@@ -162,10 +164,18 @@ def rotation(c):
 
 
 def norm(a, b, c, d):
-    """The spectral norm of a 2x2 matrix, in closed form."""
-    f = abs(a) ** 2 + abs(b) ** 2 + abs(c) ** 2 + abs(d) ** 2
-    det = abs(a * d - b * c) ** 2
-    return math.sqrt(max(0.0, 0.5 * (f + math.sqrt(max(0.0, f * f - 4 * det)))))
+    """The spectral norm of the 2x2 matrix M = [[a, b], [c, d]], within 16 U of it relative, for any entries.
+
+    M^dag M = [[p, r], [conj(r), q]] with p, q the squared norms of M's columns and r their inner product, so
+    ||M||^2 = (p + q) / 2 + sqrt(((p - q) / 2)^2 + |r|^2). Every term is a sum of non-negative numbers, so nothing
+    cancels: p, q and |r| are each within a few U of (p + q) / 2 <= ||M||^2 relative, and the result is within
+    16 U of ||M|| relative even when the two singular values nearly coincide. (The form through the determinant,
+    (f + sqrt(f^2 - 4 |det M|^2)) / 2, loses about half the digits there, which an allowance in U does not cover.)
+    """
+    p = abs(a) ** 2 + abs(c) ** 2
+    q = abs(b) ** 2 + abs(d) ** 2
+    r = abs(a.conjugate() * b + c.conjugate() * d)
+    return math.sqrt(0.5 * (p + q) + math.hypot(0.5 * (p - q), r))
 
 
 def aligned(W, M):

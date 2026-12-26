@@ -1,7 +1,7 @@
 # Provenance: copied from unitaryfoundation/qldpc-challenge
 #   path: verify/check_pr_duplicates.py
 #   commit: 738f95693dc8998f7218c45760931ae613e00c85
-#   adapted: the identity is layout.duplicate_fingerprint of the circuit files, compared with the base branch as well as open PRs; code identities, WL signatures and the (n, k) filter dropped
+#   adapted: the identity is layout.duplicate_fingerprint of the circuit files, compared with the base branch as well as open PRs; code identities, WL signatures and the (n, k) filter dropped; an entry on a -mixed task also compared with its parent task's
 """Refuse a submission whose circuit is already on the board or in another open PR.
 
 The circuit grammar is strict (ASCII, LF line endings, one space between
@@ -29,6 +29,17 @@ whose circuits the PR adds or changes with:
   number, is the one refused, so exactly one of the pair can merge and the
   other waits until the first has landed or been withdrawn; the earlier PR
   gets a warning naming the later one.
+
+The fingerprint covers the task line, so it is per task. One pair of tasks is
+compared across: a task with "mixed_variant_of" in suite.json (a -mixed task)
+and its parent. A unitary circuit is valid on both, so an entry on a -mixed task
+whose circuit, with its task line naming the parent instead, has the
+fingerprint of an entry on the parent task repeats that entry unchanged. It is
+refused under the same two rules (always against the base branch, the later
+filing against an open PR), unless every author of it is an author of the
+parent entry: then it is the authors filing their own circuit on the other
+frontier. Only that direction is refused; an entry on a parent task is never
+compared with the -mixed task's.
 
 Two PRs checked in the same window both see each other as open, and the one
 merged first then sits on the base branch, so the second is refused on its
@@ -110,6 +121,9 @@ def is_circuit(path):
 # is missed here is still refused once the other PR is on the base branch.
 MAX_REORDERED_BYTES = 16 * 1024 * 1024
 
+# The most of a submission.json read for its authors; the size check caps it far lower.
+ENVELOPE_CAP = 1024 * 1024
+
 
 def fingerprints(blobs, max_reordered=None):
     """{path: fingerprint} for the submissions in {circuit path: bytes}.
@@ -132,6 +146,67 @@ def fingerprints(blobs, max_reordered=None):
         found[where] = layout.duplicate_fingerprint(circuits, unscored,
                                                     reorder=max_reordered is None or spent <= max_reordered)
     return found
+
+
+def mixed_parents(suite_file=None):
+    """{task id: parent task id} for the tasks with "mixed_variant_of", from this checkout's suite.json."""
+    try:
+        with open(suite_file or SUITE_FILE, encoding="utf-8") as f:
+            tasks = json.load(f).get("tasks", [])
+    except FileNotFoundError:
+        return {}
+    return {t["id"]: t["mixed_variant_of"] for t in tasks if t.get("mixed_variant_of")}
+
+
+def as_parent(data, parents):
+    """The circuit file with its task line naming the parent task, if it names a -mixed task; else None.
+
+    Only the second line changes, so the result is what the same gates would be as an entry on the parent task.
+    """
+    head, nl, rest = data.partition(b"\n")
+    line, nl2, tail = rest.partition(b"\n")
+    if not (nl and nl2 and line.startswith(b"task ") and line.isascii()):
+        return None
+    parent = parents.get(line[5:].decode("ascii"))
+    return None if parent is None else head + b"\ntask " + parent.encode("ascii") + b"\n" + tail
+
+
+def parent_fingerprints(blobs, parents, max_reordered=None):
+    """{path: fingerprint} for the entries in {circuit path: bytes} on a -mixed task, as if on its parent task.
+
+    The fingerprint is fingerprints()'s, so it matches an entry on the parent task exactly when the duplicate check
+    would call the two the same circuit had they been filed on one task.
+    """
+    copies = {path: as_parent(data, parents) for path, data in blobs.items()}
+    entries = {_entry(path) for path, data in copies.items() if data is not None}
+    return fingerprints({path: blobs[path] if data is None else data
+                         for path, data in copies.items() if _entry(path) in entries}, max_reordered)
+
+
+def _entry(where):
+    """The submission directory of a circuit path, or of the "<directory>/" fingerprints() names a family by."""
+    return where[:-1] if where.endswith("/") else where.rsplit("/", 1)[0]
+
+
+def _envelope(where):
+    return f"{_entry(where)}/{layout.ENVELOPE_FILE}"
+
+
+def authors(envelope):
+    """The authors of an entry, as lowercase logins without "@", from the bytes of its submission.json.
+
+    Anything unreadable gives no authors, so the entry counts as another author's.
+    """
+    try:
+        names = json.loads(envelope).get("authors")
+        return frozenset(a.strip().lstrip("@").lower() for a in names if isinstance(a, str) and a.strip())
+    except (TypeError, ValueError, AttributeError):
+        return frozenset()
+
+
+def same_authors(new, old):
+    """Whether an entry with authors `new` may repeat one with authors `old`: every author of it is one of `old`'s."""
+    return bool(new) and new <= old
 
 
 def changed_circuits(root, base):
@@ -354,19 +429,38 @@ def collisions(mine, others):
     return found
 
 
+def copy_collisions(mine, theirs, new_authors, old_authors):
+    """Return (path, other) for each entry of this PR on a -mixed task that repeats an entry on its parent task.
+
+    `mine` maps a path to its parent_fingerprints() fingerprint; `theirs` maps a fingerprint to the paths of the
+    entries holding it. new_authors(path) and old_authors(other) give each entry's authors; a repeat by the same
+    authors (same_authors) is no copy.
+    """
+    return [
+        (path, other)
+        for path, fp in sorted(mine.items())
+        for other in theirs.get(fp, [])
+        if not same_authors(new_authors(path), old_authors(other))
+    ]
+
+
 def _same(path):
     """How a colliding entry matches; fingerprints() names a family entry by its directory."""
     return layout.same_circuit(path.endswith("/"))
 
 
-def verdict(found, pr_number, prs, on_base=()):
+def verdict(found, pr_number, prs, on_base=(), copies=()):
     """Return (exit code, lines to print) for the collisions found.
 
     A circuit already on the base branch, or the same as one in a
     lower-numbered open PR (or any open PR during local preflight, where
     `pr_number <= 0`), refuses this one (exit 1); the same circuit
-    in a higher-numbered PR is a warning. The lines carry GitHub's ::error::
-    and ::warning:: prefixes so they surface as annotations on the run.
+    in a higher-numbered PR is a warning. `copies` holds (path, other, number)
+    for an entry on a -mixed task that repeats another author's entry on its
+    parent task, `other`, on the base branch when `number` is None or else in
+    open PR `number`; it is refused under the same rule. The lines carry
+    GitHub's ::error:: and ::warning:: prefixes so they surface as annotations
+    on the run.
     """
     lines, code = [], 0
     for path, other in on_base:
@@ -375,6 +469,20 @@ def verdict(found, pr_number, prs, on_base=()):
             f"::error::{path} is the same circuit as {other}, already on the board ({_same(path)}); "
             f"a circuit is submitted once"
         )
+    rule = ("an entry on a -mixed task may not repeat an entry on its parent task unchanged, unless every author "
+            "of it is an author of that entry")
+    for path, other, number in sorted(copies, key=lambda c: (c[2] or 0, c[0], c[1])):
+        what = f"{path} is the same circuit as {other}"
+        if number is None:
+            code = 1
+            lines.append(f"::error::{what}, on the parent task on the board, by other authors ({_same(path)}); {rule}")
+            continue
+        what += f", on the parent task in open PR #{number} by {prs.get(number, {}).get('author', '?')} ({_same(path)})"
+        if pr_number <= 0 or number < pr_number:
+            code = 1
+            lines.append(f"::error::{what}, by other authors; {rule}")
+        else:
+            lines.append(f"::warning::{what}; this PR is the earlier filing and may merge")
     for c in sorted(found, key=lambda c: (c["number"], c["path"])):
         who = prs.get(c["number"], {}).get("author", "?")
         what = (f"{c['path']} is the same circuit as {c['other_path']} in open PR #{c['number']} by {who} "
@@ -436,17 +544,36 @@ def main(argv=None):
     if not changed:
         print("no submission circuit added or changed; nothing to compare")
         return 0
-    mine = {}
+    raw = {}
     for path in changed:
         try:
-            mine[path] = read_capped(os.path.join(args.root, path), layout.MAX_CIRCUIT_BYTES)
+            raw[path] = read_capped(os.path.join(args.root, path), layout.MAX_CIRCUIT_BYTES)
         except OSError as e:
             print(f"could not read {path} ({e}); failing closed")
             return 1
-    mine = fingerprints(mine)
+    mine = fingerprints(raw)
+    # The entries on a -mixed task, as if on the parent task, and their authors.
+    as_parents = parent_fingerprints(raw, mixed_parents())
+    my_authors = {}
+    for where in as_parents:
+        try:
+            my_authors[where] = authors(read_capped(os.path.join(args.root, _envelope(where)), ENVELOPE_CAP))
+        except OSError:
+            my_authors[where] = frozenset()
+    copies = []
 
     try:
-        on_base = base_collisions(mine, base_circuits(args.root, args.base))
+        board = base_circuits(args.root, args.base)
+        on_base = base_collisions(mine, board)
+
+        def base_authors(other):
+            try:
+                return authors(_read_blobs(args.root, [f"{args.base}:{_envelope(other)}"])[0])
+            except ValueError:
+                return frozenset()
+
+        copies += [(path, other, None)
+                   for path, other in copy_collisions(as_parents, board, my_authors.get, base_authors)]
     except (subprocess.CalledProcessError, ValueError) as e:
         print(f"could not read the circuits on {args.base} ({getattr(e, 'stderr', '') or e}); failing closed")
         return 1
@@ -491,11 +618,24 @@ def main(argv=None):
                               "failing closed")
                         return 1
                 blobs = {path: data for path, data in blobs.items() if data is not None}
-                others += [(number, where, fp) for where, fp in fingerprints(blobs, MAX_REORDERED_BYTES).items()]
+                theirs = fingerprints(blobs, MAX_REORDERED_BYTES)
+                others += [(number, where, fp) for where, fp in theirs.items()]
+                by_fp = {}
+                for where, fp in theirs.items():
+                    by_fp.setdefault(fp, []).append(where)
+
+                def pr_authors(other, number=number):
+                    try:
+                        return authors(pr_circuit(store, number, _envelope(other)) or b"")
+                    except Exception:
+                        return frozenset()
+
+                copies += [(path, other, number)
+                           for path, other in copy_collisions(as_parents, by_fp, my_authors.get, pr_authors)]
         finally:
             drop_heads(store, sorted(files))
 
-    code, lines = verdict(collisions(mine, others), args.pr_number, prs or {}, on_base)
+    code, lines = verdict(collisions(mine, others), args.pr_number, prs or {}, on_base, copies)
     for line in lines:
         print(line)
     if not lines:

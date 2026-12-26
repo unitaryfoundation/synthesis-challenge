@@ -221,6 +221,7 @@ qubits 8
 - **What is ranked:** the most any draw can have. A mixture counts as its element with the most T gates, on both T-count and T-depth.
 - **Caps:** every letter of every element counts towards the gate cap, and a run that holds a mixture is a dense op.
 - **Tag:** `mixed-unitary`.
+- **No unchanged copies:** a unitary circuit is valid on a `-mixed` task too, but an entry there may not repeat an entry on its parent task (`mixed_variant_of`) unless every author of it is an author of that entry. The duplicate check refuses another author's circuit filed unchanged, with two-qubit gates on disjoint qubits in any order. To enter someone else's circuit, change it: add mixtures, or improve it.
 
 The cheapest mixtures make the mean exact: the elements' errors cancel on average, and δ is then about half the mean square error of the elements. `baselines/mixed_words.py` builds such mixtures from gridsynth words.
 
