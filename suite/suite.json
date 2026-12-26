@@ -162,7 +162,7 @@
    "check": "bound",
    "max_ancillas": 0,
    "max_terms": 20000,
-   "max_work": 60000000,
+   "max_work": 120000000,
    "patch_windows": {
     "shape": "chain",
     "width": 8
@@ -290,7 +290,7 @@
    "check": "bound",
    "max_ancillas": 0,
    "max_terms": 20000,
-   "max_work": 60000000,
+   "max_work": 120000000,
    "patch_windows": {
     "shape": "chain",
     "width": 8
@@ -311,7 +311,7 @@
    "check": "bound",
    "max_ancillas": 0,
    "max_terms": 20000,
-   "max_work": 60000000,
+   "max_work": 120000000,
    "patch_windows": {
     "shape": "ring",
     "width": 8
@@ -605,7 +605,7 @@
    "check": "bound",
    "max_ancillas": 0,
    "max_terms": 20000,
-   "max_work": 60000000,
+   "max_work": 120000000,
    "patch_windows": {
     "shape": "chain",
     "width": 8
@@ -735,7 +735,7 @@
    "check": "bound",
    "max_ancillas": 0,
    "max_terms": 20000,
-   "max_work": 60000000,
+   "max_work": 120000000,
    "patch_windows": {
     "shape": "chain",
     "width": 8
@@ -758,7 +758,7 @@
    "check": "bound",
    "max_ancillas": 0,
    "max_terms": 20000,
-   "max_work": 60000000,
+   "max_work": 120000000,
    "patch_windows": {
     "shape": "ring",
     "width": 8
