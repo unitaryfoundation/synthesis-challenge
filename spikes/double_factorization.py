@@ -18,6 +18,11 @@ the figures of the fieldnote; `--only` runs one part (tightness, h4 or scaling).
 For issue 381: `encode_reflected` squares each factor with the reflection instead of expanding
 it, and can rotate one orbital at a time; `measure=False` builds any of them without measurement,
 erasing a lookup by running it again. Every coin comparison carries a COMPARE hint.
+
+For fieldnotes/2026-12-26-block-encoding-model-against-built-circuits.md: without measurement,
+`Builder(blocks=...)` builds select-swap lookups that keep their junk and are erased by their exact
+inverse, and `encode_reflected(..., lean=True)` drops the spin bit from two lookups. The defaults
+build what PR 382 built.
 """
 
 import argparse
@@ -166,12 +171,78 @@ def givens(U):
 
 # --- circuits ---
 
-class Builder:
-    """Qubits and gates. measure=False builds without measurement: a lookup is erased by running it again."""
+def unary_ands(k, d):
+    """ANDs of `oracles.unary_iteration` over k index bits and d items (each has its AND_UNC too)."""
+    return sum(-(-d // (1 << (k - level))) for level in range(1, k))
 
-    def __init__(self, measure=True):
+
+SWAP_T = {"clean": 8, "kept": 4}  # T per controlled swap: AND and AND_UNC on one clean qubit, or the AND kept
+
+
+def lookup_pair_t(k, d, w, s, swap="clean"):
+    """T of a lookup without measurement and its exact inverse, blocks of 2^s words (s = 0: unary iteration)."""
+    return 2 * (8 * unary_ands(k - s, -(-d // (1 << s))) + SWAP_T[swap] * w * ((1 << s) - 1))
+
+
+def lookup_qubits(k, w, s, swap="clean"):
+    """Qubits a lookup holds from its load to its erasure, its output included, and its peak work."""
+    held = w << s if s else w
+    if s and swap == "kept":
+        held += w * ((1 << s) - 1)
+    return held, max(k - s - 1, 0) + (1 if s and swap == "clean" else 0)
+
+
+def select_swap_ops(hi, lo, words, work, tmp, data, w, kept=None):
+    """(load, swaps): select-swap (Low, Kliuchnikov, Schaeffer, arXiv:1812.00954) without measurement.
+
+    The load writes block j of 2^s words into `words` by unary iteration over `hi`; the swaps,
+    controlled by `lo`, move word lo to words[0]. The other words stay as junk until the exact
+    inverse erases them. Each controlled swap is CNOT, AND onto a clean qubit, CNOT and its AND_UNC
+    (8 T), or, with `kept` (one qubit per swap), CNOT, AND, CNOT, CNOT with the AND kept until the
+    inverse (4 T each way).
+    """
+    B = len(words)
+    blocks = -(-len(data) // B)
+
+    def leaf(c, j):
+        return [("CNOT", c, words[r][i]) for r in range(B) if j * B + r < len(data)
+                for i in range(w) if data[j * B + r] >> (w - 1 - i) & 1]
+    load = oracles.unary_iteration(hi, work, blocks, leaf)
+    swaps, spare = [], iter(kept or ())
+    for lev in range(len(lo)):
+        half = B >> (lev + 1)
+        for r in range(half):
+            for p, q in zip(words[r], words[r + half]):
+                if kept is None:
+                    swaps += [("CNOT", p, q), ("AND", lo[lev], q, tmp), ("CNOT", tmp, p),
+                              ("AND_UNC", lo[lev], q, tmp), ("CNOT", p, q)]
+                else:
+                    t = next(spare)
+                    swaps += [("CNOT", p, q), ("AND", lo[lev], q, t), ("CNOT", t, p), ("CNOT", p, q)]
+    return load, swaps
+
+
+class Builder:
+    """Qubits and gates. measure=False builds without measurement: a lookup is erased by its exact inverse.
+
+    blocks picks the select-swap block size 2^s of each lookup without measurement: None for unary
+    iteration (s = 0, the figures of PR 382), "min_t" for the fewest T gates, or a function of
+    (k, d, w) that returns s, or (s, swap) to choose the swap kind per lookup. swap is "clean" or
+    "kept", as in `select_swap_ops`.
+    """
+
+    def __init__(self, measure=True, blocks=None, swap="clean"):
         self.n, self.free, self.ops, self.mx, self.part, self.tally = 0, [], [], 0, None, {}
-        self.measure = measure
+        self.measure, self.blocks, self.swap, self.held = measure, blocks, swap, {}
+
+    def block_bits(self, k, d, w):
+        """(s, swap kind) of a lookup without measurement."""
+        if self.blocks is None:
+            return 0, self.swap
+        if self.blocks == "min_t":
+            return min(range(k), key=lambda s: (lookup_pair_t(k, d, w, s, self.swap), s)), self.swap
+        choice = self.blocks(k, d, w)
+        return choice if isinstance(choice, tuple) else (choice, self.swap)
 
     def take(self, m):
         got = [self.free.pop() for _ in range(min(m, len(self.free)))]
@@ -202,6 +273,16 @@ class Builder:
         """|j>|0> -> |j>|data[j]>, with the block size that costs the fewest ANDs."""
         import lookup_pilot
         k = len(index)
+        s, swap = self.block_bits(k, len(data), w) if not self.measure else (0, None)
+        if s:
+            words = [self.take(w) for _ in range(1 << s)]
+            kept = self.take(w * ((1 << s) - 1)) if swap == "kept" else None
+            work, tmp = self.take(max(k - s - 1, 0)), (self.take(1)[0] if kept is None else None)
+            load, swaps = select_swap_ops(index[:k - s], index[k - s:], words, work, tmp, data, w, kept)
+            self.add(load + swaps)
+            self.give(work + ([tmp] if tmp is not None else []))
+            self.held[tuple(words[0])] = (s, words, kept)
+            return words[0]
         if not self.measure:
             n, ops = oracles.qrom_unary(data, k, w)
             out, rest = self.take(w), self.take(n - k - w)
@@ -218,6 +299,13 @@ class Builder:
 
     def erase(self, index, out, data):
         k, w = len(index), len(out)
+        if not self.measure and tuple(out) in self.held:  # select-swap: its exact inverse, junk and all
+            s, words, kept = self.held.pop(tuple(out))
+            work, tmp = self.take(max(k - s - 1, 0)), (self.take(1)[0] if kept is None else None)
+            load, swaps = select_swap_ops(index[:k - s], index[k - s:], words, work, tmp, data, w, kept)
+            self.add(reverse(load + swaps))
+            self.give(work + ([tmp] if tmp is not None else []) + [q for word in words for q in word] + (kept or []))
+            return
         if not self.measure:  # the same lookup again clears its output
             n, ops = oracles.qrom_unary(data, k, w)
             rest = self.take(n - k - w)
@@ -380,9 +468,10 @@ def gradient(pg, delta):
     return ops
 
 
-def encode(groups, n_sys, mu, b=0, *, words=None, pg_delta=1e-5, spins=2, ideal=None, measure=True):
-    """The whole circuit. Returns (circuit, alpha, T gates by part)."""
-    B = Builder(measure)
+def encode(groups, n_sys, mu, b=0, *, words=None, pg_delta=1e-5, spins=2, ideal=None, measure=True, blocks=None,
+           swap="clean"):
+    """The whole circuit. Returns (circuit, alpha, T gates by part). blocks and swap as in `Builder`."""
+    B = Builder(measure, blocks, swap)
     rotated = groups[0][0] is not None
     kt = max(3, math.ceil(math.log2(len(groups)))) if rotated else 0
     kp = max(3 - kt, math.ceil(math.log2(max(len(items) for _, items in groups))))
@@ -507,7 +596,8 @@ def reflected_figures(h, g, cut=1e-10):
     return lam1 + math.fsum(c), f0
 
 
-def encode_reflected(h, g, mu_out, mu_in, b, *, one_orbital=True, cut=1e-10, pg_delta=1e-5, measure=False):
+def encode_reflected(h, g, mu_out, mu_in, b, *, one_orbital=True, cut=1e-10, pg_delta=1e-5, measure=False,
+                     lean=False, blocks=None, swap="clean"):
     """Double factorization with the reflection, as in von Burg et al. (arXiv:2007.14460).
 
     The outer index t picks the one-body term (t = 0) or a factor; the inner index i a spin-orbital.
@@ -518,9 +608,15 @@ def encode_reflected(h, g, mu_out, mu_in, b, *, one_orbital=True, cut=1e-10, pg_
     rotations whose angles are looked up by (t, k), and Z acts on orbital 0, as
     `fieldnotes/2026-12-23-v03-select-basis-rotations.md` proposed.
 
+    lean (with one_orbital) removes two lookups over the spin bit: the inner PREPARE samples the
+    orbital k only, the spin being uniform, and the sign and an "active" bit of each (t, k) ride on
+    the angle word instead of a lookup of their own over (t, k, spin). Z then goes to orbital 0 of
+    the spin read by one AND. blocks and swap are those of `Builder`, for select-swap lookups.
+
     Returns (circuit, alpha, T gates by part, f0): the block encodes (H - its trace + f0) / alpha,
     f0 from the formulas, so certify with shift {"f": (f0, 0, 0), ...}.
     """
+    assert one_orbital or not lean
     n = len(h)
     N = 2 * n
     e, U0, facs = factors(h, g, cut)
@@ -534,7 +630,7 @@ def encode_reflected(h, g, mu_out, mu_in, b, *, one_orbital=True, cut=1e-10, pg_
     negative = [False] + [wt < 0 for wt, _, _ in facs]  # the sign of a factor goes on its first half
     T = len(bases)
     kt, ki = max(2, math.ceil(math.log2(T))), max(2, math.ceil(math.log2(N)))
-    B = Builder(measure)
+    B = Builder(measure, blocks, swap)
     oi, oc = B.take(kt), B.take(mu_out)
     ii, ic = B.take(ki), B.take(mu_in)
     system = B.take(N)
@@ -546,8 +642,9 @@ def encode_reflected(h, g, mu_out, mu_in, b, *, one_orbital=True, cut=1e-10, pg_
     outer_table = [a << mu_out | v for a, v in zip(alt, keep)]
     inner_table = []
     for t in range(T):
-        a, v, _ = alias_table(np.abs(inner[t]), ki, mu_in)
+        a, v, _ = alias_table(np.abs(inner[t][::2]), ki - 1, mu_in) if lean else alias_table(np.abs(inner[t]), ki, mu_in)
         inner_table += [x << mu_in | y for x, y in zip(a, v)]
+    sampled = ii[:-1] if lean else ii
     # The basis rotations: of the whole basis per t, or of one orbital per (t, k).
     if one_orbital:
         plans = [column_givens(bases[t][:, k]) if k < n else [(p, 0.0) for p in range(n - 2, -1, -1)]
@@ -572,11 +669,51 @@ def encode_reflected(h, g, mu_out, mu_in, b, *, one_orbital=True, cut=1e-10, pg_
                 out.append(((c < 0) != (negative[t] and not second)) << (width - 1) | z)
         return out, width
 
+    def lean_words(second):
+        """[sign, active, angles] per (t, k), with the trailing zero words dropped."""
+        width = 2 + len(plan) * b
+        out = []
+        for t in range(T):
+            for k in range(1 << (ki - 1)):
+                c = float(inner[t][2 * k]) if k < n else 0.0
+                on = int(c != 0 and not (second and t == 0))
+                sign = int(bool(on) and (c < 0) != (negative[t] and not second))
+                out.append(sign << (width - 1) | on << (width - 2) | angles[t << (ki - 1) | k])
+        while out and not out[-1]:
+            out.pop()
+        return out, width
+
+    def lean_half(second):
+        table, width = lean_words(second)
+        loaded = B.lookup(angle_index, table, width)
+        pieces = [loaded[2 + j * b:2 + (j + 1) * b] for j in range(len(plan))]
+        work = B.take(b - 1)
+        turn = [rotations_by_adder(plan, pieces, pg, work, system, f) for f in (True, False)]
+        B.part = "SELECT rotations"
+        B.add(turn[0])
+        B.part = "SELECT data"
+        sign, on, spin, z1 = loaded[0], loaded[1], ii[-1], B.take(1)[0]
+        # z1 = on and spin; on becomes on and not spin while Z is applied, then both are restored.
+        pick = [("AND", on, spin, z1), ("CNOT", z1, on)]
+        B.add([*pick, ("Z", sign), ("CZ", on, system[0]), ("CZ", z1, system[1]), *reverse(pick)])
+        B.give([z1])
+        B.part = "SELECT rotations"
+        B.add(turn[1])
+        B.give(work)
+        B.part = "SELECT data"
+        B.erase(angle_index, loaded, table)
+
     def half(second):
         B.part = "PREPARE inner"
-        undo = alias_sample(B, ii, ic, oi + ii, inner_table)
+        undo = alias_sample(B, sampled, ic, oi + sampled, inner_table)
         B.part = "SELECT data"
         B.add([("SCOPE", tuple(oi + ii))])
+        if lean:
+            lean_half(second)
+            B.add([("ENDSCOPE",)])
+            B.part = "PREPARE inner"
+            undo()
+            return
         table, width = masks(second)
         data = B.lookup(oi + ii, table, width)
         loaded = B.lookup(angle_index, angles, len(plan) * b)

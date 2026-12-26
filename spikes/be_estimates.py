@@ -12,6 +12,11 @@ circuits of `double_factorization.py`, and `validate` checks the model against t
 - `report`: prints the saved figures.
 
 Each run adds its figures to `be_estimates_results.json` next to this file.
+
+The model was corrected after PR 383 (`fieldnotes/2026-12-26-block-encoding-model-against-built-circuits.md`):
+`reflected` now counts what `double_factorization.encode_reflected(..., lean=True)` builds, both spins rotated
+and 8 or 4 T per controlled swap, and meets it gate for gate; `reflected_383` keeps the merged figures, and
+`unitary_plain(..., swaps=("toffoli",))` those of Pauli strings. `be_reconcile.py` recosts the saved instances.
 """
 
 import argparse
@@ -292,23 +297,48 @@ def measured_plain(sizes, n_sys, mu, b=None, flips=True):
     return 4 * ands
 
 
-def pair(k, d, w, s):
-    """T of a lookup and its exact inverse, blocks of 2^s words, junk kept in between: 8 T per AND pair, 7 per swap."""
-    return 2 * (8 * ui(k - s, ceil_div(d, 1 << s)) + 7 * w * ((1 << s) - 1))
+SWAP_T = {**df.SWAP_T, "toffoli": 7}  # "toffoli": a 7-T Toffoli, as PR 383 counted; the check's gate set has none
+BUILDABLE = ("clean", "kept")
 
 
-def best(lookups, fixed_t, fixed_q, cap=None):
-    """Minimum T over the block sizes of the lookups [(k, d, w, copies)], with peak qubits at most cap."""
+def pair(k, d, w, s, swap="clean"):
+    """T of a lookup and its exact inverse, blocks of 2^s words, junk kept in between.
+
+    8 T per AND and its AND_UNC, and SWAP_T[swap] per controlled swap each way. swap="toffoli" is the
+    count of PR 383 (7 T); "clean" (8 T) and "kept" (4 T, a qubit per swap) are what
+    `double_factorization.Builder` builds and `select_rotations.certify` checks.
+    """
+    return 2 * (8 * ui(k - s, ceil_div(d, 1 << s)) + SWAP_T[swap] * w * ((1 << s) - 1))
+
+
+def held(k, w, s, swap):
+    """Qubits a lookup holds while its output is in use: output, junk words, kept swap qubits or the clean one.
+
+    "toffoli" counts the output and junk words only, as PR 383 did. Work qubits are freed after each load,
+    so the callers add the largest work register once.
+    """
+    q = w << s
+    if swap == "toffoli":
+        return q
+    if s and swap == "kept":
+        q += w * ((1 << s) - 1)
+    return q + (1 if s and swap == "clean" else 0)
+
+
+def best(lookups, fixed_t, fixed_q, cap=None, swaps=BUILDABLE):
+    """Minimum T over the block sizes and swap kinds of the lookups [(k, d, w, copies)], peak qubits at most cap.
+
+    Ties go to fewer qubits, then to the smaller block, as `Builder(blocks="min_t")` breaks them.
+    """
     import itertools
     options = []
     for k, d, w, c in lookups:
-        opts = [(c * pair(k, d, w, s), w << s, s) for s in range(0, k)]
-        opts.sort()
+        opts = sorted((c * pair(k, d, w, s, sw), held(k, w, s, sw), s, sw) for s in range(0, k) for sw in swaps)
         # keep only choices not dominated in (T, qubits)
         front, q_min = [], None
-        for t, q, s in opts:
+        for t, q, s, sw in opts:
             if q_min is None or q < q_min:
-                front.append((t, q, s))
+                front.append((t, q, s, sw))
                 q_min = q
         options.append(front)
     top = None
@@ -316,7 +346,7 @@ def best(lookups, fixed_t, fixed_q, cap=None):
         t = fixed_t + sum(x[0] for x in combo)
         q = fixed_q + sum(x[1] for x in combo)
         if (cap is None or q <= cap) and (top is None or t < top[0]):
-            top = (t, q, [x[2] for x in combo])
+            top = (t, q, [x[2] for x in combo], [x[3] for x in combo])
     return top
 
 
@@ -324,10 +354,13 @@ def mu_for(alpha, share):
     return max(1, math.ceil(math.log2(alpha / share)))
 
 
-def unitary_plain(sizes, n_sys, alpha, b=None, flips=True, cap=None):
-    """Pauli strings (b None) or plain double factorization, with no measurement: (T, qubits, blocks, mu)."""
+def unitary_plain(sizes, n_sys, alpha, b=None, flips=True, cap=None, swaps=BUILDABLE, mu=None):
+    """Pauli strings (b None) or plain double factorization, with no measurement: (T, qubits, blocks, mu).
+
+    swaps=("toffoli",) gives the figures of PR 383.
+    """
     rotated = b is not None
-    mu = mu_for(alpha, EPS_COEF)
+    mu = mu or mu_for(alpha, EPS_COEF)
     kt, kp, k, d = layout(sizes, rotated)
     width = 1 + n_sys * (2 if flips else 1)
     lookups = [(k, 1 << k, k + mu, 1), (k, d, width, 1)]
@@ -337,12 +370,58 @@ def unitary_plain(sizes, n_sys, alpha, b=None, flips=True, cap=None):
         lookups.append((kt, len(sizes), G * b, 1))
         t += 2 * 4 * G * 8 * (b - 1)
         q += b + b - 1
-    T, Q, s = best(lookups, t, q, cap)
-    return {"T": T, "qubits": Q, "blocks": s, "mu": mu, "index": k}
+    top = best(lookups, t, q, cap, swaps)
+    if top is None:
+        return None
+    T, Q, s, sw = top
+    return {"T": T, "qubits": Q, "blocks": s, "swaps": sw, "mu": mu, "index": k}
 
 
-def reflected(n, factor_count, alpha, b, cap=None):
-    """Double factorization with the reflection and one-orbital rotations, no measurement: (T, qubits, ...)."""
+def reflected(n, factor_count, alpha, b, cap=None, *, mu=None, spin="both", swaps=BUILDABLE, stages=False):
+    """Double factorization with the reflection and one-orbital rotations, no measurement: (T, qubits, ...).
+
+    spin="both" is what `double_factorization.encode_reflected(..., lean=True)` builds: each label rotates
+    orbital 0 of both spins, 64 (n - 1)(b - 1) T per half, and one AND sends Z to the spin read, 8 T.
+    spin="swap" is the count of PR 383: n controlled swaps of the spin registers each way, then one spin
+    rotated, 32 (n - 1)(b - 1) + 2 n SWAP_T + 16 per half. The check cannot follow a swap of system qubits
+    controlled by a label, so that variant is not built. mu = (outer, inner) coin bits, by default from
+    the coefficient budget; stages=True adds the T of each part, in the parts of the built circuit's tally.
+    """
+    ng = factor_count + 1
+    k1, kk = max(2, math.ceil(math.log2(ng))), max(1, math.ceil(math.log2(n)))
+    mu1, mu2 = mu or (mu_for(alpha, EPS_COEF / 2), mu_for(4 * alpha, EPS_COEF / 2))
+    d_in, d_ang, w_ang = ng << kk, ((ng - 1) << kk) + n, (n - 1) * b + 2
+    m = kk + mu2 + 1
+    lookups = [(k1, 1 << k1, k1 + mu1, 1), (k1 + kk, d_in, kk + mu2, 2), (k1 + kk, d_ang, w_ang, 2)]
+    if spin == "both":
+        rot, pick = 2 * 64 * (n - 1) * (b - 1), 2 * 8
+    else:
+        rot, pick = 2 * 32 * (n - 1) * (b - 1), 2 * (2 * n * SWAP_T[swaps[0]] + 16)
+    fixed = {"PREPARE outer": 8 * (mu1 + k1), "PREPARE inner": 2 * 8 * (mu2 + kk), "SELECT data": pick,
+             "SELECT rotations": rot, "reflection": 8 * (m - 1)}
+    t = sum(fixed.values())
+    # index, coin, carries and swap qubits of both levels; system, gradient, adder carries, lookup work, the Z pick
+    q = 2 * n + (k1 + mu1 + mu1 + k1) + (m + mu2 + kk) + b + (b - 1) + (k1 + kk - 1) + 1
+    top = best(lookups, t, q, cap, swaps)
+    if top is None:
+        return None
+    T, Q, s, sw = top
+    measured = 4 * (spike_lookup(k1, 1 << k1, k1 + mu1) + mu1 + k1 + spike_erase(k1, 1 << k1)
+                    + 2 * (spike_lookup(k1 + kk, d_in, kk + mu2) + mu2 + kk + spike_erase(k1 + kk, d_in))
+                    + 2 * (spike_lookup(k1 + kk, d_ang, w_ang) + spike_erase(k1 + kk, d_ang) + 2 * n
+                           + 4 * (n - 1) * (b - 1) + 2) + (m - 1))
+    out = {"T": T, "qubits": Q, "blocks": s, "swaps": sw, "mu": [mu1, mu2], "measured_T": measured,
+           "rotation_T": rot}
+    if stages:
+        names = ("PREPARE outer", "PREPARE inner", "SELECT data")
+        for name, (k, d, w, c), si, swi in zip(names, lookups, s, sw):
+            fixed[name] += c * pair(k, d, w, si, swi)
+        out["stages"] = fixed
+    return out
+
+
+def reflected_383(n, factor_count, alpha, b, cap=None):
+    """The model as PR 383 merged it, for the comparison: spin swaps, 7-T Toffolis, k1 at least 3."""
     ng = factor_count + 1
     k1, kk = max(3, math.ceil(math.log2(ng))), math.ceil(math.log2(n))
     mu1, mu2 = mu_for(alpha, EPS_COEF / 2), mu_for(4 * alpha, EPS_COEF / 2)
@@ -351,13 +430,8 @@ def reflected(n, factor_count, alpha, b, cap=None):
     lookups = [(k1, 1 << k1, k1 + mu1, 1), (k1 + kk, d_in, kk + mu2, 2), (k1 + kk, d_ang, w_ang, 2)]
     t = 8 * (mu1 + k1) + 2 * 8 * (mu2 + kk) + 2 * (14 * n + 32 * (n - 1) * (b - 1) + 16) + 8 * (m - 1)
     q = 2 * n + (k1 + mu1 + mu1 + k1) + (kk + mu2 + 1 + mu2 + kk) + b + (b - 1) + (k1 + kk - 1) + 2
-    T, Q, s = best(lookups, t, q, cap)
-    measured = 4 * (spike_lookup(k1, 1 << k1, k1 + mu1) + mu1 + k1 + spike_erase(k1, 1 << k1)
-                    + 2 * (spike_lookup(k1 + kk, d_in, kk + mu2) + mu2 + kk + spike_erase(k1 + kk, d_in))
-                    + 2 * (spike_lookup(k1 + kk, d_ang, w_ang) + spike_erase(k1 + kk, d_ang) + 2 * n
-                           + 4 * (n - 1) * (b - 1) + 2) + (m - 1))
-    rotations = 2 * 32 * (n - 1) * (b - 1)
-    return {"T": T, "qubits": Q, "blocks": s, "mu": [mu1, mu2], "measured_T": measured, "rotation_T": rotations}
+    T, Q, s, _ = best(lookups, t, q, cap, ("toffoli",))
+    return {"T": T, "qubits": Q, "blocks": s, "mu": [mu1, mu2]}
 
 
 # --- validation on the chains ---
