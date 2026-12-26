@@ -41,6 +41,19 @@ by the same counter rule, and the ancillas. An RZ is diagonal, so its angle is
 carried as a phase next to the exact ones and folded in with them. No T-count is
 reported, and the two gate sets are never ranked against each other.
 
+A task with "mixtures": true admits mixed-unitary synthesis (verify/mixtures.py).
+A run of its circuit may hold a mixture of single-qubit words, written
+{n1:word1,n2:word2,...}, one word drawn afresh and independently each time the
+circuit runs. Such a circuit is a channel, and is checked as one: the certificate
+is B = d(W_hat) + sum_k delta_k, where W_hat is the circuit with mixture k
+replaced by the polar factor W_k of its mean, d is the phase-invariant isometry
+error above, and delta_k bounds half the diamond distance of mixture k's
+averaged channel to W_k. B bounds half the diamond distance of the averaged
+channel of the whole circuit, on inputs with clean ancillas, from the target
+(see mixture_certificate). The ranked figures are the most any draw can have:
+each mixture counts as its element with the most T gates. A mixture on any
+other task is refused.
+
 A family entry holds one circuit per member of a family listed in suite.json,
 each checked exactly as above. It passes only if every member does, and its
 receipt gives the worst figure on each axis at each size.
@@ -74,6 +87,7 @@ import certified
 import envelope_schema
 import frontier
 import layout
+import mixtures
 from hamiltonian import hamiltonian_matrix
 
 HERE = pathlib.Path(__file__).parent.resolve()
@@ -194,6 +208,7 @@ VERIFIER_FILES = (
     "verify/hamiltonian.py",
     "verify/frontier.py",
     "verify/layout.py",
+    "verify/mixtures.py",
     "verify/envelope_schema.py",
     "schemas/submission.schema.json",
     "schemas/PINS.json",
@@ -365,8 +380,13 @@ def parse_circuit_text(raw: bytes, what: str = CIRCUIT_FILE):
     A file is accepted only if writing back what was
     parsed reproduces it byte for byte, so no second spelling can exist.
 
+    A run of a Clifford+T circuit may hold mixtures, each one token
+    {count:word,...} in the one spelling verify/mixtures.py accepts, such as
+    "3 H{1:T,1:t}S". The format is the same; only the tasks with "mixtures":
+    true take a circuit that holds one (validate_circuit_structure).
+
     Returns {"task_id", "n_qubits", "gates", "gate_set"} with gates as [name, q],
-    [name, q0, q1] or ["RZ", q, angle]. Raises ValueError naming the first
+    [name, q0, q1], ["RZ", q, angle] or ["MIX", q, mixtures.Mixture]. Raises ValueError naming the first
     offending line, or `what` when the file as a whole is at fault. The gate cap
     and the dense-op cap are checked later, against the task.
     """
@@ -401,11 +421,14 @@ def parse_circuit_text(raw: bytes, what: str = CIRCUIT_FILE):
             q = int(g.group(1))
             if q >= n_qubits:
                 raise ValueError(f"line {i}: qubit {q} is not below the qubit count {n_qubits}")
-            run = fmt.tokens.findall(g.group(2)) if fmt.tokens else g.group(2)
+            text_run = g.group(2)
+            run = (fmt.tokens.findall(text_run) if fmt.tokens
+                   else mixtures.RUN_TOKEN_RE.findall(text_run) if "{" in text_run else text_run)
             if len(gates) + len(run) > MAX_PARSED_GATES:
                 raise ValueError(f"line {i}: more than {MAX_PARSED_GATES} gates")
             try:
-                gates.extend([LETTER_GATE[c], q] if len(c) == 1 else ["RZ", q, parse_angle(c[2:-1])] for c in run)
+                gates.extend([LETTER_GATE[c], q] if len(c) == 1 else ["MIX", q, mixtures.parse(c)] if c[0] == "{"
+                             else ["RZ", q, parse_angle(c[2:-1])] for c in run)
             except ValueError as e:
                 raise ValueError(f"line {i}: {e}") from None
             continue
@@ -453,6 +476,15 @@ def dumps_circuit(task_id: str, n_qubits: int, gates, gate_set: str = CLIFFORD_T
                                  + (f": the angle {angle_problem(g[2])}" if len(g) == 3 and angle_problem(g[2]) else ""))
             pending.setdefault(g[1], []).append(f"R({float(g[2])!r})")
             continue
+        if g[0] == "MIX" and gate_set == CLIFFORD_T:
+            if len(g) != 3 or not _is_index(g[1]) or g[1] >= n_qubits:
+                raise ValueError(f"dumps_circuit: malformed gate {g!r}: expected [\"MIX\", q, [[count, word], ...]]")
+            try:
+                mix = g[2] if isinstance(g[2], mixtures.Mixture) else mixtures.from_pairs(g[2])
+            except ValueError as e:
+                raise ValueError(f"dumps_circuit: malformed mixture on qubit {g[1]}: {e}") from None
+            pending.setdefault(g[1], []).append(mixtures.dumps(mix))
+            continue
         name, qs = g[0], list(g[1:])
         arity = 1 if name in fmt.gates_1q else 2 if name in ALLOWED_2Q else 0
         if len(qs) != arity or not all(_is_index(q) and q < n_qubits for q in qs) or len(set(qs)) != len(qs):
@@ -496,7 +528,8 @@ def validate_circuit_structure(circuit: dict, task: dict, suite: dict):
     if circuit.get("gate_set", gate_set) != gate_set:
         raise ValueError(f"the circuit is written over {circuit['gate_set']}, but the task is over {gate_set}")
     allowed_1q = FORMATS[gate_set].gates_1q
-    allowed = sorted(allowed_1q | ALLOWED_2Q) + (["RZ"] if gate_set == CLIFFORD_RZ else [])
+    mixed = bool(task.get("mixtures"))
+    allowed = sorted(allowed_1q | ALLOWED_2Q) + (["RZ"] if gate_set == CLIFFORD_RZ else []) + (["MIX"] if mixed else [])
     n_qubits = circuit["n_qubits"]
     if not isinstance(n_qubits, int) or isinstance(n_qubits, bool):
         raise ValueError("n_qubits must be an integer")
@@ -515,6 +548,9 @@ def validate_circuit_structure(circuit: dict, task: dict, suite: dict):
         raise ValueError("gates must be a list")
     if len(gates) > task["max_gates"]:
         raise ValueError(f"gate count {len(gates)} exceeds the task's gate cap {task['max_gates']}")
+    if not mixed and any(isinstance(g, (list, tuple)) and g[:1] in (["MIX"], ("MIX",)) for g in gates):
+        raise ValueError(f"{task['id']} does not admit mixtures: its circuit must be one unitary, and mixtures are "
+                         "accepted only on the tasks marked for them")
 
     parsed = []
     for idx, g in enumerate(gates):
@@ -523,7 +559,11 @@ def validate_circuit_structure(circuit: dict, task: dict, suite: dict):
         name = g[0]
         if not isinstance(name, str) or name not in allowed:
             raise ValueError(f"gate[{idx}]: forbidden gate {name!r} (allowed: {allowed})")
-        if name == "RZ":
+        if name == "MIX":
+            if len(g) != 3 or not _is_index(g[1]) or g[1] >= n_qubits or not isinstance(g[2], mixtures.Mixture):
+                raise ValueError(f"gate[{idx}]: expected [\"MIX\", q, mixture]")
+            parsed.append((g[2], (g[1],)))
+        elif name == "RZ":
             if len(g) != 3 or not _is_index(g[1]) or g[1] >= n_qubits:
                 raise ValueError(f"gate[{idx}]: expected [\"RZ\", q, angle]")
             if angle_problem(g[2]):
@@ -545,6 +585,12 @@ def validate_circuit_structure(circuit: dict, task: dict, suite: dict):
                 not (0 <= q0 < n_qubits) or not (0 <= q1 < n_qubits) or q0 == q1):
                 raise ValueError(f"gate[{idx}]: invalid 2q targets ({q0!r}, {q1!r})")
             parsed.append((name, (q0, q1)))
+    if mixed:
+        # A mixture's elements are all read, so every letter of every element counts towards the gate cap.
+        letters = len(parsed) + sum(name.letters - 1 for name, _ in parsed if isinstance(name, mixtures.Mixture))
+        if letters > task["max_gates"]:
+            raise ValueError(f"gate count {letters}, every element of every mixture counted, exceeds the task's gate cap "
+                             f"{task['max_gates']}")
     dense_ops = count_dense_ops(n_qubits, parsed)
     cap = dense_op_cap(task, n_anc)
     if dense_ops > cap:
@@ -566,12 +612,12 @@ def dense_op_cap(task: dict, n_anc: int) -> int:
 
 def count_dense_ops(n_qubits: int, gates) -> int:
     """Number of dense ops: maximal runs of 1-qubit gates on one qubit,
-    with no two-qubit gate on that qubit in between, that contain at least one H."""
+    with no two-qubit gate on that qubit in between, that contain at least one H or a mixture."""
     has_h = [False] * n_qubits
     count = 0
     for name, qs in gates:
         if len(qs) == 1:
-            if name == "H":
+            if name == "H" or isinstance(name, mixtures.Mixture):
                 has_h[qs[0]] = True
         else:
             for q in qs:
@@ -634,6 +680,15 @@ def count_resources(n_qubits: int, n_ancillas: int, gates, gate_set: str = CLIFF
     """Exact integer resource counts, pinned-definition T-depth (or rotation depth) and total depth."""
     if isinstance(gates, certified.Formula):
         return certified.resources(gates, n_qubits)
+    mixed = [name for name, _ in gates if isinstance(name, mixtures.Mixture)]
+    if mixed:
+        # Every figure is that of one draw: each mixture holds its element with the most T gates. Each counter of the
+        # T-depth rule only adds a run's T gates and takes maxima, so it never falls when a run gains T gates: this
+        # draw has the largest T-count and the largest T-depth of all.
+        res = count_resources(n_qubits, n_ancillas, worst_draw(gates), gate_set)
+        res["mixtures"] = len(mixed)
+        res["mean_t_count"] = res["t_count"] - math.fsum(m.max_t - m.mean_t() for m in mixed)
+        return res
     t_count = 0
     clifford_1q = 0
     cnot_count = 0
@@ -691,6 +746,68 @@ def count_resources(n_qubits: int, n_ancillas: int, gates, gate_set: str = CLIFF
     return res
 
 
+def worst_draw(gates):
+    """The gate list with each mixture replaced by its element with the most T gates (mixtures.Mixture.worst)."""
+    out = []
+    for name, qs in gates:
+        if isinstance(name, mixtures.Mixture):
+            out += [(LETTER_GATE[ch], qs) for ch in name.worst]
+        else:
+            out.append((name, qs))
+    return out
+
+
+class Polar:
+    """A unitary 2x2 gate in a run: the polar factor that stands for a mixture in W_hat (mixture_certificate)."""
+
+    __slots__ = ("matrix",)
+
+    def __init__(self, matrix):
+        self.matrix = matrix
+
+
+def mixture_polar(mixture):
+    """The polar factor of the mean of a mixture's elements, each phased to the first element (any phase is sound)."""
+    first = mixtures.matrix(mixture[0][1])
+    total = mixture.total
+    mean = np.zeros((2, 2), dtype=np.complex128)
+    for n, word in mixture:
+        mean += (n / total) * np.array(mixtures.aligned(first, mixtures.matrix(word))).reshape(2, 2)
+    X, _, Yh = np.linalg.svd(mean)
+    return X @ Yh
+
+
+def mixture_certificate(gates):
+    """(gates of W_hat, sum of delta_k, sum of their slack, gates of the longest draw) for a circuit with mixtures.
+
+    Write the circuit's averaged channel as D_K M_K ... D_1 M_1 D_0, with D the fixed unitary parts and M_k the
+    channel of mixture k on its qubit. Replace each M_k by its polar factor W_k: each replacement moves half the
+    diamond distance by at most delta_k (verify/mixtures.py), since the D are channels of diamond norm 1, so
+    composing is subadditive, and a tensor product with the identity on the other qubits changes no diamond norm.
+    What is left is the unitary W_hat, and half the diamond distance between two isometries is at most their
+    phase-invariant spectral distance, which is what phase_invariant_isometry_error gives: on inputs with clean
+    ancillas, B = d(W_hat) + sum_k delta_k bounds half the diamond distance of the averaged channel from the target.
+    Any unitary W_k would do; the polar factor of the mean only makes the bound small. Each element is a unitary on
+    one qubit, so it needs no ancilla of its own: whether the ancillas come back clean is part of d(W_hat).
+    """
+    hat, deltas, slacks, longest = [], [], [], 0
+    cache = {}
+    for name, qs in gates:
+        if not isinstance(name, mixtures.Mixture):
+            hat.append((name, qs))
+            longest += 1
+            continue
+        if name not in cache:
+            W = mixture_polar(name)
+            cache[name] = (W, mixtures.delta(tuple(complex(x) for x in W.ravel()), name), mixtures.slack(name))
+        W, d, sl = cache[name]
+        hat.append((Polar(W), qs))
+        deltas.append(d)
+        slacks.append(sl)
+        longest += name.longest
+    return hat, math.fsum(deltas), math.fsum(slacks), longest
+
+
 # Monomial gates map each basis state to one basis state times a power of
 # w = e^{i pi/4}. They are tracked exactly, as an index permutation and integer
 # phases mod 8, and never touch the dense state. Each entry: (flip, h0, h1) for
@@ -735,8 +852,8 @@ def simulate_isometry(n_qubits: int, n_tgt: int, gates):
     M is a pending monomial operator M|r> = w^{k[r]} |perm[r]>, kept exactly in
     integers. CNOT, CZ and 1-qubit runs without H only update (perm, k). An RZ
     adds to a second phase per row, `angle`, a float in radians. A run
-    containing H first folds M into S with one gather pass, then applies its
-    fused 2x2 matrix with one batched matmul. The number of such dense ops is
+    containing H, or a Polar gate (mixture_certificate), first folds M into S with
+    one gather pass, then applies its fused 2x2 matrix with one batched matmul. The number of such dense ops is
     the cost that matters at 12 qubits; it is returned with the fused-op count.
     """
     n_anc = n_qubits - n_tgt
@@ -779,13 +896,14 @@ def simulate_isometry(n_qubits: int, n_tgt: int, gates):
         perm_dirty = phase_dirty = angle_dirty = False
 
     ops = fuse_1q_runs(n_qubits, gates)
+    polar = any(isinstance(name, Polar) for name, _ in gates)
     dense_ops = 0
     for op in ops:
         kind = op[0]
         if kind == "RUN":
             _, q, names = op
             s = shift[q]
-            if "H" not in names:
+            if "H" not in names and not (polar and any(isinstance(n, Polar) for n in names)):
                 for name in names:
                     if isinstance(name, Rz):
                         angle += name * (((perm >> s) & 1) - 0.5)
@@ -802,7 +920,8 @@ def simulate_isometry(n_qubits: int, n_tgt: int, gates):
             flush()
             U = np.eye(2, dtype=np.complex128)
             for name in names:
-                U = (np.diag(np.exp([-0.5j * name, 0.5j * name])) if isinstance(name, Rz) else G1Q[name]) @ U
+                U = (np.diag(np.exp([-0.5j * name, 0.5j * name])) if isinstance(name, Rz)
+                     else name.matrix if isinstance(name, Polar) else G1Q[name]) @ U
             # Explicit two-term combination into preallocated arrays: numpy's batched
             # matmul has shapes here that are 10-100x slower than this.
             view = S.reshape(1 << q, 2, (dim_tot >> (q + 1)) * dim_tgt)
@@ -1333,6 +1452,7 @@ def _certified_receipt(formula, task, suite, t0, *, submission_id, task_digest, 
         return _rejection(str(e), t0, task=task, submission_id=submission_id, manifest_sha256=manifest_sha256,
                           artifact_sha256=artifact_sha256)
     passed = cert["certified_error"] <= task["epsilon"]
+    mixed = certified.has_mixtures(formula)
     return {
         "schema_version": "0.1.0",
         "challenge_id": CHALLENGE_ID,
@@ -1347,13 +1467,17 @@ def _certified_receipt(formula, task, suite, t0, *, submission_id, task_digest, 
         "evaluator_sha256": verifier_hashes(),
         "verification": {
             "tier": "static",
-            "method": BOUND_METHOD,
-            "statement": (
+            "method": BOUND_METHOD + (", or a bound on the half diamond distance of each mixture" if mixed else ""),
+            "statement": (None if not passed else
+                "the averaged channel of the declared product formula, with each rotation compiled as its declared "
+                "Clifford+T word or drawn from its mixture afresh and independently on every use, is within epsilon "
+                "of the pinned target unitary in half the diamond norm, by a commutator bound computed in doubles "
+                "with an allowance that bounds its rounding error, given round-to-nearest arithmetic and a cos and "
+                "sin within an ulp, plus each term's bound; one fixed draw has no guarantee" if mixed else
                 "the declared product formula, with each rotation compiled as its declared Clifford+T word, is within "
                 "epsilon of the pinned target unitary in the phase-invariant spectral norm, by a commutator bound "
                 "computed in doubles with an allowance that bounds its rounding error, given round-to-nearest "
                 "arithmetic and a cos and sin within an ulp"
-                if passed else None
             ),
         },
         "environment": _environment(),
@@ -1368,12 +1492,22 @@ def _certified_receipt(formula, task, suite, t0, *, submission_id, task_digest, 
             # An upper bound, not the error: the board shows it as certified.
             "achieved_error": cert["certified_error"],
             "certified": True,
+            **({"averaged_channel": True} if mixed else {}),
             "formula_bound": cert["formula_bound"],
             "word_error": cert["word_error"],
         },
         "bound_work": cert["work"],
         "verify_seconds": round(time.perf_counter() - t0, 4),
     }
+
+
+MIXTURE_METHOD = (", with each mixture replaced by the polar factor of its mean, plus a bound on each mixture's half "
+                  "diamond distance to it")
+MIXTURE_STATEMENT = (
+    "the averaged channel of the circuit, with every mixture drawn afresh and independently each time it runs, is "
+    "within epsilon of the pinned target unitary in half the diamond norm on inputs with clean ancillas, by the bound "
+    "d(W_hat) + sum of the mixtures' terms, with d computed in complex128 with an empirical numerical margin (not a "
+    "proven rounding bound); one fixed draw has no guarantee")
 
 
 def verify_circuit(circuit: dict, *, submission_id=None, task=None, U_tgt=None, manifest_sha256=None,
@@ -1416,6 +1550,11 @@ def verify_circuit(circuit: dict, *, submission_id=None, task=None, U_tgt=None, 
                                   manifest_sha256=manifest_sha256, artifact_sha256=artifact_sha256)
     gate_set = task_gate_set(task)
     resources = count_resources(n_qubits, n_anc, gates, gate_set)
+    mixed = "mixtures" in resources
+    noise = noise_slack = 0.0
+    longest = resources["total_gates"]
+    if mixed:
+        gates, noise, noise_slack, longest = mixture_certificate(gates)
     V_mat, idx, sim_cost = simulate_isometry(n_qubits, task["target_qubits"], gates)
     if U_tgt is None:
         U_tgt = target_unitary(task)
@@ -1425,12 +1564,15 @@ def verify_circuit(circuit: dict, *, submission_id=None, task=None, U_tgt=None, 
     # below (1 - 0.999) * epsilon; test_fast_path_room_covers_the_largest_margin
     # pins it for every task, so moving the margin constants or the caps past it
     # fails the tests.
-    err_info = phase_invariant_isometry_error(V_mat, idx, U_tgt, accept_below=0.999 * task["epsilon"],
-                                              reject_above=task["epsilon"])
+    # On a circuit with mixtures, the part they take is known before the search: d(W_hat) has only what is left.
+    err_info = phase_invariant_isometry_error(V_mat, idx, U_tgt, accept_below=0.999 * task["epsilon"] - noise,
+                                              reject_above=task["epsilon"] - noise)
 
     m = suite["numerical_margin"]
-    margin = max(m["floor"], m["drift_factor"] * err_info["unitarity_drift"] + m["per_gate"] * resources["total_gates"])
-    numerical_upper = err_info["achieved_error"] + margin
+    # With mixtures, the margin is that of the longest circuit a draw can give, plus the slack of every delta_k.
+    margin = max(m["floor"], m["drift_factor"] * err_info["unitarity_drift"] + m["per_gate"] * longest) + noise_slack
+    achieved = err_info["achieved_error"] + noise
+    numerical_upper = achieved + margin
     unitary_ok = err_info["unitarity_drift"] <= suite["numerical_unitarity_tol"]
     tol_ok = numerical_upper <= task["epsilon"]
     passed = unitary_ok and tol_ok
@@ -1440,7 +1582,9 @@ def verify_circuit(circuit: dict, *, submission_id=None, task=None, U_tgt=None, 
     if not unitary_ok:
         reason = f"unitarity drift {err_info['unitarity_drift']:.3e} exceeds {suite['numerical_unitarity_tol']:.1e}"
     elif not tol_ok:
-        reason = f"error {err_info['achieved_error']:.6e} + margin {margin:.2e} = {numerical_upper:.6e} > epsilon {task['epsilon']:.6e}"
+        reason = ((f"certificate {achieved:.6e} (circuit of polar factors {err_info['achieved_error']:.3e} + mixtures "
+                   f"{noise:.3e})" if mixed else f"error {err_info['achieved_error']:.6e}")
+                  + f" + margin {margin:.2e} = {numerical_upper:.6e} > epsilon {task['epsilon']:.6e}")
     else:
         evidence += ["correctness_checked", "numerically_checked"]
 
@@ -1458,12 +1602,11 @@ def verify_circuit(circuit: dict, *, submission_id=None, task=None, U_tgt=None, 
         "evaluator_sha256": verifier_hashes(),
         "verification": {
             "tier": "static",
-            "method": method_text(gate_set),
-            "statement": (
+            "method": method_text(gate_set) + (MIXTURE_METHOD if mixed else ""),
+            "statement": (None if not passed else MIXTURE_STATEMENT if mixed else
                 f"circuit over the pinned {GATE_SET_NAME[gate_set]} gate set implements the pinned target unitary "
                 "within epsilon in the phase-invariant clean-ancilla isometry norm, computed in "
                 "complex128 with an empirical numerical margin (not a proven rounding bound)"
-                if passed else None
             ),
         },
         "environment": _environment(),
@@ -1473,7 +1616,9 @@ def verify_circuit(circuit: dict, *, submission_id=None, task=None, U_tgt=None, 
         "resources": resources,
         "error": {
             "epsilon_target": task["epsilon"],
-            "achieved_error": err_info["achieved_error"],
+            "achieved_error": achieved,
+            **({"averaged_channel": True, "polar_circuit_error": err_info["achieved_error"], "mixture_error": noise}
+               if mixed else {}),
             "numerical_margin": margin,
             "numerical_upper_bound": numerical_upper,
             "unitarity_drift": err_info["unitarity_drift"],

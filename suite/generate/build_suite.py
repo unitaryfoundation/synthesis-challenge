@@ -19,6 +19,11 @@ OpenFermion). For each task it
 
 and writes the task JSON files plus suite/tasks/MANIFEST.json, whose SHA-256 it
 records in suite.json as tasks_manifest_sha256.
+
+A task with "mixtures": true admits mixed-unitary synthesis (verify/mixtures.py).
+It is a variant of the task named by its "mixed_variant_of": the same model, size,
+control, time and caps, under its own id, which is that task's id with "-mixed"
+added, so that its entries rank on a frontier of their own.
 """
 
 import hashlib
@@ -514,6 +519,24 @@ def sha256_text(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def mixed_fields(task, suite):
+    """{"mixtures": true, "mixed_variant_of": <id>} for a task that admits mixtures, after checking it; else {}."""
+    if not task.get("mixtures"):
+        if "mixed_variant_of" in task:
+            raise RuntimeError(f"{task['id']}: mixed_variant_of is for a task with mixtures")
+        return {}
+    if task["mixtures"] is not True:
+        raise RuntimeError(f"{task['id']}: mixtures must be true or absent")
+    parent = next((t for t in suite["tasks"] if t["id"] == task.get("mixed_variant_of")), None)
+    if parent is None or parent.get("mixtures") or task["id"] != parent["id"] + "-mixed":
+        raise RuntimeError(f"{task['id']}: a task with mixtures is a variant of a task without, and its id is that "
+                           "task's id with -mixed added")
+    same = ("track", "model", "system_qubits", "controlled", "t", "check", "max_ancillas", "field")
+    if any(task.get(k) != parent.get(k) for k in same) or task.get("gate_set", "clifford+t") != "clifford+t":
+        raise RuntimeError(f"{task['id']}: differs from {parent['id']} in more than its mixtures and caps")
+    return {"mixtures": True, "mixed_variant_of": parent["id"]}
+
+
 def write_bound_task(task, suite, out_dir, manifest):
     """A task checked by a provable bound (verify/certified.py). It is too large for any matrix, so the file holds
     the terms and the caps, and none of the figures that need the spectrum."""
@@ -528,6 +551,7 @@ def write_bound_task(task, suite, out_dir, manifest):
         "description": task["description"], "scenario": task.get("scenario"), "model": task["model"],
         "hamiltonian_source": None, "system_qubits": n, "controlled": False, "target_qubits": n,
         "check": "bound", "max_ancillas": 0, "max_terms": task["max_terms"], "max_work": task["max_work"],
+        **mixed_fields(task, suite),
         "t": t, "epsilon": suite["epsilon"],
         "lambda1_t": round(sum(abs(c) for p, c in terms if set(p) != {"I"}) * t, DERIVED_DECIMALS),
         "terms": [[p, c] for p, c in terms],
@@ -537,7 +561,7 @@ def write_bound_task(task, suite, out_dir, manifest):
     manifest["tasks"][tid] = {
         "sha256": sha256_text(text), "track": task["track"], "role": task["role"], "target_qubits": n,
         "max_ancillas": 0, "check": "bound", "max_terms": task["max_terms"], "max_work": task["max_work"],
-        "num_terms": len(terms), "t": t, "epsilon": suite["epsilon"],
+        **mixed_fields(task, suite), "num_terms": len(terms), "t": t, "epsilon": suite["epsilon"],
     }
     print(f"{tid}: n_tgt={n} terms={len(terms):3d} checked by a bound")
 
@@ -617,6 +641,7 @@ def main():
             "max_ancillas": task["max_ancillas"],
             "max_gates": task["max_gates"],
             "max_dense_ops": task["max_dense_ops"],
+            **mixed_fields(task, suite),
             "t": t,
             "epsilon": eps,
             **({"gate_set": task["gate_set"]} if "gate_set" in task else {}),
@@ -638,6 +663,7 @@ def main():
             "max_ancillas": task["max_ancillas"],
             "max_gates": task["max_gates"],
             "max_dense_ops": task["max_dense_ops"],
+            **mixed_fields(task, suite),
             "num_terms": len(terms),
             "t": t,
             "epsilon": eps,

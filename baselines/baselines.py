@@ -48,7 +48,12 @@ group diagonalised and its rotations in parallel layers. It writes a circuit for
     python baselines/baselines.py [--task TASK_ID] [--variant NAME]   # tune and write
     python baselines/baselines.py --family FAMILY_ID [--order 4|bm4|o4] [--grouping NAME] [--ancillas N]
     python baselines/baselines.py --layered TASK_ID [--grouping layered|layered-pairs]
+    python baselines/baselines.py --mixed TASK_ID [--workers N]       # a task that admits mixtures
     python baselines/baselines.py --rebuild [SUBMISSION_ID ...]       # rebuild and compare
+
+--mixed is for a task with "mixtures": true (a mixed-unitary variant of another task). Its baseline keeps the
+formula of the lowest-T baseline of the task it is a variant of, and puts a mixture of gridsynth words
+(mixed_words.py) in place of each rotation's word.
 """
 
 import argparse
@@ -71,6 +76,8 @@ import certified  # noqa: E402
 import group_circuits  # noqa: E402
 import layout  # noqa: E402
 import verify  # noqa: E402
+import mixed_words  # noqa: E402
+import mixtures  # noqa: E402
 from axis_words import AxisWords  # noqa: E402
 from hamiltonian import hamiltonian_matrix  # noqa: E402
 
@@ -1066,7 +1073,7 @@ def run(task_ids=None, variants=None, source_revision="unrecorded"):
     synth = GridSynth()
     for tmeta in suite["tasks"]:
         tid = tmeta["id"]
-        if task_ids and tid not in task_ids:
+        if (task_ids and tid not in task_ids) or tmeta.get("mixtures"):  # a task with mixtures has --mixed
             continue
         task, msha = verify.load_task(tid)
         U_tgt = verify.target_unitary(task)
@@ -1608,6 +1615,188 @@ def run_family(family_id, orders, groupings, source_revision, members=None, out=
                 _write_family(family, suite, recipe, circuits, source_revision, out)
 
 
+# --- tasks that admit mixtures ---
+
+# For each task with mixtures, the baseline of the task it is a variant of whose formula it keeps: the lowest-T one.
+MIXED_SOURCE = {
+    "molecular-evolution.h4-chain-8q-uncontrolled-t0.62-eps1e-3": "baseline-h4-chain-8q-multirate",
+    "lattice-evolution.heisenberg-chain-100q-t0.4-eps1e-3": "baseline-heisenberg-chain-100q-bm4-certified",
+    "lattice-evolution.hubbard-chain-100q-t0.97-eps1e-3": "baseline-hubbard-chain-100q-bm4-certified",
+    "lattice-evolution.heisenberg-ring-100q-t100-eps1e-3": "baseline-heisenberg-ring-100q-suzuki4-11216-steps-certified",
+    "lattice-evolution.tfim-10x10-100q-t0.4-eps1e-3": "baseline-tfim-10x10-100q-suzuki4-certified",
+    "lattice-evolution.hubbard-10x5-100q-t0.97-eps1e-3": "baseline-hubbard-10x5-100q-suzuki4-certified",
+    "lattice-evolution.schwinger-truncated-100q-t0.38-eps1e-3": "baseline-schwinger-truncated-100q-bm4-certified",
+}
+MIXED_TAGS = ["mixed-unitary"]
+# The share of what is left of epsilon after the exact-rotation circuit's own error that the mixtures of a simulated
+# baseline may take, all at one budget: the rest is room for the margin and the polar factors' rounding.
+MIXED_ROOM = 0.999
+
+
+def mixed_baseline_id(source_id):
+    return f"{source_id}-mixed"
+
+
+def _versions():
+    return {"pygridsynth": version("pygridsynth"), "scipy": version("scipy")}
+
+
+def _mixture_table(jobs, workers):
+    """{key: mixture or None} for jobs [(key, phi, budget)], in parallel when workers > 1."""
+    if workers > 1:
+        import multiprocessing
+        with multiprocessing.get_context("fork").Pool(workers) as pool:
+            done = pool.map(_mixture_job, jobs, chunksize=1)
+    else:
+        done = [_mixture_job(j) for j in jobs]
+    return dict(done)
+
+
+_MIX_SYNTH = None
+
+
+def _mixture_job(job):
+    global _MIX_SYNTH
+    _MIX_SYNTH = _MIX_SYNTH or GridSynth()
+    key, phi, budget = job
+    return key, mixed_words.rotation_mixture(_MIX_SYNTH, phi, budget)
+
+
+def mixed_formula(source, workers=1):
+    """The source formula with each word replaced by a mixture at that word's own budget, its word_error + word_slack.
+
+    A term keeps its word when no mixture with fewer T gates meets the budget. Each term's error can then only fall,
+    so the certificate is at most the source's.
+    """
+    jobs = sorted({(c, w) for f in source.factors for _, _, c, w in f if mixtures.t_count(w)})
+    table = _mixture_table([((c, w), 2.0 * c, certified.word_error(w, c) + certified.word_slack(w)) for c, w in jobs],
+                           workers)
+
+    def pick(c, w):
+        mix = table.get((c, w))
+        return mix if mix is not None and mix.max_t < mixtures.t_count(w) else w
+    return certified.Formula(source.steps, source.order, [[(x, z, c, pick(c, w)) for x, z, c, w in f]
+                                                         for f in source.factors])
+
+
+class _SlotSynth:
+    """A synth that records each rotation's angle and returns a placeholder gate for it, one per distinct angle."""
+
+    def __init__(self):
+        self.angles = {}
+
+    def synthesize_rz(self, theta, precision=None):
+        th = math.remainder(theta, 2.0 * math.pi)
+        k = round(th / (math.pi / 4.0))
+        if abs(th - k * math.pi / 4.0) < 1e-13:
+            return GridSynth.EXACT[k % 8]
+        name = self.angles.setdefault(round(th, 13), f"@{len(self.angles)}")
+        return (name,)
+
+
+def _slot_circuit(task, source_recipe):
+    """The source's circuit with each rotation a placeholder: (circuit, {placeholder: angle})."""
+    synth = _SlotSynth()
+    circ = build_trotter_circuit(task, synth, steps=source_recipe["steps"], precision=None,
+                                 variant=source_recipe["variant"],
+                                 small_term_threshold=source_recipe.get("small_term_threshold"))
+    return circ, {name: th for th, name in synth.angles.items()}
+
+
+def _exact_slot_error(task, circ, angles):
+    """d of the circuit with every placeholder an exact rotation, and the number of rotations."""
+    def rz_matrix(th):
+        return np.diag(np.exp([-0.5j * th, 0.5j * th]))
+    gates = [(verify.Polar(rz_matrix(angles[g[0]])), (g[1],)) if str(g[0]).startswith("@") else (g[0], tuple(g[1:]))
+             for g in circ["gates"]]
+    V, idx, _ = verify.simulate_isometry(circ["n_qubits"], task["target_qubits"], gates)
+    err = verify.phase_invariant_isometry_error(V, idx, verify.target_unitary(task))
+    return err["achieved_error"], sum(1 for g in circ["gates"] if str(g[0]).startswith("@"))
+
+
+def mixed_circuit(task, source_recipe, budget, workers=1):
+    """The source's circuit with each rotation a mixture at `budget`: {"task_id", "n_qubits", "gates"}."""
+    circ, angles = _slot_circuit(task, source_recipe)
+    table = _mixture_table([(name, th, budget) for name, th in sorted(angles.items())], workers)
+    missing = [n for n, m in table.items() if m is None]
+    if missing:
+        raise RuntimeError(f"no mixture within {budget:.3e} for {len(missing)} rotations")
+    gates = [["MIX", g[1], table[g[0]]] if str(g[0]).startswith("@") else g for g in circ["gates"]]
+    return {"submission_id": "baseline", "task_id": task["id"], "n_qubits": circ["n_qubits"], "gates": gates}
+
+
+def _mixed_envelope(task, suite, sid, source_env, recipe, text, method):
+    return {
+        "schema_version": "0.1.0", "challenge_id": verify.CHALLENGE_ID, "challenge_version": suite["version"],
+        "track_id": task["track"], "task_ids": [f"{task['id']}@{suite['version']}"], "submission_id": sid,
+        "authors": [BASELINE_AUTHOR], "baseline": True,
+        "method": {"name": method, "tags": sorted(set(source_env["method"]["tags"]) | set(MIXED_TAGS))},
+        "recipe": recipe,
+        "artifact": {"kind": "synthesis-circuit", "path": verify.CIRCUIT_FILE,
+                     "sha256": verify.sha256_bytes(text.encode("ascii"))},
+        "provenance": {"source_repository": "https://github.com/unitaryfoundation/synthesis-challenge",
+                       "source_revision": recipe.pop("_source_revision")},
+    }
+
+
+def mixed_submission(task, suite, recipe, source_revision, workers=1):
+    """(id, {file name: text}) of the baseline of a task with mixtures, from its recipe."""
+    source = recipe["mixed_from"]
+    source_env = json.loads((SUBMISSIONS / source / verify.ENVELOPE_FILE).read_text())
+    parent, _ = verify.load_task(task["mixed_variant_of"])
+    sid = mixed_baseline_id(source)
+    if task.get("check") == "bound":
+        formula = mixed_formula(_certified_from_recipe(parent, recipe["source_recipe"]), workers)
+        text = certified.dumps(task["id"], formula)
+        method = source_env["method"]["name"] + "; each rotation a mixture of gridsynth words, drawn afresh on every use"
+    else:
+        circ = mixed_circuit(task, recipe["source_recipe"], recipe["rotation_budget"], workers)
+        text = verify.dumps_circuit(task["id"], circ["n_qubits"], circ["gates"])
+        method = source_env["method"]["name"] + "; each rotation a mixture of gridsynth words, drawn afresh on every use"
+    env = _mixed_envelope(task, suite, sid, source_env, {**recipe, "_source_revision": source_revision}, text, method)
+    return sid, {verify.CIRCUIT_FILE: text, verify.ENVELOPE_FILE: json.dumps(env, indent=1, ensure_ascii=False) + "\n"}
+
+
+def mixed_recipe(task, workers=1):
+    """The recipe of the baseline of a task with mixtures: its source, and for a simulated task the one budget."""
+    parent_id = task["mixed_variant_of"]
+    source = MIXED_SOURCE[parent_id]
+    source_env = json.loads((SUBMISSIONS / source / verify.ENVELOPE_FILE).read_text())
+    rec = {"script": "baselines/baselines.py", "mixed_from": source,
+           "source_recipe": {k: v for k, v in source_env["recipe"].items() if k != "script"},
+           "generator": "baselines/mixed_words.py", "generator_settings": mixed_words.GENERATOR, **_versions(),
+           "max_error_over_epsilon": MAX_ERROR_OVER_EPSILON}
+    if task.get("check") == "bound":
+        rec["mixture_budget"] = "word_error + word_slack of the word it replaces"
+        return rec
+    circ, angles = _slot_circuit(task, rec["source_recipe"])
+    d, rotations = _exact_slot_error(task, circ, angles)
+    room = MAX_ERROR_OVER_EPSILON * task["epsilon"] - d
+    if room <= 0:
+        raise RuntimeError(f"{task['id']}: the source's formula alone has error {d:.3e}")
+    # One budget for every rotation, rounded down to four significant figures so that the recipe reads plainly.
+    budget = float(f"{MIXED_ROOM * room / rotations:.4g}")
+    while budget * rotations > MIXED_ROOM * room:
+        budget = float(f"{budget * 0.9999:.4g}")
+    print(f"  exact-rotation error {d:.4e}, {rotations} rotations, budget {budget:.4e} each", flush=True)
+    rec["rotation_budget"] = budget
+    return rec
+
+
+def run_mixed(task_id, source_revision, workers=1, out=SUBMISSIONS):
+    suite, (task, _) = verify.load_suite(), verify.load_task(task_id)
+    if not task.get("mixtures"):
+        raise SystemExit(f"{task_id} does not admit mixtures")
+    recipe = mixed_recipe(task, workers)
+    sid, files = mixed_submission(task, suite, recipe, source_revision, workers)
+    (out / sid).mkdir(parents=True, exist_ok=True)
+    for name, text in files.items():
+        (out / sid / name).write_text(text)
+    r = verify.verify_submission_dir(out / sid)
+    print(f"  {sid}: {'passed' if r['passed'] else 'FAILED: ' + str(r['reason'])}"
+          + (f", {verify.figures(r)}" if r["passed"] else ""), flush=True)
+
+
 def baseline_dirs():
     for d in sorted(SUBMISSIONS.glob("*/")):
         env_path = d / verify.ENVELOPE_FILE
@@ -1615,12 +1804,15 @@ def baseline_dirs():
             yield d
 
 
-def rebuild(ids=None, write=False):
+def rebuild(ids=None, write=False, workers=1, skip_mixed=False):
     """Rebuild each baseline circuit from its recorded recipe and compare it byte for byte.
 
     With write=True, rewrite circuit.txt and the envelope's artifact.sha256
     instead of comparing: for a change of the circuit format, where the
     circuit is the same and only its text changes.
+
+    A baseline of a task with mixtures synthesises a mixture for each of its
+    distinct rotations, which takes minutes; skip_mixed leaves those out.
     """
     synth = GridSynth()
     bad = []
@@ -1631,6 +1823,20 @@ def rebuild(ids=None, write=False):
         rec = env["recipe"]
         suite = verify.load_suite()
         accepted_versions = verify.accepted_suite_versions(suite)
+        if "mixed_from" in rec and skip_mixed:
+            continue
+        if "mixed_from" in rec:
+            if {k: rec.get(k) for k in _versions()} != _versions():
+                raise SystemExit(f"{d.name}: recorded pygridsynth and scipy {[rec.get(k) for k in _versions()]} are "
+                                 "not those installed")
+            task, _ = verify.load_task(env["task_ids"][0].partition("@")[0])
+            _, files = mixed_submission(task, {**suite, "version": env["challenge_version"]},
+                                        {k: v for k, v in rec.items()}, env["provenance"]["source_revision"],
+                                        workers=workers)
+            same = all((d / name).read_bytes() == text.encode() for name, text in files.items())
+            print(f"{d.name}: {'reproduced' if same else 'DIFFERS'}", flush=True)
+            bad += [] if same else [d.name]
+            continue
         if rec.get("check") == "bound":
             if rec.get("pygridsynth") != version("pygridsynth"):
                 raise SystemExit(f"{d.name}: recorded pygridsynth {rec.get('pygridsynth')!r} is not installed")
@@ -1714,6 +1920,8 @@ def main():
                     help="with --family: write baselines from the RECIPE lines in these outputs of --member runs")
     ap.add_argument("--source-revision", default="unrecorded",
                     help="commit of this repository the tuning ran at, recorded in each submission.json")
+    ap.add_argument("--mixed", metavar="TASK_ID", help="a task that admits mixtures: write its baseline")
+    ap.add_argument("--workers", type=int, default=1, help="with --mixed or --rebuild: processes for the mixtures")
     ap.add_argument("--rebuild", nargs="*", metavar="SUBMISSION_ID",
                     help="rebuild baselines from their recipes and compare; default all")
     ap.add_argument("--write", action="store_true",
@@ -1722,7 +1930,9 @@ def main():
     if args.order and not (args.family or args.certified):
         ap.error("--order needs --family or --certified")
     if args.rebuild is not None:
-        rebuild(args.rebuild, write=args.write)
+        rebuild(args.rebuild, write=args.write, workers=args.workers)
+    elif args.mixed:
+        run_mixed(args.mixed, args.source_revision, args.workers)
     elif args.layered:
         run_layered(args.layered, args.grouping or (LAYERED, PAIRED), args.source_revision)
     elif args.certified:

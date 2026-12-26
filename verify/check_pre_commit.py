@@ -10,7 +10,7 @@ For staged files under `submissions/`, checks:
   2. Staged `submission.json` is valid UTF-8 and in canonical JSON format, with
      a pointer to `python cli/synth.py format`.
   3. Each staged circuit satisfies the strict canonical `synthesis-circuit 2`
-     grammar.
+     grammar, mixtures included (whether its task takes them is the verifier's check).
 
   4. No staged change deletes or edits a file that already exists on the base
      branch (`origin/main` by default): entries are never edited.
@@ -35,6 +35,7 @@ import certified  # noqa: E402
 import check_submission_scope as scope  # noqa: E402
 import check_submissions_format as fmt  # noqa: E402
 import layout  # noqa: E402
+import mixtures  # noqa: E402
 
 # Kept in sync with verify/verify.py so this hook stays stdlib-only and fast.
 CIRCUIT_MAGIC = "synthesis-circuit 2"
@@ -44,7 +45,7 @@ MAX_PARSED_GATES = 1_000_000
 TASK_ID_RE = re.compile(r"[a-z0-9][a-z0-9.-]{0,199}")
 _INDEX = r"(0|[1-9][0-9]{0,2})"
 QUBITS_RE = re.compile(r"qubits " + _INDEX)
-RUN_RE = re.compile(_INDEX + r" ([HSsXYZTt]+)")
+RUN_RE = layout.RUN_RE  # letters, and mixtures for the tasks that take them
 RZ_TOKEN_RE = re.compile(r"[HSsXYZ]|R\([^()]{0,64}\)")
 RZ_RUN_RE = re.compile(_INDEX + r" ((?:[HSsXYZ]|R\([^()]{0,64}\))+)")
 ANGLE_RE = re.compile(r"-?[0-9]+(?:\.[0-9]+)?(?:e-?[0-9]+)?")
@@ -117,6 +118,15 @@ def _angle_problem(text):
     return None if repr(theta) == text else f"angle {text} must be written {theta!r}"
 
 
+def _mixture_problem(token):
+    """None if `token` is a mixture in its one spelling, else a reason (verify/mixtures.py)."""
+    try:
+        mixtures.parse(token)
+    except ValueError as e:
+        return str(e)
+    return None
+
+
 def _dumps_canonical(magic, task_id, n_qubits, gates):
     pending = {}
     out = []  # (layer, smallest qubit, text), as in verify.dumps_circuit
@@ -175,10 +185,12 @@ def check_circuit_bytes(raw: bytes):
             q = int(g.group(1))
             if q >= n_qubits:
                 return f"line {i}: qubit {q} is not below the qubit count {n_qubits}"
-            letters = RZ_TOKEN_RE.findall(g.group(2)) if rz else g.group(2)
+            letters = (RZ_TOKEN_RE.findall(g.group(2)) if rz else
+                       mixtures.RUN_TOKEN_RE.findall(g.group(2)) if "{" in g.group(2) else g.group(2))
             if len(gates) + len(letters) > MAX_PARSED_GATES:
                 return f"line {i}: more than {MAX_PARSED_GATES} gates"
-            why = next(filter(None, (_angle_problem(c[2:-1]) for c in letters if len(c) > 1)), None)
+            why = next(filter(None, (_mixture_problem(c) if c[0] == "{" else _angle_problem(c[2:-1])
+                                     for c in letters if len(c) > 1)), None)
             if why:
                 return f"line {i}: {why}"
             gates.extend((c, q) for c in letters)
