@@ -1,0 +1,3130 @@
+{
+ "H12, b 17, coins 12": {
+  "bits": 17,
+  "factor_pauli": 1.1339235954402862,
+  "factor_pauli_capped": 2.944314998085398,
+  "mu": [
+   12,
+   12
+  ],
+  "pauli": {
+   "alpha": 28.016375735091827,
+   "blocks": [
+    5,
+    5
+   ],
+   "built_T": 67224,
+   "built_qubits": 2520,
+   "cap": null,
+   "check": {
+    "passed": true,
+    "passed_pauli": true,
+    "pauli_bound": 0.0009853741632778687,
+    "seconds": 12.229457730000007
+   },
+   "model_T": 67224,
+   "model_qubits": 2526
+  },
+  "pauli_capped": {
+   "alpha": 28.016375735091827,
+   "blocks": [
+    3,
+    2
+   ],
+   "built_T": 174552,
+   "built_qubits": 503,
+   "cap": 669,
+   "check": {
+    "passed": true,
+    "passed_pauli": true,
+    "pauli_bound": 0.0009853741632778687,
+    "seconds": 12.053449737999998
+   },
+   "model_T": 174552,
+   "model_qubits": 506
+  },
+  "peak_MB": 575.2265625,
+  "reflected": {
+   "alpha": 33.72592835731783,
+   "blocks": [
+    1,
+    3,
+    1
+   ],
+   "built_T": 49248,
+   "built_qubits": 669,
+   "built_stages": {
+    "PREPARE inner": 7040,
+    "PREPARE outer": 912,
+    "SELECT data": 18640,
+    "SELECT rotations": 22528,
+    "reflection": 128
+   },
+   "check": {
+    "fermion_bound": 0.012811559813409111,
+    "passed": false,
+    "passed_fermion": false,
+    "passed_pauli": false,
+    "pauli_bound": 0.015548903658095012,
+    "seconds": 86.181148266
+   },
+   "model_T": 49248,
+   "model_qubits": 681,
+   "model_stages": {
+    "PREPARE inner": 7040,
+    "PREPARE outer": 912,
+    "SELECT data": 18640,
+    "SELECT rotations": 22528,
+    "reflection": 128
+   }
+  },
+  "seconds": 109.0413007736206,
+  "strings": 25852
+ },
+ "H12, b 18, coins own": {
+  "bits": 18,
+  "factor_pauli": 1.0801206625288113,
+  "factor_pauli_capped": 1.9852497093406642,
+  "mu": [
+   17,
+   19
+  ],
+  "pauli": {
+   "alpha": 28.016375735091827,
+   "blocks": [
+    5,
+    5
+   ],
+   "built_T": 68736,
+   "built_qubits": 2622,
+   "cap": null,
+   "check": {
+    "passed": true,
+    "passed_pauli": true,
+    "pauli_bound": 0.00014508633903609193,
+    "seconds": 12.788202343999998
+   },
+   "model_T": 68736,
+   "model_qubits": 2628
+  },
+  "pauli_capped": {
+   "alpha": 28.016375735091827,
+   "blocks": [
+    3,
+    3
+   ],
+   "built_T": 126336,
+   "built_qubits": 728,
+   "cap": 783,
+   "check": {
+    "passed": true,
+    "passed_pauli": true,
+    "pauli_bound": 0.00014508633903609193,
+    "seconds": 12.871334927000007
+   },
+   "model_T": 126336,
+   "model_qubits": 732
+  },
+  "peak_MB": 586.14453125,
+  "reflected": {
+   "alpha": 33.72592835731783,
+   "blocks": [
+    1,
+    3,
+    1
+   ],
+   "built_T": 52864,
+   "built_qubits": 783,
+   "built_stages": {
+    "PREPARE inner": 8720,
+    "PREPARE outer": 1032,
+    "SELECT data": 18992,
+    "SELECT rotations": 23936,
+    "reflection": 184
+   },
+   "check": {
+    "fermion_bound": 0.005184042673440299,
+    "passed": true,
+    "passed_fermion": true,
+    "passed_pauli": true,
+    "pauli_bound": 0.006697627268142409,
+    "seconds": 67.01734105999999
+   },
+   "model_T": 52864,
+   "model_qubits": 795,
+   "model_stages": {
+    "PREPARE inner": 8720,
+    "PREPARE outer": 1032,
+    "SELECT data": 18992,
+    "SELECT rotations": 23936,
+    "reflection": 184
+   }
+  },
+  "seconds": 88.84237933158875,
+  "strings": 25852
+ },
+ "H12, b 20, coins own": {
+  "bits": 20,
+  "factor_pauli": 1.0126897471609513,
+  "factor_pauli_capped": 1.8613124403125865,
+  "mu": [
+   17,
+   19
+  ],
+  "pauli": {
+   "alpha": 28.016375735091827,
+   "blocks": [
+    5,
+    5
+   ],
+   "built_T": 68736,
+   "built_qubits": 2622,
+   "cap": null,
+   "check": {
+    "passed": true,
+    "passed_pauli": true,
+    "pauli_bound": 0.00014508633903609193,
+    "seconds": 24.320718207
+   },
+   "model_T": 68736,
+   "model_qubits": 2628
+  },
+  "pauli_capped": {
+   "alpha": 28.016375735091827,
+   "blocks": [
+    3,
+    3
+   ],
+   "built_T": 126336,
+   "built_qubits": 728,
+   "cap": 831,
+   "check": {
+    "passed": true,
+    "passed_pauli": true,
+    "pauli_bound": 0.00014508633903609193,
+    "seconds": 21.783940527
+   },
+   "model_T": 126336,
+   "model_qubits": 732
+  },
+  "peak_MB": 594.7109375,
+  "reflected": {
+   "alpha": 33.72592835731783,
+   "blocks": [
+    1,
+    3,
+    1
+   ],
+   "built_T": 56384,
+   "built_qubits": 831,
+   "built_stages": {
+    "PREPARE inner": 8720,
+    "PREPARE outer": 1032,
+    "SELECT data": 19696,
+    "SELECT rotations": 26752,
+    "reflection": 184
+   },
+   "check": {
+    "fermion_bound": 0.0013997338254458833,
+    "passed": true,
+    "passed_fermion": true,
+    "passed_pauli": true,
+    "pauli_bound": 0.0018129627063356146,
+    "seconds": 105.497127985
+   },
+   "model_T": 56384,
+   "model_qubits": 843,
+   "model_stages": {
+    "PREPARE inner": 8720,
+    "PREPARE outer": 1032,
+    "SELECT data": 19696,
+    "SELECT rotations": 26752,
+    "reflection": 184
+   }
+  },
+  "seconds": 152.57948398590088,
+  "strings": 25852
+ },
+ "chains": {
+  "H4, PR 382 coins (12, 12), clean swaps": {
+   "factor_pauli": 0.6644644255053247,
+   "factor_pauli_capped": 0.6992835220383548,
+   "pauli": {
+    "alpha": 7.144870955550848,
+    "blocks": [
+     2,
+     2
+    ],
+    "built_T": 3664,
+    "built_qubits": 202,
+    "cap": null,
+    "check": {
+     "passed": true,
+     "passed_pauli": true,
+     "pauli_bound": 6.475113133067658e-05,
+     "seconds": 17.832682075
+    },
+    "model_T": 3664,
+    "model_qubits": 205
+   },
+   "pauli_capped": {
+    "alpha": 7.144870955550848,
+    "blocks": [
+     2,
+     1
+    ],
+    "built_T": 3856,
+    "built_qubits": 169,
+    "cap": 185,
+    "check": {
+     "passed": true,
+     "passed_pauli": true,
+     "pauli_bound": 6.475113133067658e-05,
+     "seconds": 9.472186648000005
+    },
+    "model_T": 3856,
+    "model_qubits": 171
+   },
+   "reflected": {
+    "alpha": 4.772087911768492,
+    "blocks": [
+     0,
+     1,
+     0
+    ],
+    "built_T": 8256,
+    "built_qubits": 185,
+    "built_stages": {
+     "PREPARE inner": 1376,
+     "PREPARE outer": 352,
+     "SELECT data": 1424,
+     "SELECT rotations": 4992,
+     "reflection": 112
+    },
+    "check": {
+     "fermion_bound": 0.0029028947399974683,
+     "passed": true,
+     "passed_fermion": true,
+     "passed_pauli": true,
+     "pauli_bound": 0.0008640915330900527,
+     "seconds": 14.558384281999999
+    },
+    "model_T": 8256,
+    "model_qubits": 191,
+    "model_stages": {
+     "PREPARE inner": 1376,
+     "PREPARE outer": 352,
+     "SELECT data": 1424,
+     "SELECT rotations": 4992,
+     "reflection": 112
+    }
+   }
+  },
+  "H4, PR 382 coins (12, 12), kept swaps": {
+   "factor_pauli": 0.5174658758658788,
+   "factor_pauli_capped": 0.7351892703224158,
+   "pauli": {
+    "alpha": 7.144870955550848,
+    "blocks": [
+     2,
+     2
+    ],
+    "built_T": 2776,
+    "built_qubits": 312,
+    "cap": null,
+    "check": {
+     "passed": true,
+     "passed_pauli": true,
+     "pauli_bound": 6.475113133067658e-05,
+     "seconds": 14.742990798000001
+    },
+    "model_T": 2776,
+    "model_qubits": 314
+   },
+   "pauli_capped": {
+    "alpha": 7.144870955550848,
+    "blocks": [
+     1,
+     1
+    ],
+    "built_T": 3944,
+    "built_qubits": 165,
+    "cap": 199,
+    "check": {
+     "passed": true,
+     "passed_pauli": true,
+     "pauli_bound": 6.475113133067658e-05,
+     "seconds": 19.884924830000003
+    },
+    "model_T": 3944,
+    "model_qubits": 166
+   },
+   "reflected": {
+    "alpha": 4.772087911768492,
+    "blocks": [
+     0,
+     1,
+     0
+    ],
+    "built_T": 8032,
+    "built_qubits": 199,
+    "built_stages": {
+     "PREPARE inner": 1152,
+     "PREPARE outer": 352,
+     "SELECT data": 1424,
+     "SELECT rotations": 4992,
+     "reflection": 112
+    },
+    "check": {
+     "fermion_bound": 0.0029028947399974683,
+     "passed": true,
+     "passed_fermion": true,
+     "passed_pauli": true,
+     "pauli_bound": 0.0008640915330900527,
+     "seconds": 14.884849011
+    },
+    "model_T": 8032,
+    "model_qubits": 204,
+    "model_stages": {
+     "PREPARE inner": 1152,
+     "PREPARE outer": 352,
+     "SELECT data": 1424,
+     "SELECT rotations": 4992,
+     "reflection": 112
+    }
+   }
+  },
+  "H4, model coins (14, 16), clean swaps": {
+   "factor_pauli": 0.6555629333125585,
+   "factor_pauli_capped": 0.6893984395480455,
+   "pauli": {
+    "alpha": 7.144870955550848,
+    "blocks": [
+     2,
+     2
+    ],
+    "built_T": 3720,
+    "built_qubits": 208,
+    "cap": null,
+    "check": {
+     "passed": true,
+     "passed_pauli": true,
+     "pauli_bound": 3.836655679988485e-05,
+     "seconds": 7.792244767
+    },
+    "model_T": 3720,
+    "model_qubits": 211
+   },
+   "pauli_capped": {
+    "alpha": 7.144870955550848,
+    "blocks": [
+     2,
+     1
+    ],
+    "built_T": 3912,
+    "built_qubits": 175,
+    "cap": 207,
+    "check": {
+     "passed": true,
+     "passed_pauli": true,
+     "pauli_bound": 3.836655679988485e-05,
+     "seconds": 11.607591644999985
+    },
+    "model_T": 3912,
+    "model_qubits": 177
+   },
+   "reflected": {
+    "alpha": 4.772087911768492,
+    "blocks": [
+     0,
+     1,
+     0
+    ],
+    "built_T": 8496,
+    "built_qubits": 207,
+    "built_stages": {
+     "PREPARE inner": 1568,
+     "PREPARE outer": 368,
+     "SELECT data": 1424,
+     "SELECT rotations": 4992,
+     "reflection": 144
+    },
+    "check": {
+     "fermion_bound": 0.0027996034980245,
+     "passed": true,
+     "passed_fermion": true,
+     "passed_pauli": true,
+     "pauli_bound": 0.0009086574082104598,
+     "seconds": 17.939032071
+    },
+    "model_T": 8496,
+    "model_qubits": 213,
+    "model_stages": {
+     "PREPARE inner": 1568,
+     "PREPARE outer": 368,
+     "SELECT data": 1424,
+     "SELECT rotations": 4992,
+     "reflection": 144
+    }
+   }
+  },
+  "H4, model coins (14, 16), kept swaps": {
+   "factor_pauli": 0.5122072358411536,
+   "factor_pauli_capped": 0.7223435377247038,
+   "pauli": {
+    "alpha": 7.144870955550848,
+    "blocks": [
+     2,
+     2
+    ],
+    "built_T": 2808,
+    "built_qubits": 321,
+    "cap": null,
+    "check": {
+     "passed": true,
+     "passed_pauli": true,
+     "pauli_bound": 3.836655679988485e-05,
+     "seconds": 11.02213226699999
+    },
+    "model_T": 2808,
+    "model_qubits": 323
+   },
+   "pauli_capped": {
+    "alpha": 7.144870955550848,
+    "blocks": [
+     1,
+     1
+    ],
+    "built_T": 3960,
+    "built_qubits": 170,
+    "cap": 225,
+    "check": {
+     "passed": true,
+     "passed_pauli": true,
+     "pauli_bound": 3.836655679988485e-05,
+     "seconds": 14.75597095500001
+    },
+    "model_T": 3960,
+    "model_qubits": 171
+   },
+   "reflected": {
+    "alpha": 4.772087911768492,
+    "blocks": [
+     0,
+     1,
+     0
+    ],
+    "built_T": 8208,
+    "built_qubits": 225,
+    "built_stages": {
+     "PREPARE inner": 1280,
+     "PREPARE outer": 368,
+     "SELECT data": 1424,
+     "SELECT rotations": 4992,
+     "reflection": 144
+    },
+    "check": {
+     "fermion_bound": 0.0027996034980245,
+     "passed": true,
+     "passed_fermion": true,
+     "passed_pauli": true,
+     "pauli_bound": 0.0009086574082104598,
+     "seconds": 11.047203655999994
+    },
+    "model_T": 8208,
+    "model_qubits": 230,
+    "model_stages": {
+     "PREPARE inner": 1280,
+     "PREPARE outer": 368,
+     "SELECT data": 1424,
+     "SELECT rotations": 4992,
+     "reflection": 144
+    }
+   }
+  },
+  "H6, PR 382 coins (12, 12), clean swaps": {
+   "factor_pauli": 0.8173181546658941,
+   "factor_pauli_capped": 1.1046834781607056,
+   "pauli": {
+    "alpha": 10.740281265373069,
+    "blocks": [
+     3,
+     3
+    ],
+    "built_T": 13288,
+    "built_qubits": 450,
+    "cap": null,
+    "check": {
+     "passed": true,
+     "passed_pauli": true,
+     "pauli_bound": 0.0005441253071409514,
+     "seconds": 0.5989772339999888
+    },
+    "model_T": 13288,
+    "model_qubits": 454
+   },
+   "pauli_capped": {
+    "alpha": 10.740281265373069,
+    "blocks": [
+     2,
+     2
+    ],
+    "built_T": 17960,
+    "built_qubits": 259,
+    "cap": 338,
+    "check": {
+     "passed": true,
+     "passed_pauli": true,
+     "pauli_bound": 0.0005441253071409514,
+     "seconds": 0.6128888860000075
+    },
+    "model_T": 17960,
+    "model_qubits": 262
+   },
+   "reflected": {
+    "alpha": 9.726829177223987,
+    "blocks": [
+     0,
+     2,
+     1
+    ],
+    "built_T": 17952,
+    "built_qubits": 338,
+    "built_stages": {
+     "PREPARE inner": 3056,
+     "PREPARE outer": 616,
+     "SELECT data": 5200,
+     "SELECT rotations": 8960,
+     "reflection": 120
+    },
+    "check": {
+     "fermion_bound": 0.006138169302193131,
+     "passed": true,
+     "passed_fermion": true,
+     "passed_pauli": true,
+     "pauli_bound": 0.008091419674991747,
+     "seconds": 1.3874595799999838
+    },
+    "model_T": 17952,
+    "model_qubits": 347,
+    "model_stages": {
+     "PREPARE inner": 3056,
+     "PREPARE outer": 616,
+     "SELECT data": 5200,
+     "SELECT rotations": 8960,
+     "reflection": 120
+    }
+   }
+  },
+  "H6, PR 382 coins (12, 12), kept swaps": {
+   "factor_pauli": 0.6814279508599493,
+   "factor_pauli_capped": 1.1687184691891865,
+   "pauli": {
+    "alpha": 10.740281265373069,
+    "blocks": [
+     4,
+     4
+    ],
+    "built_T": 9800,
+    "built_qubits": 1552,
+    "cap": null,
+    "check": {
+     "passed": true,
+     "passed_pauli": true,
+     "pauli_bound": 0.0005441253071409514,
+     "seconds": 0.6095250179999994
+    },
+    "model_T": 9800,
+    "model_qubits": 1556
+   },
+   "pauli_capped": {
+    "alpha": 10.740281265373069,
+    "blocks": [
+     2,
+     2
+    ],
+    "built_T": 16808,
+    "built_qubits": 402,
+    "cap": 494,
+    "check": {
+     "passed": true,
+     "passed_pauli": true,
+     "pauli_bound": 0.0005441253071409514,
+     "seconds": 0.6179842029999918
+    },
+    "model_T": 16808,
+    "model_qubits": 404
+   },
+   "reflected": {
+    "alpha": 9.726829177223987,
+    "blocks": [
+     1,
+     2,
+     1
+    ],
+    "built_T": 15880,
+    "built_qubits": 494,
+    "built_stages": {
+     "PREPARE inner": 2336,
+     "PREPARE outer": 496,
+     "SELECT data": 3968,
+     "SELECT rotations": 8960,
+     "reflection": 120
+    },
+    "check": {
+     "fermion_bound": 0.006138169302193131,
+     "passed": true,
+     "passed_fermion": true,
+     "passed_pauli": true,
+     "pauli_bound": 0.008091419674991747,
+     "seconds": 1.3777950340000018
+    },
+    "model_T": 15880,
+    "model_qubits": 501,
+    "model_stages": {
+     "PREPARE inner": 2336,
+     "PREPARE outer": 496,
+     "SELECT data": 3968,
+     "SELECT rotations": 8960,
+     "reflection": 120
+    }
+   }
+  },
+  "H6, model coins (15, 17), clean swaps": {
+   "factor_pauli": 0.8041290617992181,
+   "factor_pauli_capped": 0.9258659274530323,
+   "pauli": {
+    "alpha": 10.740281265373069,
+    "blocks": [
+     3,
+     3
+    ],
+    "built_T": 13528,
+    "built_qubits": 470,
+    "cap": null,
+    "check": {
+     "passed": true,
+     "passed_pauli": true,
+     "pauli_bound": 0.0001430198015942802,
+     "seconds": 0.6176412700000071
+    },
+    "model_T": 13528,
+    "model_qubits": 474
+   },
+   "pauli_capped": {
+    "alpha": 10.740281265373069,
+    "blocks": [
+     3,
+     2
+    ],
+    "built_T": 15576,
+    "built_qubits": 371,
+    "cap": 377,
+    "check": {
+     "passed": true,
+     "passed_pauli": true,
+     "pauli_bound": 0.0001430198015942802,
+     "seconds": 0.616683093000006
+    },
+    "model_T": 15576,
+    "model_qubits": 374
+   },
+   "reflected": {
+    "alpha": 9.726829177223987,
+    "blocks": [
+     0,
+     2,
+     1
+    ],
+    "built_T": 18576,
+    "built_qubits": 377,
+    "built_stages": {
+     "PREPARE inner": 3616,
+     "PREPARE outer": 640,
+     "SELECT data": 5200,
+     "SELECT rotations": 8960,
+     "reflection": 160
+    },
+    "check": {
+     "fermion_bound": 0.0056995560959162955,
+     "passed": true,
+     "passed_fermion": true,
+     "passed_pauli": true,
+     "pauli_bound": 0.00761010113185522,
+     "seconds": 1.5408855139999957
+    },
+    "model_T": 18576,
+    "model_qubits": 386,
+    "model_stages": {
+     "PREPARE inner": 3616,
+     "PREPARE outer": 640,
+     "SELECT data": 5200,
+     "SELECT rotations": 8960,
+     "reflection": 160
+    }
+   }
+  },
+  "H6, model coins (15, 17), kept swaps": {
+   "factor_pauli": 0.6817134615486341,
+   "factor_pauli_capped": 1.1437817743882812,
+   "pauli": {
+    "alpha": 10.740281265373069,
+    "blocks": [
+     4,
+     4
+    ],
+    "built_T": 10056,
+    "built_qubits": 1618,
+    "cap": null,
+    "check": {
+     "passed": true,
+     "passed_pauli": true,
+     "pauli_bound": 0.0001430198015942802,
+     "seconds": 0.6132861589999834
+    },
+    "model_T": 10056,
+    "model_qubits": 1622
+   },
+   "pauli_capped": {
+    "alpha": 10.740281265373069,
+    "blocks": [
+     2,
+     2
+    ],
+    "built_T": 16872,
+    "built_qubits": 420,
+    "cap": 554,
+    "check": {
+     "passed": true,
+     "passed_pauli": true,
+     "pauli_bound": 0.0001430198015942802,
+     "seconds": 0.6211430589999907
+    },
+    "model_T": 16872,
+    "model_qubits": 422
+   },
+   "reflected": {
+    "alpha": 9.726829177223987,
+    "blocks": [
+     1,
+     2,
+     1
+    ],
+    "built_T": 16288,
+    "built_qubits": 554,
+    "built_stages": {
+     "PREPARE inner": 2656,
+     "PREPARE outer": 544,
+     "SELECT data": 3968,
+     "SELECT rotations": 8960,
+     "reflection": 160
+    },
+    "check": {
+     "fermion_bound": 0.0056995560959162955,
+     "passed": true,
+     "passed_fermion": true,
+     "passed_pauli": true,
+     "pauli_bound": 0.00761010113185522,
+     "seconds": 1.5598466630000019
+    },
+    "model_T": 16288,
+    "model_qubits": 561,
+    "model_stages": {
+     "PREPARE inner": 2656,
+     "PREPARE outer": 544,
+     "SELECT data": 3968,
+     "SELECT rotations": 8960,
+     "reflection": 160
+    }
+   }
+  },
+  "H8, PR 382 coins (12, 12), clean swaps": {
+   "factor_pauli": 1.1208099152446,
+   "factor_pauli_capped": 1.75762647967051,
+   "pauli": {
+    "alpha": 16.241744659157135,
+    "blocks": [
+     4,
+     4
+    ],
+    "built_T": 28104,
+    "built_qubits": 1003,
+    "cap": null,
+    "check": {
+     "passed": true,
+     "passed_pauli": true,
+     "pauli_bound": 0.0005969928999018742,
+     "seconds": 2.269326960000001
+    },
+    "model_T": 28104,
+    "model_qubits": 1008
+   },
+   "pauli_capped": {
+    "alpha": 16.241744659157135,
+    "blocks": [
+     3,
+     2
+    ],
+    "built_T": 44072,
+    "built_qubits": 409,
+    "cap": 418,
+    "check": {
+     "passed": true,
+     "passed_pauli": true,
+     "pauli_bound": 0.0005969928999018742,
+     "seconds": 2.192903045999998
+    },
+    "model_T": 44072,
+    "model_qubits": 412
+   },
+   "reflected": {
+    "alpha": 16.150748533578344,
+    "blocks": [
+     0,
+     2,
+     1
+    ],
+    "built_T": 25216,
+    "built_qubits": 418,
+    "built_stages": {
+     "PREPARE inner": 3568,
+     "PREPARE outer": 616,
+     "SELECT data": 7472,
+     "SELECT rotations": 13440,
+     "reflection": 120
+    },
+    "check": {
+     "fermion_bound": 0.008006466634187052,
+     "passed": true,
+     "passed_fermion": true,
+     "passed_pauli": false,
+     "pauli_bound": 0.0100570890747972,
+     "seconds": 4.175222277999978
+    },
+    "model_T": 25216,
+    "model_qubits": 427,
+    "model_stages": {
+     "PREPARE inner": 3568,
+     "PREPARE outer": 616,
+     "SELECT data": 7472,
+     "SELECT rotations": 13440,
+     "reflection": 120
+    }
+   }
+  },
+  "H8, PR 382 coins (12, 12), kept swaps": {
+   "factor_pauli": 0.9028946768704766,
+   "factor_pauli_capped": 2.562422941114434,
+   "pauli": {
+    "alpha": 16.241744659157135,
+    "blocks": [
+     5,
+     4
+    ],
+    "built_T": 20248,
+    "built_qubits": 2672,
+    "cap": null,
+    "check": {
+     "passed": true,
+     "passed_pauli": true,
+     "pauli_bound": 0.0005969928999018742,
+     "seconds": 2.1813643449999915
+    },
+    "model_T": 20248,
+    "model_qubits": 2676
+   },
+   "pauli_capped": {
+    "alpha": 16.241744659157135,
+    "blocks": [
+     2,
+     2
+    ],
+    "built_T": 57464,
+    "built_qubits": 482,
+    "cap": 611,
+    "check": {
+     "passed": true,
+     "passed_pauli": true,
+     "pauli_bound": 0.0005969928999018742,
+     "seconds": 2.2695257940000033
+    },
+    "model_T": 57464,
+    "model_qubits": 484
+   },
+   "reflected": {
+    "alpha": 16.150748533578344,
+    "blocks": [
+     1,
+     2,
+     1
+    ],
+    "built_T": 22552,
+    "built_qubits": 611,
+    "built_stages": {
+     "PREPARE inner": 2848,
+     "PREPARE outer": 496,
+     "SELECT data": 5648,
+     "SELECT rotations": 13440,
+     "reflection": 120
+    },
+    "check": {
+     "fermion_bound": 0.008006466634187052,
+     "passed": true,
+     "passed_fermion": true,
+     "passed_pauli": false,
+     "pauli_bound": 0.0100570890747972,
+     "seconds": 4.219142701999999
+    },
+    "model_T": 22552,
+    "model_qubits": 618,
+    "model_stages": {
+     "PREPARE inner": 2848,
+     "PREPARE outer": 496,
+     "SELECT data": 5648,
+     "SELECT rotations": 13440,
+     "reflection": 120
+    }
+   }
+  },
+  "H8, model coins (15, 17), clean swaps": {
+   "factor_pauli": 1.1130471119602865,
+   "factor_pauli_capped": 1.7245225043770704,
+   "pauli": {
+    "alpha": 16.241744659157135,
+    "blocks": [
+     4,
+     4
+    ],
+    "built_T": 28600,
+    "built_qubits": 1039,
+    "cap": null,
+    "check": {
+     "passed": true,
+     "passed_pauli": true,
+     "pauli_bound": 0.00016281263703766914,
+     "seconds": 2.2478746369999953
+    },
+    "model_T": 28600,
+    "model_qubits": 1044
+   },
+   "pauli_capped": {
+    "alpha": 16.241744659157135,
+    "blocks": [
+     3,
+     2
+    ],
+    "built_T": 44312,
+    "built_qubits": 429,
+    "cap": 457,
+    "check": {
+     "passed": true,
+     "passed_pauli": true,
+     "pauli_bound": 0.00016281263703766914,
+     "seconds": 2.2247833499999956
+    },
+    "model_T": 44312,
+    "model_qubits": 432
+   },
+   "reflected": {
+    "alpha": 16.150748533578344,
+    "blocks": [
+     0,
+     2,
+     1
+    ],
+    "built_T": 25840,
+    "built_qubits": 457,
+    "built_stages": {
+     "PREPARE inner": 4128,
+     "PREPARE outer": 640,
+     "SELECT data": 7472,
+     "SELECT rotations": 13440,
+     "reflection": 160
+    },
+    "check": {
+     "fermion_bound": 0.006812319495532072,
+     "passed": true,
+     "passed_fermion": true,
+     "passed_pauli": true,
+     "pauli_bound": 0.008776816709210208,
+     "seconds": 4.324462516000011
+    },
+    "model_T": 25840,
+    "model_qubits": 466,
+    "model_stages": {
+     "PREPARE inner": 4128,
+     "PREPARE outer": 640,
+     "SELECT data": 7472,
+     "SELECT rotations": 13440,
+     "reflection": 160
+    }
+   }
+  },
+  "H8, model coins (15, 17), kept swaps": {
+   "factor_pauli": 0.9092754986851517,
+   "factor_pauli_capped": 2.5196917576281024,
+   "pauli": {
+    "alpha": 16.241744659157135,
+    "blocks": [
+     5,
+     4
+    ],
+    "built_T": 20760,
+    "built_qubits": 2802,
+    "cap": null,
+    "check": {
+     "passed": true,
+     "passed_pauli": true,
+     "pauli_bound": 0.00016281263703766914,
+     "seconds": 2.265794855999985
+    },
+    "model_T": 20760,
+    "model_qubits": 2806
+   },
+   "pauli_capped": {
+    "alpha": 16.241744659157135,
+    "blocks": [
+     2,
+     2
+    ],
+    "built_T": 57528,
+    "built_qubits": 500,
+    "cap": 671,
+    "check": {
+     "passed": true,
+     "passed_pauli": true,
+     "pauli_bound": 0.00016281263703766914,
+     "seconds": 2.3709084790000077
+    },
+    "model_T": 57528,
+    "model_qubits": 502
+   },
+   "reflected": {
+    "alpha": 16.150748533578344,
+    "blocks": [
+     1,
+     2,
+     1
+    ],
+    "built_T": 22960,
+    "built_qubits": 671,
+    "built_stages": {
+     "PREPARE inner": 3168,
+     "PREPARE outer": 544,
+     "SELECT data": 5648,
+     "SELECT rotations": 13440,
+     "reflection": 160
+    },
+    "check": {
+     "fermion_bound": 0.006812319495532072,
+     "passed": true,
+     "passed_fermion": true,
+     "passed_pauli": true,
+     "pauli_bound": 0.008776816709210208,
+     "seconds": 4.317004153999989
+    },
+    "model_T": 22960,
+    "model_qubits": 678,
+    "model_stages": {
+     "PREPARE inner": 3168,
+     "PREPARE outer": 544,
+     "SELECT data": 5648,
+     "SELECT rotations": 13440,
+     "reflection": 160
+    }
+   }
+  }
+ },
+ "femoco": {
+  "femoco": {
+   "fixed_caps": {
+    "4000": {
+     "factor": 138.79636889145152,
+     "pauli_aT": 62413355244.829544,
+     "reflected_aT": 449675706.5283254
+    },
+    "6000": {
+     "factor": 109.40279125312004,
+     "pauli_aT": 39117289046.114395,
+     "reflected_aT": 357552934.4183786
+    }
+   },
+   "pauli_uncapped": {
+    "T": 1856680,
+    "blocks": [
+     10,
+     8
+    ],
+    "index": 24,
+    "mu": 21,
+    "qubits": 203223,
+    "swaps": [
+     "kept",
+     "kept"
+    ]
+   },
+   "pauli_uncapped_aT": 3459448017.895798,
+   "primary_b": 25,
+   "rows": {
+    "12": {
+     "built": {
+      "factor": 77.31346127540466,
+      "pauli_aT": 10323192028.928299,
+      "pauli_capped": {
+       "T": 5540440,
+       "blocks": [
+        7,
+        6
+       ],
+       "index": 24,
+       "mu": 21,
+       "qubits": 19871,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 449712,
+       "blocks": [
+        4,
+        6,
+        4
+       ],
+       "measured_T": 174168,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 24562,
+       "rotation_T": 74624,
+       "swaps": [
+        "kept",
+        "kept",
+        "kept"
+       ]
+      },
+      "reflected_aT": 133523863.22680865
+     },
+     "clean only": {
+      "factor": 170.5428894809619,
+      "pauli_aT": 31345206093.252243,
+      "pauli_capped": {
+       "T": 16822920,
+       "blocks": [
+        6,
+        4
+       ],
+       "index": 24,
+       "mu": 21,
+       "qubits": 6575,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 619032,
+       "blocks": [
+        3,
+        6,
+        3
+       ],
+       "measured_T": 174168,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 7414,
+       "rotation_T": 74624,
+       "swaps": [
+        "clean",
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected_aT": 183796616.72585526
+     },
+     "error_one": 43.438245338418284,
+     "old": {
+      "pauli_capped_T": 10593972,
+      "reflected_T": 551302,
+      "reflected_qubits": 12516
+     },
+     "spin swaps, not checkable": {
+      "factor": 180.93919412539387,
+      "pauli_aT": 31345206093.252243,
+      "pauli_capped": {
+       "T": 16822920,
+       "blocks": [
+        6,
+        4
+       ],
+       "index": 24,
+       "mu": 21,
+       "qubits": 6575,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 583464,
+       "blocks": [
+        3,
+        6,
+        3
+       ],
+       "measured_T": 174168,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 7414,
+       "rotation_T": 37312,
+       "swaps": [
+        "clean",
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected_aT": 173236131.86609805
+     }
+    },
+    "16": {
+     "built": {
+      "factor": 54.510740581647575,
+      "pauli_aT": 8541155579.198768,
+      "pauli_capped": {
+       "T": 4584024,
+       "blocks": [
+        8,
+        6
+       ],
+       "index": 24,
+       "mu": 21,
+       "qubits": 25631,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 527728,
+       "blocks": [
+        4,
+        6,
+        4
+       ],
+       "measured_T": 192824,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 31142,
+       "rotation_T": 101760,
+       "swaps": [
+        "kept",
+        "kept",
+        "kept"
+       ]
+      },
+      "reflected_aT": 156687571.80808446
+     },
+     "clean only": {
+      "factor": 133.75305765231064,
+      "pauli_aT": 27546871242.140766,
+      "pauli_capped": {
+       "T": 14784360,
+       "blocks": [
+        5,
+        5
+       ],
+       "index": 24,
+       "mu": 21,
+       "qubits": 8607,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 693656,
+       "blocks": [
+        3,
+        6,
+        3
+       ],
+       "measured_T": 192824,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 9118,
+       "rotation_T": 101760,
+       "swaps": [
+        "clean",
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected_aT": 205953207.54272777
+     },
+     "error_one": 2.6654013129634473,
+     "old": {
+      "pauli_capped_T": 14768116,
+      "reflected_T": 613014,
+      "reflected_qubits": 9116
+     },
+     "spin swaps, not checkable": {
+      "factor": 143.9499332198709,
+      "pauli_aT": 27546871242.140766,
+      "pauli_capped": {
+       "T": 14784360,
+       "blocks": [
+        5,
+        5
+       ],
+       "index": 24,
+       "mu": 21,
+       "qubits": 8607,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 644520,
+       "blocks": [
+        3,
+        6,
+        3
+       ],
+       "measured_T": 192824,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 9118,
+       "rotation_T": 50880,
+       "swaps": [
+        "clean",
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected_aT": 191364251.6253574
+     }
+    },
+    "20": {
+     "built": {
+      "factor": 43.4732722599384,
+      "pauli_aT": 7818723678.665179,
+      "pauli_capped": {
+       "T": 4196296,
+       "blocks": [
+        7,
+        7
+       ],
+       "index": 24,
+       "mu": 21,
+       "qubits": 33759,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 605744,
+       "blocks": [
+        4,
+        6,
+        4
+       ],
+       "measured_T": 211480,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 37722,
+       "rotation_T": 128896,
+       "swaps": [
+        "kept",
+        "kept",
+        "kept"
+       ]
+      },
+      "reflected_aT": 179851280.38936028
+     },
+     "clean only": {
+      "factor": 86.68978023515214,
+      "pauli_aT": 19774788289.278618,
+      "pauli_capped": {
+       "T": 10613096,
+       "blocks": [
+        6,
+        5
+       ],
+       "index": 24,
+       "mu": 21,
+       "qubits": 10047,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 768280,
+       "blocks": [
+        3,
+        6,
+        3
+       ],
+       "measured_T": 211480,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 10822,
+       "rotation_T": 128896,
+       "swaps": [
+        "clean",
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected_aT": 228109798.35960028
+     },
+     "error_one": 0.16758480032788156,
+     "old": {
+      "pauli_capped_T": 10593972,
+      "reflected_T": 668134,
+      "reflected_qubits": 10820
+     },
+     "spin swaps, not checkable": {
+      "factor": 94.39383476629405,
+      "pauli_aT": 19774788289.278618,
+      "pauli_capped": {
+       "T": 10613096,
+       "blocks": [
+        6,
+        5
+       ],
+       "index": 24,
+       "mu": 21,
+       "qubits": 10047,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 705576,
+       "blocks": [
+        3,
+        6,
+        3
+       ],
+       "measured_T": 211480,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 10822,
+       "rotation_T": 64448,
+       "swaps": [
+        "clean",
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected_aT": 209492371.3846167
+     }
+    },
+    "24": {
+     "built": {
+      "factor": 51.878851578480166,
+      "pauli_aT": 10323192028.928299,
+      "pauli_capped": {
+       "T": 5540440,
+       "blocks": [
+        7,
+        6
+       ],
+       "index": 24,
+       "mu": 21,
+       "qubits": 19871,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 670192,
+       "blocks": [
+        4,
+        6,
+        3
+       ],
+       "measured_T": 230136,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 23918,
+       "rotation_T": 156032,
+       "swaps": [
+        "kept",
+        "kept",
+        "kept"
+       ]
+      },
+      "reflected_aT": 198986517.91302288
+     },
+     "clean only": {
+      "factor": 79.01495823849773,
+      "pauli_aT": 19774788289.278618,
+      "pauli_capped": {
+       "T": 10613096,
+       "blocks": [
+        6,
+        5
+       ],
+       "index": 24,
+       "mu": 21,
+       "qubits": 10047,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 842904,
+       "blocks": [
+        3,
+        6,
+        3
+       ],
+       "measured_T": 230136,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 12526,
+       "rotation_T": 156032,
+       "swaps": [
+        "clean",
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected_aT": 250266389.17647278
+     },
+     "error_one": 0.010517285584366574,
+     "old": {
+      "pauli_capped_T": 10593972,
+      "reflected_T": 723254,
+      "reflected_qubits": 12524
+     },
+     "spin swaps, not checkable": {
+      "factor": 86.87613399787995,
+      "pauli_aT": 19774788289.278618,
+      "pauli_capped": {
+       "T": 10613096,
+       "blocks": [
+        6,
+        5
+       ],
+       "index": 24,
+       "mu": 21,
+       "qubits": 10047,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 766632,
+       "blocks": [
+        3,
+        6,
+        3
+       ],
+       "measured_T": 230136,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 12526,
+       "rotation_T": 78016,
+       "swaps": [
+        "clean",
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected_aT": 227620491.14387602
+     }
+    },
+    "25": {
+     "built": {
+      "factor": 50.91254992895831,
+      "pauli_aT": 10323192028.928299,
+      "pauli_capped": {
+       "T": 5540440,
+       "blocks": [
+        7,
+        6
+       ],
+       "index": 24,
+       "mu": 21,
+       "qubits": 19871,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 682912,
+       "blocks": [
+        4,
+        6,
+        3
+       ],
+       "measured_T": 234800,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 24715,
+       "rotation_T": 162816,
+       "swaps": [
+        "kept",
+        "kept",
+        "kept"
+       ]
+      },
+      "reflected_aT": 202763209.52953523
+     },
+     "clean only": {
+      "factor": 62.36432847691868,
+      "pauli_aT": 15953140528.241943,
+      "pauli_capped": {
+       "T": 8562024,
+       "blocks": [
+        7,
+        5
+       ],
+       "index": 24,
+       "mu": 21,
+       "qubits": 12927,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 861560,
+       "blocks": [
+        3,
+        6,
+        3
+       ],
+       "measured_T": 234800,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 12952,
+       "rotation_T": 162816,
+       "swaps": [
+        "clean",
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected_aT": 255805536.8806909
+     },
+     "error_one": 0.005345801939948038,
+     "old": {
+      "pauli_capped_T": 8537140,
+      "reflected_T": 737034,
+      "reflected_qubits": 12950
+     },
+     "spin swaps, not checkable": {
+      "factor": 68.71836004094413,
+      "pauli_aT": 15953140528.241943,
+      "pauli_capped": {
+       "T": 8562024,
+       "blocks": [
+        7,
+        5
+       ],
+       "index": 24,
+       "mu": 21,
+       "qubits": 12927,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 781896,
+       "blocks": [
+        3,
+        6,
+        3
+       ],
+       "measured_T": 234800,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 12952,
+       "rotation_T": 81408,
+       "swaps": [
+        "clean",
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected_aT": 232152521.08369085
+     }
+    },
+    "28": {
+     "built": {
+      "factor": 39.89455159217347,
+      "pauli_aT": 8541155579.198768,
+      "pauli_capped": {
+       "T": 4584024,
+       "blocks": [
+        8,
+        6
+       ],
+       "index": 24,
+       "mu": 21,
+       "qubits": 25631,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 721072,
+       "blocks": [
+        4,
+        6,
+        3
+       ],
+       "measured_T": 248792,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 27106,
+       "rotation_T": 183168,
+       "swaps": [
+        "kept",
+        "kept",
+        "kept"
+       ]
+      },
+      "reflected_aT": 214093284.37907234
+     },
+     "clean only": {
+      "factor": 58.56018654752123,
+      "pauli_aT": 15953140528.241943,
+      "pauli_capped": {
+       "T": 8562024,
+       "blocks": [
+        7,
+        5
+       ],
+       "index": 24,
+       "mu": 21,
+       "qubits": 12927,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 917528,
+       "blocks": [
+        3,
+        6,
+        3
+       ],
+       "measured_T": 248792,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 14230,
+       "rotation_T": 183168,
+       "swaps": [
+        "clean",
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected_aT": 272422979.99334526
+     },
+     "error_one": 0.0009344246702060419,
+     "old": {
+      "pauli_capped_T": 8537140,
+      "reflected_T": 778374,
+      "reflected_qubits": 14228
+     },
+     "spin swaps, not checkable": {
+      "factor": 64.91650337152895,
+      "pauli_aT": 15953140528.241943,
+      "pauli_capped": {
+       "T": 8562024,
+       "blocks": [
+        7,
+        5
+       ],
+       "index": 24,
+       "mu": 21,
+       "qubits": 12927,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 827688,
+       "blocks": [
+        3,
+        6,
+        3
+       ],
+       "measured_T": 248792,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 14230,
+       "rotation_T": 91584,
+       "swaps": [
+        "clean",
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected_aT": 245748610.90313536
+     }
+    },
+    "33": {
+     "built": {
+      "factor": 36.66097949929615,
+      "pauli_aT": 8541155579.198768,
+      "pauli_capped": {
+       "T": 4584024,
+       "blocks": [
+        8,
+        6
+       ],
+       "index": 24,
+       "mu": 21,
+       "qubits": 25631,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 784672,
+       "blocks": [
+        4,
+        6,
+        3
+       ],
+       "measured_T": 272112,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 31091,
+       "rotation_T": 217088,
+       "swaps": [
+        "kept",
+        "kept",
+        "kept"
+       ]
+      },
+      "reflected_aT": 232976742.46163413
+     },
+     "clean only": {
+      "factor": 53.156099716834504,
+      "pauli_aT": 15953140528.241943,
+      "pauli_capped": {
+       "T": 8562024,
+       "blocks": [
+        7,
+        5
+       ],
+       "index": 24,
+       "mu": 21,
+       "qubits": 12927,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 1010808,
+       "blocks": [
+        3,
+        6,
+        3
+       ],
+       "measured_T": 272112,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 16360,
+       "rotation_T": 217088,
+       "swaps": [
+        "clean",
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected_aT": 300118718.51443595
+     },
+     "error_one": null,
+     "old": {
+      "pauli_capped_T": 8537140,
+      "reflected_T": 847274,
+      "reflected_qubits": 16358
+     },
+     "spin swaps, not checkable": {
+      "factor": 59.43599043656036,
+      "pauli_aT": 15953140528.241943,
+      "pauli_capped": {
+       "T": 8562024,
+       "blocks": [
+        7,
+        5
+       ],
+       "index": 24,
+       "mu": 21,
+       "qubits": 12927,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 904008,
+       "blocks": [
+        3,
+        6,
+        3
+       ],
+       "measured_T": 272112,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 16360,
+       "rotation_T": 108544,
+       "swaps": [
+        "clean",
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected_aT": 268408760.6022095
+     }
+    }
+   }
+  },
+  "h50": {
+   "fixed_caps": {
+    "4000": {
+     "factor": 0.4162912268195851,
+     "pauli_aT": 73149307.953098,
+     "reflected_aT": 175716669.58237365
+    },
+    "6000": {
+     "factor": 0.2837808029809986,
+     "pauli_aT": 46993186.2189153,
+     "reflected_aT": 165596776.54468358
+    }
+   },
+   "pauli_uncapped": {
+    "T": 189864,
+    "blocks": [
+     7,
+     5
+    ],
+    "index": 18,
+    "mu": 18,
+    "qubits": 22032,
+    "swaps": [
+     "kept",
+     "kept"
+    ]
+   },
+   "pauli_uncapped_aT": 30654974.67246212,
+   "primary_b": 23,
+   "rows": {
+    "12": {
+     "built": {
+      "factor": 0.4742752515598699,
+      "pauli_aT": 46993186.2189153,
+      "pauli_capped": {
+       "T": 291056,
+       "blocks": [
+        6,
+        4
+       ],
+       "index": 18,
+       "mu": 18,
+       "qubits": 5711,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 195664,
+       "blocks": [
+        2,
+        5,
+        2
+       ],
+       "measured_T": 65952,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 6340,
+       "rotation_T": 68992,
+       "swaps": [
+        "kept",
+        "kept",
+        "kept"
+       ]
+      },
+      "reflected_aT": 99084204.93027379
+     },
+     "clean only": {
+      "factor": 0.6191693187049133,
+      "pauli_aT": 73149307.953098,
+      "pauli_capped": {
+       "T": 453056,
+       "blocks": [
+        5,
+        3
+       ],
+       "index": 18,
+       "mu": 18,
+       "qubits": 2951,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 233296,
+       "blocks": [
+        2,
+        4,
+        2
+       ],
+       "measured_T": 65952,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 3173,
+       "rotation_T": 68992,
+       "swaps": [
+        "clean",
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected_aT": 118141041.13895838
+     },
+     "error_one": 6.422206754947082,
+     "old": {
+      "pauli_capped_T": 448010,
+      "reflected_T": 191288,
+      "reflected_qubits": 3171
+     },
+     "spin swaps, not checkable": {
+      "factor": 0.7207494679894891,
+      "pauli_aT": 73149307.953098,
+      "pauli_capped": {
+       "T": 453056,
+       "blocks": [
+        5,
+        3
+       ],
+       "index": 18,
+       "mu": 18,
+       "qubits": 2951,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 200416,
+       "blocks": [
+        2,
+        4,
+        2
+       ],
+       "measured_T": 65952,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 3173,
+       "rotation_T": 34496,
+       "swaps": [
+        "clean",
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected_aT": 101490616.64540105
+     }
+    },
+    "16": {
+     "built": {
+      "factor": 0.4031916615450573,
+      "pauli_aT": 46993186.2189153,
+      "pauli_capped": {
+       "T": 291056,
+       "blocks": [
+        6,
+        4
+       ],
+       "index": 18,
+       "mu": 18,
+       "qubits": 5711,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 230160,
+       "blocks": [
+        2,
+        5,
+        2
+       ],
+       "measured_T": 76928,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 7720,
+       "rotation_T": 94080,
+       "swaps": [
+        "kept",
+        "kept",
+        "kept"
+       ]
+      },
+      "reflected_aT": 116552971.45490132
+     },
+     "clean only": {
+      "factor": 0.521102905398923,
+      "pauli_aT": 73149307.953098,
+      "pauli_capped": {
+       "T": 453056,
+       "blocks": [
+        5,
+        3
+       ],
+       "index": 18,
+       "mu": 18,
+       "qubits": 2951,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 277200,
+       "blocks": [
+        2,
+        4,
+        2
+       ],
+       "measured_T": 76928,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 3965,
+       "rotation_T": 94080,
+       "swaps": [
+        "clean",
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected_aT": 140374016.71575707
+     },
+     "error_one": 0.4911759325666533,
+     "old": {
+      "pauli_capped_T": 448010,
+      "reflected_T": 220296,
+      "reflected_qubits": 3963
+     },
+     "spin swaps, not checkable": {
+      "factor": 0.6232298658039722,
+      "pauli_aT": 73149307.953098,
+      "pauli_capped": {
+       "T": 453056,
+       "blocks": [
+        5,
+        3
+       ],
+       "index": 18,
+       "mu": 18,
+       "qubits": 2951,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 231776,
+       "blocks": [
+        2,
+        4,
+        2
+       ],
+       "measured_T": 76928,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 3965,
+       "rotation_T": 47040,
+       "swaps": [
+        "clean",
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected_aT": 117371313.48597154
+     }
+    },
+    "20": {
+     "built": {
+      "factor": 0.3215808940102944,
+      "pauli_aT": 43098830.31627032,
+      "pauli_capped": {
+       "T": 266936,
+       "blocks": [
+        6,
+        4
+       ],
+       "index": 18,
+       "mu": 18,
+       "qubits": 8725,
+       "swaps": [
+        "clean",
+        "kept"
+       ]
+      },
+      "reflected": {
+       "T": 264656,
+       "blocks": [
+        2,
+        5,
+        2
+       ],
+       "measured_T": 87904,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 9100,
+       "rotation_T": 119168,
+       "swaps": [
+        "kept",
+        "kept",
+        "kept"
+       ]
+      },
+      "reflected_aT": 134021737.97952887
+     },
+     "clean only": {
+      "factor": 0.33576958461141393,
+      "pauli_aT": 54598482.25698284,
+      "pauli_capped": {
+       "T": 338160,
+       "blocks": [
+        5,
+        4
+       ],
+       "index": 18,
+       "mu": 18,
+       "qubits": 4559,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 321104,
+       "blocks": [
+        2,
+        4,
+        2
+       ],
+       "measured_T": 87904,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 4757,
+       "rotation_T": 119168,
+       "swaps": [
+        "clean",
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected_aT": 162606992.29255578
+     },
+     "error_one": 0.037833897217760815,
+     "old": {
+      "pauli_capped_T": 329898,
+      "reflected_T": 249304,
+      "reflected_qubits": 4755
+     },
+     "spin swaps, not checkable": {
+      "factor": 0.40973852569417896,
+      "pauli_aT": 54598482.25698284,
+      "pauli_capped": {
+       "T": 338160,
+       "blocks": [
+        5,
+        4
+       ],
+       "index": 18,
+       "mu": 18,
+       "qubits": 4559,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 263136,
+       "blocks": [
+        2,
+        4,
+        2
+       ],
+       "measured_T": 87904,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 4757,
+       "rotation_T": 59584,
+       "swaps": [
+        "clean",
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected_aT": 133252010.32654203
+     }
+    },
+    "23": {
+     "built": {
+      "factor": 0.2929435823231787,
+      "pauli_aT": 43098830.31627032,
+      "pauli_capped": {
+       "T": 266936,
+       "blocks": [
+        6,
+        4
+       ],
+       "index": 18,
+       "mu": 18,
+       "qubits": 8725,
+       "swaps": [
+        "clean",
+        "kept"
+       ]
+      },
+      "reflected": {
+       "T": 290528,
+       "blocks": [
+        2,
+        5,
+        2
+       ],
+       "measured_T": 96136,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 10135,
+       "rotation_T": 137984,
+       "swaps": [
+        "kept",
+        "kept",
+        "kept"
+       ]
+      },
+      "reflected_aT": 147123312.87299955
+     },
+     "clean only": {
+      "factor": 0.3045401452328136,
+      "pauli_aT": 54598482.25698284,
+      "pauli_capped": {
+       "T": 338160,
+       "blocks": [
+        5,
+        4
+       ],
+       "index": 18,
+       "mu": 18,
+       "qubits": 4559,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 354032,
+       "blocks": [
+        2,
+        4,
+        2
+       ],
+       "measured_T": 96136,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 5351,
+       "rotation_T": 137984,
+       "swaps": [
+        "clean",
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected_aT": 179281723.9751548
+     },
+     "error_one": 0.006474757695666211,
+     "old": {
+      "pauli_capped_T": 329898,
+      "reflected_T": 271060,
+      "reflected_qubits": 5349
+     },
+     "spin swaps, not checkable": {
+      "factor": 0.37611965804679987,
+      "pauli_aT": 54598482.25698284,
+      "pauli_capped": {
+       "T": 338160,
+       "blocks": [
+        5,
+        4
+       ],
+       "index": 18,
+       "mu": 18,
+       "qubits": 4559,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 286656,
+       "blocks": [
+        2,
+        4,
+        2
+       ],
+       "measured_T": 96136,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 5351,
+       "rotation_T": 68992,
+       "swaps": [
+        "clean",
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected_aT": 145162532.95696992
+     }
+    },
+    "24": {
+     "built": {
+      "factor": 0.28449855954561054,
+      "pauli_aT": 43098830.31627032,
+      "pauli_capped": {
+       "T": 266936,
+       "blocks": [
+        6,
+        4
+       ],
+       "index": 18,
+       "mu": 18,
+       "qubits": 8725,
+       "swaps": [
+        "clean",
+        "kept"
+       ]
+      },
+      "reflected": {
+       "T": 299152,
+       "blocks": [
+        2,
+        5,
+        2
+       ],
+       "measured_T": 98184,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 10480,
+       "rotation_T": 144256,
+       "swaps": [
+        "kept",
+        "kept",
+        "kept"
+       ]
+      },
+      "reflected_aT": 151490504.5041564
+     },
+     "clean only": {
+      "factor": 0.3987856281653934,
+      "pauli_aT": 73149307.953098,
+      "pauli_capped": {
+       "T": 453056,
+       "blocks": [
+        5,
+        3
+       ],
+       "index": 18,
+       "mu": 18,
+       "qubits": 2951,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 362224,
+       "blocks": [
+        2,
+        4,
+        1
+       ],
+       "measured_T": 98184,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 3193,
+       "rotation_T": 144256,
+       "swaps": [
+        "clean",
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected_aT": 183430150.90493646
+     },
+     "error_one": 0.004054944454133157,
+     "old": {
+      "pauli_capped_T": 329898,
+      "reflected_T": 278312,
+      "reflected_qubits": 5547
+     },
+     "spin swaps, not checkable": {
+      "factor": 0.49517923628983884,
+      "pauli_aT": 73149307.953098,
+      "pauli_capped": {
+       "T": 453056,
+       "blocks": [
+        5,
+        3
+       ],
+       "index": 18,
+       "mu": 18,
+       "qubits": 2951,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 291712,
+       "blocks": [
+        2,
+        4,
+        1
+       ],
+       "measured_T": 98184,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 3193,
+       "rotation_T": 72128,
+       "swaps": [
+        "clean",
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected_aT": 147722890.20269454
+     }
+    },
+    "28": {
+     "built": {
+      "factor": 0.23774572675090788,
+      "pauli_aT": 40169344.68204186,
+      "pauli_capped": {
+       "T": 248792,
+       "blocks": [
+        6,
+        4
+       ],
+       "index": 18,
+       "mu": 18,
+       "qubits": 10992,
+       "swaps": [
+        "kept",
+        "kept"
+       ]
+      },
+      "reflected": {
+       "T": 333648,
+       "blocks": [
+        2,
+        5,
+        2
+       ],
+       "measured_T": 106024,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 11860,
+       "rotation_T": 169344,
+       "swaps": [
+        "kept",
+        "kept",
+        "kept"
+       ]
+      },
+      "reflected_aT": 168959271.02878398
+     },
+     "clean only": {
+      "factor": 0.36701117265077204,
+      "pauli_aT": 73149307.953098,
+      "pauli_capped": {
+       "T": 453056,
+       "blocks": [
+        5,
+        3
+       ],
+       "index": 18,
+       "mu": 18,
+       "qubits": 2951,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 393584,
+       "blocks": [
+        2,
+        4,
+        1
+       ],
+       "measured_T": 106024,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 3593,
+       "rotation_T": 169344,
+       "swaps": [
+        "clean",
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected_aT": 199310847.74550697
+     },
+     "error_one": 0.0016940355839268574,
+     "old": {
+      "pauli_capped_T": 448010,
+      "reflected_T": 302984,
+      "reflected_qubits": 3591
+     },
+     "spin swaps, not checkable": {
+      "factor": 0.465174558740537,
+      "pauli_aT": 73149307.953098,
+      "pauli_capped": {
+       "T": 453056,
+       "blocks": [
+        5,
+        3
+       ],
+       "index": 18,
+       "mu": 18,
+       "qubits": 2951,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 310528,
+       "blocks": [
+        2,
+        4,
+        1
+       ],
+       "measured_T": 106024,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 3593,
+       "rotation_T": 84672,
+       "swaps": [
+        "clean",
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected_aT": 157251308.30703685
+     }
+    },
+    "31": {
+     "built": {
+      "factor": 0.22063692211556218,
+      "pauli_aT": 40169344.68204186,
+      "pauli_capped": {
+       "T": 248792,
+       "blocks": [
+        6,
+        4
+       ],
+       "index": 18,
+       "mu": 18,
+       "qubits": 10992,
+       "swaps": [
+        "kept",
+        "kept"
+       ]
+      },
+      "reflected": {
+       "T": 359520,
+       "blocks": [
+        2,
+        5,
+        2
+       ],
+       "measured_T": 111904,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 12895,
+       "rotation_T": 188160,
+       "swaps": [
+        "kept",
+        "kept",
+        "kept"
+       ]
+      },
+      "reflected_aT": 182060845.92225462
+     },
+     "clean only": {
+      "factor": 0.34631584778995517,
+      "pauli_aT": 73149307.953098,
+      "pauli_capped": {
+       "T": 453056,
+       "blocks": [
+        5,
+        3
+       ],
+       "index": 18,
+       "mu": 18,
+       "qubits": 2951,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 417104,
+       "blocks": [
+        2,
+        4,
+        1
+       ],
+       "measured_T": 111904,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 3893,
+       "rotation_T": 188160,
+       "swaps": [
+        "clean",
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected_aT": 211221370.37593484
+     },
+     "error_one": null,
+     "old": {
+      "pauli_capped_T": 448010,
+      "reflected_T": 316508,
+      "reflected_qubits": 3891
+     },
+     "spin swaps, not checkable": {
+      "factor": 0.44495356510775463,
+      "pauli_aT": 73149307.953098,
+      "pauli_capped": {
+       "T": 453056,
+       "blocks": [
+        5,
+        3
+       ],
+       "index": 18,
+       "mu": 18,
+       "qubits": 2951,
+       "swaps": [
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected": {
+       "T": 324640,
+       "blocks": [
+        2,
+        4,
+        1
+       ],
+       "measured_T": 111904,
+       "mu": [
+        20,
+        22
+       ],
+       "qubits": 3893,
+       "rotation_T": 94080,
+       "swaps": [
+        "clean",
+        "clean",
+        "clean"
+       ]
+      },
+      "reflected_aT": 164397621.88529357
+     }
+    }
+   }
+  }
+ },
+ "stages": {
+  "H4": {
+   "alpha": 4.772087911768492,
+   "bits": 14,
+   "factors": 10,
+   "lean, select-swap clean": {
+    "PREPARE inner": 1376,
+    "PREPARE outer": 352,
+    "SELECT data": 1424,
+    "SELECT rotations": 4992,
+    "reflection": 112,
+    "total": 8256
+   },
+   "lean, select-swap kept": {
+    "PREPARE inner": 1152,
+    "PREPARE outer": 352,
+    "SELECT data": 1424,
+    "SELECT rotations": 4992,
+    "reflection": 112,
+    "total": 8032
+   },
+   "lean, unary": {
+    "PREPARE inner": 1632,
+    "PREPARE outer": 352,
+    "SELECT data": 1424,
+    "SELECT rotations": 4992,
+    "reflection": 112,
+    "total": 8512
+   },
+   "mu": 12,
+   "pauli select-swap clean": 3664,
+   "pauli_blocks_383": [
+    2,
+    2
+   ],
+   "pauli_built": 7168,
+   "pauli_model_383": 3442,
+   "reflected_built": {
+    "PREPARE inner": 3056,
+    "PREPARE outer": 352,
+    "SELECT data": 4224,
+    "SELECT rotations": 4992,
+    "reflection": 112,
+    "total": 12736
+   },
+   "reflected_model_383": {
+    "PREPARE inner": 1320,
+    "PREPARE outer": 352,
+    "SELECT data": 1552,
+    "SELECT rotations": 2496,
+    "blocks": [
+     0,
+     1,
+     0
+    ],
+    "reflection": 112,
+    "total": 5832
+   }
+  },
+  "H6": {
+   "alpha": 9.726829177223987,
+   "bits": 15,
+   "factors": 20,
+   "lean, select-swap clean": {
+    "PREPARE inner": 3056,
+    "PREPARE outer": 616,
+    "SELECT data": 5200,
+    "SELECT rotations": 8960,
+    "reflection": 120,
+    "total": 17952
+   },
+   "lean, select-swap kept": {
+    "PREPARE inner": 2336,
+    "PREPARE outer": 496,
+    "SELECT data": 3968,
+    "SELECT rotations": 8960,
+    "reflection": 120,
+    "total": 15880
+   },
+   "lean, unary": {
+    "PREPARE inner": 5648,
+    "PREPARE outer": 616,
+    "SELECT data": 5392,
+    "SELECT rotations": 8960,
+    "reflection": 120,
+    "total": 20736
+   },
+   "mu": 12,
+   "pauli select-swap clean": 13288,
+   "pauli_blocks_383": [
+    3,
+    3
+   ],
+   "pauli_built": 62056,
+   "pauli_model_383": 12616,
+   "reflected_built": {
+    "PREPARE inner": 11040,
+    "PREPARE outer": 616,
+    "SELECT data": 16192,
+    "SELECT rotations": 8960,
+    "reflection": 120,
+    "total": 36928
+   },
+   "reflected_model_383": {
+    "PREPARE inner": 2876,
+    "PREPARE outer": 598,
+    "SELECT data": 5076,
+    "SELECT rotations": 4480,
+    "blocks": [
+     1,
+     2,
+     1
+    ],
+    "reflection": 120,
+    "total": 13150
+   }
+  },
+  "H8": {
+   "alpha": 16.150748533578344,
+   "bits": 16,
+   "factors": 29,
+   "lean, select-swap clean": {
+    "PREPARE inner": 3568,
+    "PREPARE outer": 616,
+    "SELECT data": 7472,
+    "SELECT rotations": 13440,
+    "reflection": 120,
+    "total": 25216
+   },
+   "lean, select-swap kept": {
+    "PREPARE inner": 2848,
+    "PREPARE outer": 496,
+    "SELECT data": 5648,
+    "SELECT rotations": 13440,
+    "reflection": 120,
+    "total": 22552
+   },
+   "lean, unary": {
+    "PREPARE inner": 7888,
+    "PREPARE outer": 616,
+    "SELECT data": 7664,
+    "SELECT rotations": 13440,
+    "reflection": 120,
+    "total": 29728
+   },
+   "mu": 12,
+   "pauli select-swap clean": 28104,
+   "pauli_blocks_383": [
+    4,
+    4
+   ],
+   "pauli_built": 223592,
+   "pauli_model_383": 26364,
+   "reflected_built": {
+    "PREPARE inner": 15584,
+    "PREPARE outer": 616,
+    "SELECT data": 22976,
+    "SELECT rotations": 13440,
+    "reflection": 120,
+    "total": 52736
+   },
+   "reflected_model_383": {
+    "PREPARE inner": 3388,
+    "PREPARE outer": 598,
+    "SELECT data": 7256,
+    "SELECT rotations": 6720,
+    "blocks": [
+     1,
+     2,
+     1
+    ],
+    "reflection": 120,
+    "total": 18082
+   }
+  }
+ }
+}
