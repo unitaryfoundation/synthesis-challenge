@@ -836,12 +836,17 @@ def related_boards(board, own, rel=""):
     if kind(listed[own][0][0].get("model", "")) not in ("heisenberg", "hubbard"):
         return ""
 
+    def per_size(tasks):
+        counts = {n: sum(t["system_qubits"] == n for t in tasks) for n in {t["system_qubits"] for t in tasks}}
+        k = set(counts.values())
+        return f"{k.pop()} circuits per size" if len(k) == 1 and max(counts.values()) > 1 else "one circuit per size"
+
     def traits(tasks):
         t = tasks[0]
         out = [f"t = {t['t']}", "controlled" if t["controlled"] else "", "a ring" if t.get("model", "") == "hubbard_2x2_jw" else "",
                "checked by a bound" if t.get("check") == "bound" else
                count(t["max_ancillas"], "ancilla", "ancillas") if t["max_ancillas"] else "no ancillas",
-               "one circuit per size" if len(tasks) > 1 else ""]
+               per_size(tasks) if len(tasks) > 1 else ""]
         return ", ".join(x for x in out if x)
 
     mine = listed[own][0]

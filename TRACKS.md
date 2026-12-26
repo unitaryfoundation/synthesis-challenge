@@ -66,6 +66,7 @@ The baselines of the v0.1 tasks are second-order Trotter circuits with gridsynth
 - **Ancillas against depth.** At 10 qubits the verifier's limit of 12 leaves room for 2 ancillas, and the cap is 2 at every size. The baselines are fourth-order product formulas, Suzuki's or an optimised one, some without ancillas and some that share rotations through 1 or 2. Among the Suzuki ones:
   - **Heisenberg, 10 qubits:** against the even-odd baseline without ancillas, one ancilla halves the T-count and about doubles the T-depth. A second brings the T-depth back to within 16%.
   - **Hubbard, 10 qubits:** one ancilla saves about a quarter of the T gates for about half as much T-depth again. With two, the T-depth is level with the baseline without ancillas.
+  - **Hubbard at three couplings, 10 qubits,** where U = 6 is the worst member: one ancilla saves 31% of the T gates for 39% more T-depth. No baseline fits the dense-op cap with two ancillas at this size (800, set for the verification time), so the second ancilla goes unused there for now.
 
 `cli/synth.py frontier <family id>` prints the current figures at every size. [`SUBMIT.md`](SUBMIT.md#family-entries) has the format of a family entry.
 
