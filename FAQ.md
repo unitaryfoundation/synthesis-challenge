@@ -68,7 +68,7 @@ The fieldnote gives the estimator's numbers for each frontier entry it ran, and 
 
 ## Versions and citing
 
-**What does "frozen" mean?** A frozen task, like an open family, never changes: its caps, members and significance bar stay as they are. A later change is a new id and a suite version bump. The suite is at `0.5.0`, which added a 2D Hubbard lattice and a truncated Schwinger model at 100 qubits; entries that name `0.4.0`, `0.3.0`, `0.2.0`, `0.1.0` or `0.1.0-draft` were made earlier and stay valid.
+**What does "frozen" mean?** A frozen task, like an open family, never changes: its caps, members and significance bar stay as they are. A later change is a new id and a suite version bump. The suite is at `0.6.0`, which added a honeycomb Hubbard lattice at 100 qubits; entries that name `0.5.0`, `0.4.0`, `0.3.0`, `0.2.0`, `0.1.0` or `0.1.0-draft` were made earlier and stay valid.
 
 **How do I cite a result?** Cite the challenge as [`CITATION.cff`](CITATION.cff) gives, name the commit or date you read the board at, and cite an entry by its `submissions/<id>/` path.
 

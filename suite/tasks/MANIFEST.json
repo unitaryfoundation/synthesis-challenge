@@ -1,5 +1,5 @@
 {
- "suite_version": "0.5.0",
+ "suite_version": "0.6.0",
  "tasks": {
   "molecular-evolution.h2-4q-uncontrolled-t1.5-eps1e-3": {
    "sha256": "f92fff0ac1f98ac5977e61c97326c73f247dda60f65e82baf2e62d47a9d9ec5f",
@@ -186,6 +186,19 @@
    "max_work": 60000000,
    "num_terms": 540,
    "t": 0.38,
+   "epsilon": 0.001
+  },
+  "lattice-evolution.hubbard-honeycomb-100q-t0.97-eps1e-3": {
+   "sha256": "f17c9e608185f3471bdcecdd140971092d0f94de41749bd9e6d86afcc814376a",
+   "track": "lattice-evolution",
+   "role": "scored",
+   "target_qubits": 100,
+   "max_ancillas": 0,
+   "check": "bound",
+   "max_terms": 20000,
+   "max_work": 60000000,
+   "num_terms": 403,
+   "t": 0.97,
    "epsilon": 0.001
   },
   "lattice-evolution.heisenberg-chain-4q-t0.4-eps1e-3": {

@@ -41,13 +41,18 @@ _BEVERLAND = ("<a href='{rel}references.html#beverland2022assessing'>Beverland e
 _CAMPBELL = ("<a href='{rel}references.html#campbell2022early'>Campbell</a> costs 2D Hubbard lattices for phase estimation "
              "and places the hard regime at 4 &lt; U/&tau; &lt; 12, where &tau; is the hopping; here U/&tau; = 4, at its lower "
              "edge. His counts are for estimating an energy, with another measure of error, so they do not compare with these.")
+_BAY_SMIDT = ("<a href='{rel}references.html#baysmidt2025fault'>Bay-Smidt et al.</a> cost Hubbard models on hexagonal lattices "
+              "for phase estimation, with U = 4 in their resource plots, as here. Their lattices are periodic and this one is "
+              "open, and their counts are for estimating an energy, with another measure of error, so they do not compare with "
+              "these.")
 _FARRELL = ("The Hamiltonian is that of <a href='{rel}references.html#farrell2024quantum'>Farrell et al.</a>, with their m = 0.5, "
             "g = 0.3 and the electric interaction truncated beyond one spatial site (their Eq. 6). They run it on 112 qubits, "
             "here 100, with a second-order formula for t = 1 to 14; here t = {t}, by the spectral rule on the 10-qubit member. "
             "Their truncation was derived for states of zero total charge, but the bound here certifies the operator on every "
             "state. They give no fault-tolerant count, so no figure of theirs compares.")
 SOURCE_NOTE = {"heisenberg_10q_obc_disordered": _CHILDS, "heisenberg_chain": _CHILDS, "heisenberg_ring": _CHILDS_RING,
-               "tfim_grid": _BEVERLAND, "hubbard_grid": _CAMPBELL, "schwinger_truncated": _FARRELL}
+               "tfim_grid": _BEVERLAND, "hubbard_grid": _CAMPBELL, "schwinger_truncated": _FARRELL,
+               "hubbard_honeycomb": _BAY_SMIDT}
 
 
 def follows_spectral_rule(task):
@@ -158,6 +163,7 @@ BOUND_MODEL_NAME = {
     "heisenberg_ring": "Heisenberg ring, the t = n of Childs et al.",
     "tfim_grid": "Ising lattice, as for the Heisenberg chain",
     "hubbard_grid": "Hubbard lattice, as for the Hubbard chain",
+    "hubbard_honeycomb": "Honeycomb Hubbard lattice, as for the Hubbard chain",
     "schwinger_truncated": "Schwinger model, by the spectral rule on its 10-qubit member",
 }
 
@@ -206,6 +212,9 @@ _HUBBARD_QUBITS = ("Qubit 2i is \u201ca spin-up electron on site i\u201d and qub
 _HUBBARD_KINDS = (lambda p: "X" in p or "Y" in p, "for hopping", "for the repulsion")
 _HUBBARD_GRID_SYMBOLS = (_HUBBARD_OPERATORS + " &#10216;i,j&#10217; runs over the pairs of neighbouring sites of a 10 &times; 5 "
                          "grid with open edges, each pair once with i &lt; j.")
+_HUBBARD_HONEYCOMB_SYMBOLS = (_HUBBARD_OPERATORS + " &#10216;i,j&#10217; runs over the bonds of an open honeycomb lattice, each "
+                              "once with i &lt; j. It is drawn as a brick wall on a 10 &times; 5 grid: every pair of neighbours "
+                              "in a row is a bond, and the sites (r, c) and (r + 1, c) are one only where r + c is even.")
 _HUBBARD_GRID_RULE = ("A hop between qubits a &lt; b is "
                       "&minus;&frac12; (X<sub>a</sub> Z&hellip;Z X<sub>b</sub> + Y<sub>a</sub> Z&hellip;Z Y<sub>b</sub>), with a Z on "
                       "every qubit between them, and the repulsion on a site with qubits a and b is I &minus; Z<sub>a</sub> "
@@ -411,6 +420,17 @@ PROBLEMS = {
                    "string over the nine qubits between its ends, so the hops of one colour overlap on qubits although they "
                    "commute, and the layout runs them one after another. The bound fits the work cap only when it is "
                    "expanded to the formula's own order, 4.",
+        kinds=_HUBBARD_KINDS),
+    "hubbard_honeycomb": Problem(
+        lead="Simulate electrons that hop on a honeycomb lattice of 50 sites and repel each other when two share a site.",
+        formula=_hubbard_formula("&#10216;i,j&#10217;", U=4), symbols=_HUBBARD_HONEYCOMB_SYMBOLS, pauli_rule=_HUBBARD_GRID_RULE,
+        qubits=_HUBBARD_GRID_QUBITS,
+        why=_HUBBARD_WHY + " The honeycomb is the lattice of graphene, where each site has at most three neighbours.",
+        difficulty="Hops that share a site do not commute, and the hopping does not commute with the repulsion. The bonds fall "
+                   "into three colours of disjoint ones, so a step has four groups. A hop between rows has a Jordan-Wigner "
+                   "string over the nine qubits between its ends, so the hops of that colour overlap on qubits although they "
+                   "commute. The bound takes about a third of the work it takes on the 10 by 5 grid, which leaves room for "
+                   "formulas with more factors.",
         kinds=_HUBBARD_KINDS),
     "schwinger_truncated": Problem(
         lead="Simulate electrons, positrons and the electric field between them on a line of {n} staggered sites.",

@@ -139,3 +139,15 @@ def test_kitaev_terms_and_groups():
     assert len(tk["terms"]) == 135 + 300 and len({p for p, _ in tk["terms"]}) == 435
     groups = spike.baselines.split_terms([(p, c) for p, c in tk["terms"]], "pauli-type")
     assert [len(g) for g in groups] == [45 + 100] * 3
+
+
+def test_the_suites_builder_gives_the_piloted_model():
+    """The task lists the spike's terms, hop for hop in the same order, and adds only the identity."""
+    import verify
+    task, _ = verify.load_task("lattice-evolution.hubbard-honeycomb-100q-t0.97-eps1e-3")
+    pilot = spike.task("honeycomb", 4.0)
+    assert (task["t"], task["epsilon"], task["max_work"], task["lambda1_t"]) == (
+        pilot["t"], pilot["epsilon"], pilot["max_work"], pilot["lambda1_t"])
+    assert task["terms"][:252] == pilot["terms"][:252]
+    ours = {p: c for p, c in task["terms"] if set(p) != {"I"}}
+    assert ours == {p: c for p, c in pilot["terms"]} and len(task["terms"]) == len(ours) + 1
