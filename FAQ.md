@@ -6,7 +6,7 @@ The rules are in the [README](README.md#what-counts), and the verifier in `verif
 
 **What error must my circuit meet?** The spectral-norm distance between your circuit, with its ancillas starting in |0⟩, and e^{−iHt} (or its controlled version) with every ancilla back in |0⟩, minimised over one global phase. That distance plus a small numerical margin must be at most ε = 10⁻³. The verifier simulates the whole circuit; it does not sample states.
 
-**And on the 100-qubit tasks?** They are too large to simulate, so nothing is. An entry is a product formula with one Clifford+T word per rotation, and `verify/certified.py` computes a proven upper bound on its error, which must be at most ε = 10⁻³. The board shows that bound as the entry's error. See [Tasks at application size](README.md#tasks-at-application-size).
+**And on the tasks at 36 and 100 qubits?** They are too large for this check, so nothing is simulated. An entry is a product formula with one Clifford+T word per rotation, and `verify/certified.py` computes a proven upper bound on its error, which must be at most ε = 10⁻³. The board shows that bound as the entry's error. See [Tasks at application size](README.md#tasks-at-application-size).
 
 **Would these T-counts hold at a useful size?** Not as they stand. Entries are tuned to the exact error, which can be computed only for small instances. A compiler for 50 or 100 qubits has a provable bound instead, and needs more T gates to satisfy it. See [Scope](README.md#scope).
 
@@ -18,7 +18,7 @@ The rules are in the [README](README.md#what-counts), and the verifier in `verif
 
 ## Counting
 
-**How is T-depth counted?** On the gates in the order you submit them, with no commutation or simplification. Each qubit has a counter, T and Tdg add one to it, and every CNOT or CZ sets both its qubits' counters to the larger of the two. T-depth is the largest final counter. An entry for a 100-qubit task lists rotations instead of gates, so its T-depth follows a fixed layout, stated in `verify/certified.py`.
+**How is T-depth counted?** On the gates in the order you submit them, with no commutation or simplification. Each qubit has a counter, T and Tdg add one to it, and every CNOT or CZ sets both its qubits' counters to the larger of the two. T-depth is the largest final counter. An entry for a task checked by a bound lists rotations instead of gates, so its T-depth follows a fixed layout, stated in `verify/certified.py`.
 
 **Can I lower my T-depth just by reordering gates?** Yes, if the gates share a qubit. `T 0`, `CNOT 0 1`, `T 1` has T-depth 2. A T commutes with the control of a CNOT, so `CNOT 0 1`, `T 0`, `T 1` is the same unitary, with T-depth 1. Scheduling is part of the challenge: the verifier counts the order you submit and does not look for a better one. Swapping neighbouring gates on disjoint qubits never changes the T-depth.
 
@@ -68,7 +68,7 @@ The fieldnote gives the estimator's numbers for each frontier entry it ran, and 
 
 ## Versions and citing
 
-**What does "frozen" mean?** A frozen task, like an open family, never changes: its caps, members and significance bar stay as they are. A later change is a new id and a suite version bump. The suite is at `0.6.0`, which added a honeycomb Hubbard lattice at 100 qubits; entries that name `0.5.0`, `0.4.0`, `0.3.0`, `0.2.0`, `0.1.0` or `0.1.0-draft` were made earlier and stay valid.
+**What does "frozen" mean?** A frozen task, like an open family, never changes: its caps, members and significance bar stay as they are. A later change is a new id and a suite version bump. The suite is at `0.7.0`, which added a Heisenberg lattice at 36 qubits and stretched BeH₂ at 10; entries that name `0.6.0`, `0.5.0`, `0.4.0`, `0.3.0`, `0.2.0`, `0.1.0` or `0.1.0-draft` were made earlier and stay valid.
 
 **How do I cite a result?** Cite the challenge as [`CITATION.cff`](CITATION.cff) gives, name the commit or date you read the board at, and cite an entry by its `submissions/<id>/` path.
 

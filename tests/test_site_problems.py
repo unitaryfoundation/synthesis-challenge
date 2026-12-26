@@ -146,7 +146,8 @@ def test_every_page_states_its_problem(board):
         assert "class=eq" in page and "Pauli terms" in page and "acts on qubit k" in page, i
         assert "Lower is better on T-count, T-depth and ancillas." in page, i
         assert "{" not in re.sub(r"(?s)<(script|style).*?</\1>", "", page), i  # an unfilled template
-        assert ("Childs et al.</a>" in page) == ("heisenberg" in i), i
+        assert ("Childs et al.</a>" in page) == ("heisenberg" in i and "6x6" not in i), i
+        assert ("Decker et al.</a>" in page) == ("heisenberg-6x6" in i), i
         assert set(re.findall(r"references\.html#([\w-]+)", page)) <= keys, i
     for i, family in FAMILIES.items():
         assert site_pages.prose(family["scenario"]) in pages[i] and site_pages.prose(family["member_description"]) in pages[i]
@@ -239,6 +240,18 @@ def _lattice_terms(task):
         p = "".join(at.get(f"q{k}", "I") for k in range(n))
         out[p] = out.get(p, 0) + coefficient
 
+    if task["model"] == "heisenberg_grid":
+        side = int(re.search(r"(\d+) &times; \1 grid", problem.symbols)[1])
+        assert side * side == n and f"Qubit {side}r + c" in problem.qubits
+        for r in range(side):
+            for c in range(side):
+                q = side * r + c
+                for other in [q + 1] * (c + 1 < side) + [q + side] * (r + 1 < side):
+                    for ch in "XYZ":
+                        add(1.0, **{f"q{q}": ch, f"q{other}": ch})
+        field = {p: c for p, c in task["terms"] if p.count("I") == n - 1}  # data: any strength in the page's range
+        assert len(field) == n and all(set(p) == {"I", "Z"} and -1 <= c <= 1 for p, c in field.items())
+        return out | field
     if task["model"].startswith("heisenberg"):
         ring = "with site n the same as site 0" in problem.formula
         for j in range(n if ring else n - 1):
