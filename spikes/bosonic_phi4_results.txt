@@ -406,3 +406,164 @@ CMD pauli issue-2x5 --order 2 --grouping v-first
     steps=2: precision=1.553e-05 T=40088 D=17252 trotter/eps=0.826
     steps=3: precision=1.207e-05 T=60088 D=26052 trotter/eps=0.366
   RESULT issue-2x5 pauli v-first S2 t=0.0091 steps=2 precision=1.553e-05 ancillas=0 T=40088 Tdepth=17252 gates=104269 error=9.4484e-04 dense=989 (reference cap 5800) passed=True (183 s)
+
+# Second round, 2026-12-26: P1 and P2 of fieldnotes/2026-12-25-bosonic-task-pilot.md at the family time t = 0.027, fixed in commit 65cb66e before these ran.
+# Here each CMD line names the script under spikes/ too. Code at d501835 (main merged in at 528deba). Lines in braces are the summaries spikes/bosonic_task.py prints; nothing was saved to spikes/bosonic_results/.
+CMD bosonic_phi4.py steps P1 --time 0.027
+P1 t=0.027 pauli v-first S2: steps=5 error/eps=0.745 rotations=660
+P1 t=0.027 pauli v-first S4: steps=2 error/eps=0.056 rotations=1290
+P1 t=0.027 pauli v-last S2: steps=7 error/eps=0.761 rotations=854
+P1 t=0.027 pauli v-last S4: steps=2 error/eps=0.097 rotations=1214
+P1 t=0.027 split S2: steps=5 error/eps=0.745 rotations plain=460 fold=300 lean=300
+P1 t=0.027 split S4: steps=2 error/eps=0.056 rotations plain=890 fold=570 lean=570
+P1 t=0.027 split O4: steps=1 error/eps=0.377 rotations plain=460 fold=300 lean=300
+P1 t=0.027 split BM4: steps=1 error/eps=0.186 rotations plain=546 fold=354 lean=354
+  (6 s)
+CMD bosonic_phi4.py pauli P1 --order 2 --grouping v-first --time 0.027
+P1 pauli v-first S2:
+    steps=5: precision=1.315e-05 T=34472 D=14148 trotter/eps=0.745
+    steps=6: precision=1.217e-05 T=41388 D=16906 trotter/eps=0.516
+  RESULT P1 pauli v-first S2 t=0.027 steps=5 precision=1.315e-05 ancillas=0 T=34472 Tdepth=14148 gates=90328 error=8.9532e-04 dense=910 (reference cap 8000) passed=True (22 s)
+  (23 s)
+CMD bosonic_phi4.py pauli P1 --order 2 --grouping v-last --time 0.027
+P1 pauli v-last S2:
+    steps=7: precision=1.333e-05 T=45464 D=19432 trotter/eps=0.761
+    steps=8: precision=9.491e-06 T=52716 D=22486 trotter/eps=0.583
+  RESULT P1 pauli v-last S2 t=0.027 steps=7 precision=1.333e-05 ancillas=0 T=45464 Tdepth=19432 gates=118875 error=9.7931e-04 dense=1340 (reference cap 8000) passed=True (24 s)
+  (25 s)
+CMD bosonic_phi4.py split P1 --variant plain --time 0.027
+P1 split plain S2:
+    steps=5: precision=2.584e-05 T=22868 D=8053 trotter/eps=0.745
+    steps=6: precision=2.392e-05 T=27124 D=9557 trotter/eps=0.517
+  RESULT P1 split plain S2 t=0.027 steps=5 precision=2.584e-05 ancillas=0 T=22868 Tdepth=8053 gates=57950 error=9.7084e-04 dense=520 (reference cap 8000) passed=True (16 s)
+  (17 s)
+CMD bosonic_phi4.py split P1 --variant fold --time 0.027
+P1 split fold S2:
+    steps=5: precision=2.754e-05 T=14532 D=6208 trotter/eps=0.745
+    steps=6: precision=2.562e-05 T=17352 D=7420 trotter/eps=0.517
+  RESULT P1 split fold S2 t=0.027 steps=5 precision=2.754e-05 ancillas=0 T=14532 Tdepth=6208 gates=37416 error=9.6577e-04 dense=380 (reference cap 8000) passed=True (12 s)
+  (14 s)
+CMD bosonic_phi4.py pauli P1 --order 4 --grouping v-first --time 0.027
+P1 pauli v-first S4:
+    steps=2: precision=1.024e-05 T=68470 D=28154 trotter/eps=0.056
+    steps=3: precision=7.710e-06 T=105372 D=43542 trotter/eps=0.010
+  RESULT P1 pauli v-first S4 t=0.027 steps=2 precision=1.024e-05 ancillas=0 T=68470 Tdepth=28154 gates=178210 error=8.8792e-04 dense=1790 (reference cap 8000) passed=True (39 s)
+  (40 s)
+CMD bosonic_phi4.py pauli P1 --order 4 --grouping v-last --time 0.027
+P1 pauli v-last S4:
+    steps=2: precision=1.052e-05 T=64340 D=27428 trotter/eps=0.097
+    steps=3: precision=6.673e-06 T=100276 D=42698 trotter/eps=0.018
+  RESULT P1 pauli v-last S4 t=0.027 steps=2 precision=1.052e-05 ancillas=0 T=64340 Tdepth=27428 gates=168458 error=8.1719e-04 dense=1904 (reference cap 8000) passed=True (41 s)
+  (43 s)
+CMD bosonic_task.py tune --name P1 --family split --formula S2 --merge --time 0.027
+P1: lattice-evolution.phi4-2x4-8q-uncontrolled-t0.027-eps1e-3  terms=83
+  split S2 merged plain anc0
+    steps= 1: no passing precision on the grid
+    steps= 2: no passing precision on the grid
+    steps= 3: no passing precision on the grid
+    steps= 4: no passing precision on the grid
+    steps= 5: precision=2.852e-05 T=14532 T-depth=3820 err/eps=0.976 dense=380 gates=37602 0.4s
+    steps= 6: precision=2.788e-05 T=17182 T-depth=4550 err/eps=0.930 dense=450 gates=44802 0.4s
+    steps= 7: precision=2.393e-05 T=20460 T-depth=5418 err/eps=0.978 dense=520 gates=52758 0.3s
+    {"t_count": 14532, "t_depth": 3820, "ancillas": 0, "steps": 5, "precision": 2.8515311817741655e-05, "error": 0.000975724000758227, "passed": true, "dense_ops": 380, "total_gates": 37602, "verify_seconds": 0.3899, "family": "split", "method": "split S2 merged plain anc0", "seconds": 71}
+  (73 s)
+CMD bosonic_task.py tune --name P1 --family split --formula S2 --time 0.027
+P1: lattice-evolution.phi4-2x4-8q-uncontrolled-t0.027-eps1e-3  terms=83
+  split S2 plain-qft plain anc0
+    steps= 1: no passing precision on the grid
+    steps= 2: no passing precision on the grid
+    steps= 3: no passing precision on the grid
+    steps= 4: no passing precision on the grid
+    steps= 5: precision=2.745e-05 T=20968 T-depth=6592 err/eps=0.948 dense=508 gates=53418 0.2s
+    steps= 6: precision=2.447e-05 T=25108 T-depth=7938 err/eps=0.967 dense=602 gates=64375 0.3s
+    steps= 7: precision=2.393e-05 T=29432 T-depth=9348 err/eps=0.973 dense=696 gates=74912 0.4s
+    {"t_count": 20968, "t_depth": 6592, "ancillas": 0, "steps": 5, "precision": 2.7450878403820747e-05, "error": 0.0009477491957953992, "passed": true, "dense_ops": 508, "total_gates": 53418, "verify_seconds": 0.2497, "family": "split", "method": "split S2 plain-qft plain anc0", "seconds": 50}
+  (51 s)
+CMD bosonic_task.py tune --name P1 --family pauli --formula S2 --time 0.027
+P1: lattice-evolution.phi4-2x4-8q-uncontrolled-t0.027-eps1e-3  terms=83
+  pauli kit S2 plain anc0
+    steps= 1: no passing precision on the grid
+    steps= 2: no passing precision on the grid
+    steps= 3: no passing precision on the grid
+    steps= 4: no passing precision on the grid
+    steps= 5: precision=1.283e-05 T=34472 T-depth=10808 err/eps=0.875 dense=910 gates=90328 0.6s
+    steps= 6: precision=1.165e-05 T=41484 T-depth=13036 err/eps=0.930 dense=1086 gates=107833 1.1s
+    steps= 7: precision=1.334e-05 T=48524 T-depth=15250 err/eps=0.826 dense=1262 gates=125638 1.5s
+    {"t_count": 34472, "t_depth": 10808, "ancillas": 0, "steps": 5, "precision": 1.2825785643490326e-05, "error": 0.0008749796707371721, "passed": true, "dense_ops": 910, "total_gates": 90328, "verify_seconds": 0.5531, "family": "pauli", "method": "pauli kit S2 plain anc0", "seconds": 139}
+  (140 s)
+CMD bosonic_phi4.py steps P2 --time 0.027
+P2 t=0.027 pauli v-first S2: steps=3 error/eps=0.612 rotations=234
+P2 t=0.027 pauli v-first S4: steps=1 error/eps=0.209 rotations=372
+P2 t=0.027 pauli v-last S2: steps=4 error/eps=0.689 rotations=273
+P2 t=0.027 pauli v-last S4: steps=1 error/eps=0.352 rotations=339
+P2 t=0.027 split S2: steps=3 error/eps=0.612 rotations plain=207 fold=153 lean=153
+P2 t=0.027 split S4: steps=1 error/eps=0.209 rotations plain=327 fold=237 lean=237
+P2 t=0.027 split O4: steps=1 error/eps=0.054 rotations plain=327 fold=237 lean=237
+P2 t=0.027 split BM4: steps=1 error/eps=0.027 rotations plain=387 fold=279 lean=279
+  (11 s)
+CMD bosonic_phi4.py pauli P2 --order 2 --grouping v-first --time 0.027
+P2 pauli v-first S2:
+    steps=3: precision=2.656e-05 T=11488 D=3756 trotter/eps=0.612
+    steps=4: precision=2.161e-05 T=15068 D=4898 trotter/eps=0.342
+  RESULT P2 pauli v-first S2 t=0.027 steps=3 precision=2.656e-05 ancillas=0 T=11488 Tdepth=3756 gates=29944 error=9.4190e-04 dense=324 (reference cap 5800) passed=True (25 s)
+  (26 s)
+CMD bosonic_phi4.py pauli P2 --order 2 --grouping v-last --time 0.027
+P2 pauli v-last S2:
+    steps=4: precision=1.884e-05 T=13814 D=4590 trotter/eps=0.689
+    steps=5: precision=1.639e-05 T=17530 D=5822 trotter/eps=0.440
+  RESULT P2 pauli v-last S2 t=0.027 steps=4 precision=1.884e-05 ancillas=0 T=13814 Tdepth=4590 gates=35709 error=9.6116e-04 dense=453 (reference cap 5800) passed=True (28 s)
+  (30 s)
+CMD bosonic_phi4.py split P2 --variant plain --time 0.027
+P2 split plain S2:
+    steps=3: precision=3.640e-05 T=9930 D=3059 trotter/eps=0.612
+    steps=4: precision=2.704e-05 T=13192 D=4037 trotter/eps=0.342
+  RESULT P2 split plain S2 t=0.027 steps=3 precision=3.640e-05 ancillas=0 T=9930 Tdepth=3059 gates=25253 error=9.7427e-04 dense=252 (reference cap 5800) passed=True (21 s)
+  (22 s)
+CMD bosonic_phi4.py split P2 --variant fold --time 0.027
+P2 split fold S2:
+    steps=3: precision=4.639e-05 T=7106 D=2573 trotter/eps=0.612
+    steps=4: precision=4.149e-05 T=9138 D=3284 trotter/eps=0.342
+  RESULT P2 split fold S2 t=0.027 steps=3 precision=4.639e-05 ancillas=0 T=7106 Tdepth=2573 gates=18402 error=9.2485e-04 dense=207 (reference cap 5800) passed=True (17 s)
+  (18 s)
+CMD bosonic_phi4.py pauli P2 --order 4 --grouping v-first --time 0.027
+P2 pauli v-first S4:
+    steps=1: precision=2.635e-05 T=18044 D=5838 trotter/eps=0.209
+    steps=2: precision=1.375e-05 T=37086 D=11894 trotter/eps=0.011
+  RESULT P2 pauli v-first S4 t=0.027 steps=1 precision=2.635e-05 ancillas=0 T=18044 Tdepth=5838 gates=46751 error=9.0904e-04 dense=522 (reference cap 5800) passed=True (38 s)
+  (40 s)
+CMD bosonic_phi4.py pauli P2 --order 4 --grouping v-last --time 0.027
+P2 pauli v-last S4:
+    steps=1: precision=2.419e-05 T=16506 D=5480 trotter/eps=0.352
+    steps=2: precision=1.306e-05 T=34298 D=11424 trotter/eps=0.019
+  RESULT P2 pauli v-last S4 t=0.027 steps=1 precision=2.419e-05 ancillas=0 T=16506 Tdepth=5480 gates=43482 error=8.0569e-04 dense=561 (reference cap 5800) passed=True (40 s)
+  (41 s)
+CMD bosonic_task.py tune --name P2 --family split --formula S2 --merge --time 0.027
+P2: lattice-evolution.phi4-3x3-9q-uncontrolled-t0.027-eps1e-3  terms=52
+  split S2 merged plain anc0
+    steps= 1: no passing precision on the grid
+    steps= 2: no passing precision on the grid
+    steps= 3: precision=4.656e-05 T=7106 T-depth=1886 err/eps=0.839 dense=207 gates=18432 1.3s
+    steps= 4: precision=4.236e-05 T=9138 T-depth=2328 err/eps=0.942 dense=267 gates=23805 0.7s
+    steps= 5: precision=3.092e-05 T=11462 T-depth=2850 err/eps=0.903 dense=327 gates=29890 0.7s
+    {"t_count": 7106, "t_depth": 1886, "ancillas": 0, "steps": 3, "precision": 4.6555259311579585e-05, "error": 0.0008394297933325158, "passed": true, "dense_ops": 207, "total_gates": 18432, "verify_seconds": 1.3069, "family": "split", "method": "split S2 merged plain anc0", "seconds": 67}
+  (69 s)
+CMD bosonic_task.py tune --name P2 --family split --formula S2 --time 0.027
+P2: lattice-evolution.phi4-3x3-9q-uncontrolled-t0.027-eps1e-3  terms=52
+  split S2 plain-qft plain anc0
+    steps= 1: no passing precision on the grid
+    steps= 2: no passing precision on the grid
+    steps= 3: precision=3.710e-05 T=9360 T-depth=3074 err/eps=0.910 dense=249 gates=23895 0.6s
+    steps= 4: precision=3.092e-05 T=12262 T-depth=4016 err/eps=0.957 dense=321 gates=31396 0.7s
+    steps= 5: precision=2.839e-05 T=14968 T-depth=4900 err/eps=0.694 dense=393 gates=38490 0.7s
+    {"t_count": 9360, "t_depth": 3074, "ancillas": 0, "steps": 3, "precision": 3.71035634080777e-05, "error": 0.0009099206541743494, "passed": true, "dense_ops": 249, "total_gates": 23895, "verify_seconds": 0.6308, "family": "split", "method": "split S2 plain-qft plain anc0", "seconds": 54}
+  (56 s)
+CMD bosonic_task.py tune --name P2 --family pauli --formula S2 --time 0.027
+P2: lattice-evolution.phi4-3x3-9q-uncontrolled-t0.027-eps1e-3  terms=52
+  pauli kit S2 plain anc0
+    steps= 1: no passing precision on the grid
+    steps= 2: no passing precision on the grid
+    steps= 3: precision=2.595e-05 T=11488 T-depth=3724 err/eps=0.905 dense=324 gates=29946 1.5s
+    steps= 4: precision=2.469e-05 T=14864 T-depth=4754 err/eps=0.925 dense=423 gates=38880 2.4s
+    steps= 5: precision=1.990e-05 T=18450 T-depth=5898 err/eps=0.971 dense=522 gates=47860 2.3s
+    {"t_count": 11488, "t_depth": 3724, "ancillas": 0, "steps": 3, "precision": 2.5945527214040155e-05, "error": 0.0009048154276839349, "passed": true, "dense_ops": 324, "total_gates": 29946, "verify_seconds": 1.4504, "family": "pauli", "method": "pauli kit S2 plain anc0", "seconds": 142}
+  (142 s)
