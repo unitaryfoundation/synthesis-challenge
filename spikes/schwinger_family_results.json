@@ -3253,6 +3253,35 @@
    "tune_seconds": 146.2,
    "search": "tune_suzuki"
   },
+  "t1.4/10q/4/even-odd-diagonal/share-1": {
+   "order": [
+    "even",
+    "odd",
+    "diagonal"
+   ],
+   "steps": 3,
+   "precision": 1.4549564151218123e-05,
+   "ancillas": 1,
+   "t_count": 35634,
+   "t_depth": 12308,
+   "gates": 94171,
+   "error": 0.000940176970019228,
+   "error_upper": 0.0009401779828571311,
+   "dense_ops": 1300,
+   "passed": true,
+   "verify_seconds": 22.8238,
+   "tune_seconds": 174.7,
+   "search": "steps given: [3]"
+  },
+  "t1.4/10q/4/even-odd-diagonal/share-2": {
+   "order": [
+    "even",
+    "odd",
+    "diagonal"
+   ],
+   "passed": false,
+   "reason": "nothing passes within the caps"
+  },
   "t1.4/10q/4/pauli-type/parallel-0": {
    "order": [
     "xx",
@@ -3411,6 +3440,26 @@
    "passed": true,
    "verify_seconds": 13.7853,
    "tune_seconds": 143.7,
+   "search": "steps given: [2]"
+  },
+  "t1.4/10q/o4/even-odd-diagonal/share-2": {
+   "order": [
+    "even",
+    "odd",
+    "diagonal"
+   ],
+   "steps": 2,
+   "precision": 2.6361211215655528e-05,
+   "ancillas": 2,
+   "t_count": 22566,
+   "t_depth": 6058,
+   "gates": 60006,
+   "error": 0.0009339965874919068,
+   "error_upper": 0.0009339972315096113,
+   "dense_ops": 877,
+   "passed": true,
+   "verify_seconds": 27.8631,
+   "tune_seconds": 204.1,
    "search": "steps given: [2]"
   },
   "t1.4/8q/4/even-odd-diagonal/parallel-0": {

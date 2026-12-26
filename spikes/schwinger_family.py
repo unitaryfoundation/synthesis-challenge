@@ -566,7 +566,7 @@ def chains(log=print):
 def report(t=T_SHARED, log=print):
     rows = {k: r for k, r in load()["rows"].items() if k.startswith(f"t{t:g}/")}
     names = {4: "Suzuki 4", 2: "Suzuki 2", "bm4": "BM4", "o4": "O4"}
-    log("| qubits | formula | groups, outermost first | layout | ancillas | steps | T-count | T-depth | error | dense ops |")
+    log("| qubits | formula | order | layout | ancillas | steps | T-count | T-depth | error | dense ops |")
     log("|---:|---|---|---|---:|---:|---:|---:|---:|---:|")
 
     def position(item):
@@ -575,7 +575,8 @@ def report(t=T_SHARED, log=print):
                 ["plain-0", "parallel-0", "share-1", "share-2"].index(tail))
     for key, r in sorted(rows.items(), key=position):
         _, size, formula, grouping, tail = key.split("/")
-        head = f"| {size[:-1]} | {names[_formula(formula)]} | {', '.join(r['order'])} | {tail.rsplit('-', 1)[0]} | "
+        # The groups from the outermost to the centre, by initial: even, odd, diagonal, or xx, yy, diagonal.
+        head = f"| {size[:-1]} | {names[_formula(formula)]} | {' '.join(g[0] for g in r['order'])} | {tail.rsplit('-', 1)[0]} | "
         if not r.get("passed"):
             log(head + f"{tail.rsplit('-', 1)[1]} | | | | {r['reason']} | |")
             continue
