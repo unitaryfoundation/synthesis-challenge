@@ -456,6 +456,8 @@ dl.facts .hint{{color:#666;margin-left:8px}}
 .problem pre.command{{white-space:pre;overflow-x:auto}}
 .problem pre.terms{{max-height:320px;overflow:auto}}
 .problem p.hint{{font-size:13px;color:#666;margin:0 0 6px}}
+.problem ul.reading{{margin:0;padding-left:18px}}
+.problem ul.reading li{{margin:0 0 3px}}
 @media(max-width:560px){{.problem{{padding:4px 12px 10px}}
 .problem dl.facts{{grid-template-columns:minmax(0,1fr);gap:0}}
 .problem dl.facts dd{{margin-bottom:10px}}}}
@@ -492,6 +494,17 @@ dl.facts .hint{{color:#666;margin-left:8px}}
 .pic.thumb .el{{font-size:9.5px}}
 .pic.thumb .bond{{stroke-width:2}}
 .pic.thumb .q,.pic.thumb .atom{{stroke-width:1}}
+/* An interaction graph: a bond's group by colour and dash, so that the groups differ in grey too. */
+.pic .link{{fill:none;stroke-width:2.5;stroke-linecap:round}}
+.pic .c0{{stroke:var(--ac)}}
+.pic .c1{{stroke:var(--ink)}}
+.pic .c2{{stroke:var(--ac);stroke-dasharray:5 4;stroke-linecap:butt}}
+.pic .c3{{stroke:var(--ink);stroke-dasharray:5 4;stroke-linecap:butt}}
+.pic .dot{{fill:var(--bg);stroke:var(--ink);stroke-width:1.2}}
+.pic .field{{stroke:var(--mut);stroke-width:2}}
+.pic .field.bar{{stroke-width:7}}
+.pic.thumb .link{{stroke-width:1.2}}
+.pic.thumb .dot{{stroke-width:.8}}
 .about{{display:block;color:var(--mut);font-size:12px;font-weight:400}}
 .chg,.chgsize{{display:block}}
 .chgsize{{font-weight:700;margin-top:4px}}
