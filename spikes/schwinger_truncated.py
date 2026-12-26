@@ -301,7 +301,8 @@ def split_terms(ts, grouping):
 
 def unit_rows(tk, order, grouping, middle, expansion, cap=10 ** 9):
     with mock.patch.object(baselines, "split_terms", split_terms), \
-            mock.patch.object(baselines, "CERTIFIED_EXPANSION", expansion):
+            mock.patch.object(baselines, "CERTIFIED_EXPANSION", expansion), \
+            mock.patch.dict(baselines.CERTIFIED_EXPANSION_BY_MODEL, {"schwinger_truncated": expansion}):
         unit = baselines.certified_formula(tk, None, order=order, grouping=grouping, middle=middle, steps=1,
                                            precision=None)
     work = certified._Work(cap)
@@ -365,7 +366,8 @@ def tune(expansion, orders, groupings, t=None):
     for grouping, order in itertools.product(groupings, orders):
         t0 = time.perf_counter()
         with mock.patch.object(baselines, "split_terms", split_terms), \
-                mock.patch.object(baselines, "CERTIFIED_EXPANSION", expansion):
+                mock.patch.object(baselines, "CERTIFIED_EXPANSION", expansion), \
+                mock.patch.dict(baselines.CERTIFIED_EXPANSION_BY_MODEL, {"schwinger_truncated": expansion}):
             formula, recipe = baselines.tune_certified(tk, order, grouping, log=lambda m: print(m, flush=True))
         report(tk, formula, recipe, time.perf_counter() - t0)
 
