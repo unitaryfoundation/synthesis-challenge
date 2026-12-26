@@ -54,7 +54,7 @@ The fieldnote gives the estimator's numbers for each frontier entry it ran, and 
 
 **Can I submit to the H₂ task?** Yes. It is a smoke test: entries there can be valid and can be records, but never significant records.
 
-**Can I use randomised methods, or numerical search on one instance?** Yes, as long as you submit one fixed circuit. Every new entry declares its `training_regime`, and a search tuned to the instance is `"instance_specific"`. Tuning only the number of steps and one shared rotation precision is still `"general"`. Keeping the best of several variants, judged on this task, is `"instance_specific"`, however few you tried. The board shows and filters on it, and never ranks by it.
+**Can I use randomised methods, or numerical search on one instance?** Yes, as long as you submit one fixed circuit. The one exception is the [mixed-unitary tasks](README.md#mixed-unitary-tasks), whose ids end in `-mixed`: there a run or a term may hold a mixture of words, drawn afresh on every use, and the averaged channel is what is checked. Every new entry declares its `training_regime`, and a search tuned to the instance is `"instance_specific"`. Tuning only the number of steps and one shared rotation precision is still `"general"`. Keeping the best of several variants, judged on this task, is `"instance_specific"`, however few you tried. The board shows and filters on it, and never ranks by it.
 
 **Must I publish my code?** No, but `provenance` has fields for a repository and a commit, and a note that lets others rebuild the circuit is worth more to them than the circuit alone. The board marks every entry as rebuilt by a tested recipe, with a source declared by its submitter, or unpublished. The mark never affects the ranking.
 

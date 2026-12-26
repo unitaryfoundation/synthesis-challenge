@@ -26,6 +26,20 @@ bounds the phase-invariant spectral distance of the whole circuit from
 e^{-iHt}. It is a bound, not the error: a circuit can be far better than its
 certificate says.
 
+On a task with "mixtures": true, a term may hold a mixture of words in place of
+its word (verify/mixtures.py), one of them drawn afresh on every use of the
+term. Its error is then the mixture's delta + slack against e^{-i c Z}, which
+bounds half the diamond distance of its averaged channel to the rotation. The
+Clifford that maps Z to P_j around it changes no distance. Half the diamond
+distance is subadditive under composition, every channel has diamond norm 1,
+and for two unitaries it is at most their phase-invariant spectral distance, so
+the same sum r (formula bound + sum of term errors) bounds half the diamond
+distance of the averaged channel of the whole formula from e^{-iHt}, given
+independent draws on every use. A word's error is a term error too, so words
+and mixtures can sit side by side. A mixture's T-count is its largest element's,
+and the layout below takes that for its layer, so T-count and T-depth are the
+most any draw can have.
+
 T-count is r times the T gates of all words. T-depth follows a fixed layout:
 within a factor, in file order, a term goes one layer after the last term that
 shares a qubit with it, a layer costs the most T gates of any of its words, and
@@ -60,6 +74,8 @@ Stdlib only.
 import math
 import re
 
+import mixtures
+
 MAGIC = "synthesis-formula 1"
 KIND = "formula"
 MAX_ORDER = 8
@@ -74,7 +90,7 @@ _INDEX = r"(?:0|[1-9][0-9]{0,3})"
 TASK_ID_RE = re.compile(r"[a-z0-9][a-z0-9._-]{0,127}")
 _STRING_RE = re.compile(r"(?:[XYZ]" + _INDEX + r")+")
 _FACTOR_RE = re.compile(r"[XYZ](" + _INDEX + r")")
-_TERM_RE = re.compile(r"(" + _STRING_RE.pattern + r") (\S{1,32}) ([HSsXYZTt]+|-)")
+_TERM_RE = re.compile(r"(" + _STRING_RE.pattern + r") (\S{1,32}) ([HSsXYZTt]+|-|\{[^{}\s]+\})")
 _COUNT_RE = re.compile(r"[1-9][0-9]{0,6}")
 
 _R = math.sqrt(0.5)
@@ -123,11 +139,16 @@ def string_text(x, z):
     return "".join(out)
 
 
+def word_text(word):
+    """A term's word as the file writes it: its letters, "-" for the empty word, or a mixture's token."""
+    return mixtures.dumps(word) if isinstance(word, mixtures.Mixture) else word or "-"
+
+
 def dumps(task_id, formula):
     lines = [MAGIC, f"task {task_id}", f"steps {formula.steps}", f"order {formula.order}"]
     for factor in formula.factors:
         lines.append("factor")
-        lines += [f"{string_text(x, z)} {c!r} {word or '-'}" for x, z, c, word in factor]
+        lines += [f"{string_text(x, z)} {c!r} {word_text(word)}" for x, z, c, word in factor]
     return "\n".join(lines) + "\n"
 
 
@@ -164,7 +185,9 @@ def parse(text, what):
             x |= (letter in "XY") << q
             z |= (letter in "ZY") << q
         try:
-            factors[-1].append((x, z, _coefficient(m.group(2)), "" if m.group(3) == "-" else m.group(3)))
+            word = m.group(3)
+            word = "" if word == "-" else mixtures.parse(word) if word.startswith("{") else word
+            factors[-1].append((x, z, _coefficient(m.group(2)), word))
         except ValueError as e:
             raise ValueError(f"line {i}: {e}") from None
     if not factors or not factors[-1]:
@@ -187,6 +210,17 @@ def word_error(word, c):
     half = (a + d) / 2
     s = min(1.0, math.sqrt((abs(a - half) ** 2 + abs(b) ** 2 + abs(cc) ** 2 + abs(d - half) ** 2) / 2))
     return s * math.sqrt(2 / (1 + math.sqrt(1 - s * s)))
+
+
+def term_error(word, c):
+    """A term's error and its rounding allowance: word_error + word_slack, or a mixture's delta + slack."""
+    if isinstance(word, mixtures.Mixture):
+        return mixtures.delta(mixtures.rotation(c), word) + mixtures.slack(word)
+    return word_error(word, c) + word_slack(word)
+
+
+def has_mixtures(formula):
+    return any(isinstance(w, mixtures.Mixture) for f in formula.factors for _, _, _, w in f)
 
 
 def word_slack(word):
@@ -367,6 +401,9 @@ def hamiltonian(task):
 def structure(formula, task):
     """Refuse what the task does not allow, before any work. Raises ValueError."""
     n = task["target_qubits"]
+    if not task.get("mixtures") and has_mixtures(formula):
+        raise ValueError(f"{task['id']} does not admit mixtures: a term holds one word, and mixtures are accepted only "
+                         "on the tasks marked for them")
     if formula.terms() > task["max_terms"]:
         raise ValueError(f"{formula.terms()} terms exceed the task's cap of {task['max_terms']}")
     for k, factor in enumerate(formula.factors, start=1):
@@ -386,10 +423,13 @@ def structure(formula, task):
 def resources(formula, n_qubits):
     """The ranked figures. They depend on the words and the layout only, never on the bound."""
     t_step = depth_step = 0
+    mean_t = []
     for factor in formula.factors:
         last, layers = {}, []
         for x, z, _, word in factor:
-            t = word.count("T") + word.count("t")
+            mixed = isinstance(word, mixtures.Mixture)
+            t = word.max_t if mixed else word.count("T") + word.count("t")
+            mean_t.append(word.mean_t() if mixed else t)
             t_step += t
             qubits = [q for q in range((x | z).bit_length()) if (x | z) >> q & 1]
             layer = 1 + max((last.get(q, -1) for q in qubits), default=-1)
@@ -400,12 +440,17 @@ def resources(formula, n_qubits):
             layers[layer] = max(layers[layer], t)
         depth_step += sum(layers)
     t_count = formula.steps * t_step
-    return {
+    out = {
         "t_count": t_count, "t_depth": formula.steps * depth_step, "ancillas": 0,
         "logical_qubits": n_qubits, "steps": formula.steps, "factors": len(formula.factors),
         "rotations": formula.steps * formula.terms(), "total_gates": formula.steps * formula.terms(),
         "toffoli_equivalents": t_count / 4, "logical_spacetime_volume": n_qubits * t_count / 4,
     }
+    if has_mixtures(formula):
+        # Reported, never ranked: the T-count of a draw on average, below the most any draw can have.
+        out["mixture_terms"] = sum(isinstance(w, mixtures.Mixture) for f in formula.factors for _, _, _, w in f)
+        out["mean_t_count"] = formula.steps * math.fsum(mean_t)
+    return out
 
 
 def hamiltonian_error(task, steps):
@@ -423,7 +468,7 @@ def certify(formula, task):
     scale = 1.0 / formula.steps
     H = {k: c * scale for k, c in hamiltonian(task).items()}
     factors = [{(x, z): c for x, z, c, _ in f} for f in formula.factors]
-    words = math.fsum(word_error(word, c) + word_slack(word) for f in formula.factors for _, _, c, word in f)
+    words = math.fsum(term_error(word, c) for f in formula.factors for _, _, c, word in f)
     try:
         bound = formula_bound(factors, H, formula.order, work, hamiltonian_error(task, formula.steps))
     except OverflowError:  # fsum of coefficients so large that their sum overflows

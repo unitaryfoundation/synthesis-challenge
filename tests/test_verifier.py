@@ -1051,6 +1051,11 @@ def test_baseline_submissions_verify_and_fit_their_caps(baseline_receipts):
         assert r["task_sha256"] == verify.task_sha256(r["task_id"])
         assert r["artifact_sha256"] == env["artifact"]["sha256"]
         task, _ = verify.load_task(r["task_id"])
+        if "mixed_from" in env["recipe"]:  # a task with mixtures: tests/test_mixtures.py checks the rest
+            assert task.get("mixtures") and d.name == baselines.mixed_baseline_id(env["recipe"]["mixed_from"])
+            assert r["error"]["achieved_error"] <= baselines.MAX_ERROR_OVER_EPSILON * task["epsilon"], d.name
+            assert task["id"] in BOUND or r["dense_ops"] <= verify.dense_op_cap(task, r["resources"]["ancillas"])
+            continue
         if task["id"] in BOUND:
             assert d.name == baselines.certified_baseline_id(task, env["recipe"]["order"], env["recipe"]["steps"])
             assert r["error"]["achieved_error"] <= baselines.MAX_ERROR_OVER_EPSILON * task["epsilon"], d.name
@@ -1173,7 +1178,7 @@ def test_heisenberg_has_no_ancillas():
 
 @needs_baselines
 def test_baselines_rebuild_byte_for_byte_from_their_recipes():
-    baselines.rebuild()
+    baselines.rebuild(skip_mixed=True)  # the mixed ones: tests/test_mixtures.py, on a sample of their rotations
 
 
 def test_gate_only_cap_uses_the_worst_dense_share():

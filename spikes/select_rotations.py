@@ -58,6 +58,38 @@ How each hypothesis is checked:
 
 Steps 1, 2, 5 (adders) and the truth tables are exact integers. The rest is in
 doubles, with the allowance of `rounding`.
+
+EXTENSIONS for issue 381 (a block-encoding track at FeMoco size), each also a hint:
+
+  ("COMPARE", coin, limit, flag) ... ("ENDCOMPARE",)   an inequality test; the second one on the same coin undoes it
+  ("REFLECT", (q, ...)) ... ("ENDREFLECT",)            H on q..., a diagonal D, H on q...: the reflection of a square
+
+8. Structured labels. Coin bits are not enumerated. A COMPARE block is a classical
+   circuit, run once on binary decision diagrams over the coin and limit bits, which
+   proves that flag ends as [coin < limit] or its negation for every coin and every
+   limit. Its coin and work qubits are then locked: no gate outside may read or write
+   them, the flag and an unchanged limit may only be read, and the second block on the
+   coin must be the gate-by-gate inverse. So the flag is the only function of the coin
+   that reaches the rest, and a label is (enumerated bits, flags) with an exact integer
+   count of coin values: l or 2^mu - l per flag, and min / max formulas for two flags on
+   the same coin. Without the hints the same circuit is checked by enumeration.
+9. Adders by structure. The same diagrams prove, once per gate pattern, that a block
+   maps the pg register x to x + d(q, controls) for every x and every control value,
+   with d read off the diagram. The truth table of step 3 stays for small widths.
+10. The reflection. With D = s(1 - 2 |0><0|) on the m' reflected qubits, checked on
+   diagrams, and every other qubit a function of the outer label o alone, the block is
+       s (E_(o,a)[V2(o,a) V1(o,a)] - 2 E_o[E_b[V2(o,b)] E_a[V1(o,a)]]).
+   Each half is a whole block encoding of its own, with the reflected labels restored.
+   Word errors enter at most three times each.
+11. Large systems. Pauli tables per input are multi-word, so the system is not bounded
+   by 31 qubits. Past the Majorana tensors' size, or on request, the operator is
+   derived as normal-ordered fermion operators: a rotation that is a real orbital
+   rotation per spin (checked on its 2n x 2n matrix) takes n_i to sum_ab R_ia R_ib
+   a_a^dag a_b exactly, and the comparison with the target is on the antisymmetrised
+   coefficients, a basis of operators of norm at most 1.
+12. The shift. A declared f(N) = f0 + f1 N + f2 N^2, N the electron number, is added to
+   the target before the comparison, and f(N0) must equal the declared value. On the
+   sector of N0 electrons the block then encodes H + f(N0) within the bound.
 """
 
 import math
@@ -73,10 +105,13 @@ MAT = {"H": np.array([[SQ, SQ], [SQ, -SQ]]), "X": np.array([[0, 1], [1, 0]]), "Z
        "Y": np.array([[0, -1j], [1j, 0]]), "S": np.diag([1, 1j]), "Sdg": np.diag([1, -1j]),
        "T": np.diag([1, SQ + SQ * 1j]), "Tdg": np.diag([1, SQ - SQ * 1j])}
 CLASSICAL = {"X", "CNOT", "Z", "CZ", "AND", "AND_UNC", "MX", "Z_IF", "CZ_IF"}
-MARKS = {"BEGIN", "END", "SCOPE", "ENDSCOPE"}
-MAX_LABELS = 28
+MARKS = {"BEGIN", "END", "SCOPE", "ENDSCOPE", "COMPARE", "ENDCOMPARE", "REFLECT", "ENDREFLECT"}
+MAX_LABELS = 28      # enumerated label bits, flags included
 MAX_DEGREE = 4
+MAX_TENSOR = 1 << 26  # entries of one Majorana tensor in `rotate`; past it, the fermion form is needed
+BDD_LIMIT = 4_000_000
 RESIDUE = 1e-5  # a leftover word angle below this is dropped and added to the error
+MEASURED = {"MX", "Z_IF", "CZ_IF"}
 
 
 class Refused(ValueError):
@@ -94,9 +129,14 @@ def qubits_of(op):
     return op[1:-1] if op[0] in ("Z_IF", "CZ_IF") else op[1:]
 
 
-def t_count(ops):
-    """Over the whole list, whatever the hints say. An AND is 4 T gates (arXiv:1709.06648)."""
-    return sum(4 if op[0] == "AND" else op[0] in ("T", "Tdg") for op in ops)
+def t_count(ops, measured=True):
+    """Over the whole list, whatever the hints say. An AND is 4 T gates (arXiv:1709.06648).
+
+    With measured=False there is no measurement, so AND_UNC is the unitary inverse of
+    the AND and costs 4 T gates too.
+    """
+    unc = 0 if measured else 4
+    return sum(4 if op[0] == "AND" else unc if op[0] == "AND_UNC" else op[0] in ("T", "Tdg") for op in ops)
 
 
 # --- 1. bits as functions of the label ---
@@ -192,6 +232,143 @@ class Bits:
     def close(self, where):
         for i, v in enumerate(self.out):
             need(v[1] == 0, f"{where}: outcome {self.first + i} leaves a phase")
+
+
+def variable(i):
+    """The value of label bit i."""
+    return i + 1, ((1 << (1 << i)) - 1) << (1 << i)
+
+
+def depends(v, i):
+    """Whether the value v changes with label bit i."""
+    p, bits = v
+    if i >= p:
+        return False
+    low = _expand((i + 1, (1 << (1 << i)) - 1), p)  # the positions where bit i is 0
+    return (bits & low) != ((bits >> (1 << i)) & low)
+
+
+# --- 1b. binary decision diagrams, for what is checked by structure instead of by enumeration ---
+
+class BDD:
+    """Reduced ordered binary decision diagrams. Nodes 0 and 1 are false and true; a lower variable is nearer the root."""
+
+    def __init__(self, limit=BDD_LIMIT):
+        self.node = [(1 << 30, 0, 0), (1 << 30, 1, 1)]
+        self.unique, self.memo, self.limit = {}, {}, limit
+
+    def mk(self, v, lo, hi):
+        if lo == hi:
+            return lo
+        key = (v, lo, hi)
+        got = self.unique.get(key)
+        if got is None:
+            need(len(self.node) < self.limit, "the structural check needs too many diagram nodes")
+            got = self.unique[key] = len(self.node)
+            self.node.append(key)
+        return got
+
+    def var(self, v):
+        return self.mk(v, 0, 1)
+
+    def ite(self, f, g, h):
+        if f == 1:
+            return g
+        if f == 0:
+            return h
+        if g == h:
+            return g
+        if g == 1 and h == 0:
+            return f
+        key = (f, g, h)
+        got = self.memo.get(key)
+        if got is not None:
+            return got
+        v = min(self.node[f][0], self.node[g][0], self.node[h][0])
+
+        def cof(x, b):
+            n = self.node[x]
+            return (n[2] if b else n[1]) if n[0] == v else x
+        got = self.mk(v, self.ite(cof(f, 0), cof(g, 0), cof(h, 0)), self.ite(cof(f, 1), cof(g, 1), cof(h, 1)))
+        self.memo[key] = got
+        return got
+
+    def not_(self, f):
+        return self.ite(f, 0, 1)
+
+    def and_(self, f, g):
+        return self.ite(f, g, 0)
+
+    def or_(self, f, g):
+        return self.ite(f, 1, g)
+
+    def xor(self, f, g):
+        return self.ite(f, self.not_(g), g)
+
+    def restrict(self, f, values):
+        """f with the variables in `values` (a dict) fixed."""
+        memo = {}
+
+        def go(x):
+            if x < 2:
+                return x
+            if x in memo:
+                return memo[x]
+            v, lo, hi = self.node[x]
+            r = go(hi if values[v] else lo) if v in values else self.mk(v, go(lo), go(hi))
+            memo[x] = r
+            return r
+        return go(f)
+
+    def evaluate(self, f, values):
+        while f > 1:
+            v, lo, hi = self.node[f]
+            f = hi if values[v] else lo
+        return f
+
+    def less(self, a, b):
+        """[a < b] for two numbers given as diagrams, lowest bit first."""
+        lt = 0
+        for x, y in zip(a, b):
+            lt = self.or_(self.and_(self.not_(x), y), self.and_(self.not_(self.xor(x, y)), lt))
+        return lt
+
+    def add(self, a, b):
+        """a + b mod 2^len, lowest bit first."""
+        out, carry = [], 0
+        for x, y in zip(a, b):
+            out.append(self.xor(self.xor(x, y), carry))
+            carry = self.or_(self.and_(x, y), self.and_(carry, self.xor(x, y)))
+        return out
+
+    def run(self, ops, value, where, allowed=("X", "CNOT", "AND", "AND_UNC", "Z", "CZ")):
+        """Runs classical gates on {qubit: diagram} in place. Returns the diagram of the phase (-1)^sign."""
+        sign = 0
+        for op in ops:
+            name, qs = op[0], qubits_of(op)
+            need(name in allowed, f"{where}: {name} is not allowed here")
+            need(len(set(qs)) == len(qs), f"{where}: repeated qubit")
+            get = [value.get(q, 0) for q in qs]
+            if name == "X":
+                value[qs[0]] = self.not_(get[0])
+            elif name == "CNOT":
+                value[qs[1]] = self.xor(get[1], get[0])
+            elif name == "Z":
+                sign = self.xor(sign, get[0])
+            elif name == "CZ":
+                sign = self.xor(sign, self.and_(get[0], get[1]))
+            elif name == "AND":
+                need(get[2] == 0, f"{where}: AND target {qs[2]} is not clean")
+                value[qs[2]] = self.and_(get[0], get[1])
+            elif name == "AND_UNC":
+                need(get[2] == self.and_(get[0], get[1]), f"{where}: qubit {qs[2]} is not {qs[0]} AND {qs[1]}")
+                value[qs[2]] = 0
+        return sign
+
+
+def inverse_ops(ops):
+    """The gate-by-gate inverse of a classical block."""
+    return [(("AND_UNC" if op[0] == "AND" else "AND" if op[0] == "AND_UNC" else op[0]), *op[1:]) for op in reversed(ops)]
 
 
 # --- 2. Pauli algebra: (x, z, k) is i^k X^x Z^z, bit q of x and z for system qubit q ---
@@ -352,6 +529,85 @@ def adder_block(gates, q, pg, bits, k, where):
     return (s[:, 0] - s[:, 1])[group], (s[:, 0] + s[:, 1])[group]
 
 
+def adder_pattern(gates, q, pg, bits, where):
+    """Proves on diagrams, for every pg value, q and control value, that the block adds d(q, controls) to pg.
+
+    Returns (key, proof): the key names the gate pattern with its qubits replaced by their
+    roles, so one proof serves every block of the same shape; the proof is (manager, d as
+    diagrams lowest bit first, the variable of each control in key order).
+    """
+    b = len(pg)
+    touched = {c for g in gates for c in qubits_of(g)}
+    others = sorted(touched - set(pg) - {q})
+    controls = [c for c in others if bits.get(c)[1]]
+    for g in gates:
+        need(g[0] in ("X", "CNOT", "AND", "AND_UNC", "Z", "CZ"), f"{where}: {g[0]} is not allowed in an adder block")
+    # Roles: q, pg place i, control by first appearance, clean qubit by first appearance.
+    role, seen = {q: ("q",), **{p: ("pg", b - 1 - i) for i, p in enumerate(pg)}}, []
+    for g in gates:
+        for c in qubits_of(g):
+            if c not in role:
+                role[c] = ("c" if c in controls else "w", sum(r[0] == ("c" if c in controls else "w") for r in role.values()))
+    key = tuple((g[0], *(role[c] for c in g[1:])) for g in gates)
+    # Variable order: q, then for each place from the lowest, the pg bit and the controls first seen with it.
+    place = {}
+    for g in gates:
+        qs = qubits_of(g)
+        at = [role[c][1] for c in qs if role[c][0] == "pg"]
+        for c in qs:
+            if role[c][0] == "c" and c not in place and at:
+                place[c] = min(at)
+    by_index = sorted(controls, key=lambda c: role[c][1])  # depends on the pattern only, not on qubit numbers
+    order = [("q",)]
+    for i in range(b):
+        order.append(("pg", i))
+        order += [role[c] for c in by_index if place.get(c) == i]
+    order += [role[c] for c in by_index if role[c] not in order]
+    var = {r: i for i, r in enumerate(order)}
+    return key, (var, controls, role)
+
+
+def adder_proof(key, var, where):
+    """The diagram proof for one gate pattern: d(q, controls) as diagrams."""
+    dd = BDD()
+    value = {r: dd.var(i) for r, i in var.items()}
+    by_role = {}
+    for g in key:
+        for r in g[1:]:
+            by_role[r] = r
+    ops = [(g[0], *g[1:]) for g in key]
+    start = dict(value)
+    sign = dd.run(ops, value, where, ("X", "CNOT", "AND", "AND_UNC", "Z", "CZ"))
+    need(sign == 0, f"{where}: an adder block leaves a phase")
+    for r in by_role:
+        if r[0] != "pg":
+            need(value.get(r, 0) == start.get(r, 0), f"{where}: qubit {r} is not restored by its block")
+    pgs = sorted((r for r in var if r[0] == "pg"), key=lambda r: r[1])
+    x = [start[r] for r in pgs]
+    out = [value.get(r, start[r]) for r in pgs]
+    zero = {var[r]: 0 for r in pgs}
+    d = [dd.restrict(o, zero) for o in out]
+    need(all(o == s for o, s in zip(out, dd.add(x, d))), f"{where}: the block does not add to the pg register")
+    return dd, d
+
+
+def adder_block_structural(gates, q, pg, bits, k, where, cache):
+    """What `adder_block` returns, with the addition proved once per pattern instead of by truth table."""
+    key, (var, controls, role) = adder_pattern(gates, q, pg, bits, where)
+    if key not in cache:
+        cache[key] = adder_proof(key, var, where)
+    dd, d = cache[key]
+    values, group = _groups([bits.get(c) for c in controls], k)
+    b = len(pg)
+    s = np.zeros((len(values), 2), dtype=np.int64)
+    for j, value in enumerate(values):
+        at = {var[role[c]]: v for c, v in zip(controls, value)}
+        for qv in (0, 1):
+            at[var[("q",)]] = qv
+            s[j, qv] = sum(dd.evaluate(bit, at) << i for i, bit in enumerate(d)) % (1 << b)
+    return (s[:, 0] - s[:, 1])[group], (s[:, 0] + s[:, 1])[group]
+
+
 # --- 4 to 6. from rotations and Paulis to an operator ---
 
 class Rotations:
@@ -434,6 +690,8 @@ def rotate(poly, O):
         if d == 0:
             out[0] = out.get(0, 0) + items[0][1]
             continue
+        need(size ** d <= MAX_TENSOR, f"a rotated operator of degree {d} on {size} Majorana operators is too large "
+                                      "for this form; give the target as integrals for the fermion form")
         T = np.zeros((size,) * d, dtype=complex)
         for mask, c in items:
             T[tuple(a for a in range(size) if mask >> a & 1)] = c
@@ -445,8 +703,9 @@ def rotate(poly, O):
         idx = np.nonzero(T)
         keep = np.all([idx[i] < idx[i + 1] for i in range(d - 1)], axis=0) if d > 1 else slice(None)
         idx = [i[keep] for i in idx]
-        masks = sum(np.left_shift(np.int64(1), i.astype(np.int64)) for i in idx)
-        for mask, c in zip(masks.tolist(), T[tuple(idx)].tolist()):
+        # Python integers: 2n may exceed 63.
+        for *at, c in zip(*(i.tolist() for i in idx), T[tuple(idx)].tolist()):
+            mask = sum(1 << a for a in at)
             out[mask] = out.get(mask, 0) + c
     return out
 
@@ -464,23 +723,52 @@ def multiply(p, q):
     return out
 
 
+WORD = (1 << 64) - 1
+
+
+def _words(v, w):
+    return [(v >> (64 * i)) & WORD for i in range(w)]
+
+
+def _ints(a, used):
+    """Rows of a (words, inputs) uint64 table as Python integers."""
+    parts = [a[w][used].tolist() for w in range(len(a))]
+    if len(parts) == 1:
+        return parts[0]
+    return [sum(p << (64 * w) for w, p in enumerate(ps)) for ps in zip(*parts)]
+
+
+def pauli_poly(items, n):
+    """{(x, z, k): w} as a polynomial {mask: coefficient} in the Majorana operators."""
+    out = {}
+    for (x, z, k), w in items.items():
+        m = majorana_mask(x, z, n)
+        out[m] = out.get(m, 0) + w * 1j ** ((k - mask_pauli(m)[2]) % 4)
+    return out
+
+
 class Scope:
     """Runs the part that touches the system, for every value of its input qubits."""
 
-    def __init__(self, circuit, inputs, outcomes):
+    def __init__(self, circuit, inputs, outcomes, adders="auto", proofs=None):
         self.sys = {q: i for i, q in enumerate(circuit["system"])}
         self.pg, self.inputs = list(circuit["pg"]), list(inputs)
         self.k = len(self.inputs)
         need(self.k <= 20, "a scope reads more than 20 qubits")
         self.bits = Bits(Bits.counter(self.inputs), outcomes)
         self.start = dict(self.bits.v)
-        self.frame = Frame(len(self.sys))
-        self.rot = Rotations(len(self.sys), self.k, len(self.pg))
-        self.places = []  # [stack snapshot, angles, (x, z, k) per input], one per place in the rotations with Paulis
+        self.n = len(self.sys)
+        self.words = max(1, -(-self.n // 64))  # Pauli tables are multi-word, so the system has no fixed bound
+        self.frame = Frame(self.n)
+        self.rot = Rotations(self.n, self.k, len(self.pg))
+        self.places = []  # [stack snapshot, angles, (x words, z words, k) per input], one per place with Paulis
         self.block = None
         self.blocks = 0
         self.touched = set()
         self.known = {}
+        self.adders = adders
+        self.proofs = {} if proofs is None else proofs
+        self.matrices = {}
 
     def step(self, op, where):
         name, qs = op[0], qubits_of(op)
@@ -493,6 +781,7 @@ class Scope:
             self.finish(self.block, where)
             self.block = None
             return
+        need(name not in MARKS, f"{where}: {name} inside a scope")
         self.touched.update(qs)
         if self.block is not None:
             self.block.append(op)
@@ -512,6 +801,14 @@ class Scope:
         else:
             raise Refused(f"{where}: {name} on {qs} lets the system change a label or work qubit")
 
+    def adder(self, gates, q, where):
+        mode = self.adders
+        if mode == "auto":  # the truth table while it is small, as before; the diagrams past it
+            mode = "table" if len(self.pg) + 1 + self.k <= 22 else "structure"
+        if mode == "table":
+            return adder_block(gates, q, self.pg, self.bits, self.k, where)
+        return adder_block_structural(gates, q, self.pg, self.bits, self.k, where, self.proofs)
+
     def finish(self, gates, where):
         touched = {q for g in gates for q in qubits_of(g)}
         on = [q for q in touched if q in self.sys]
@@ -520,12 +817,12 @@ class Scope:
         self.blocks += 1
         zero = np.zeros(1 << self.k)
         if touched & set(self.pg):
-            # The same gates on the same control values, on another system qubit, need no second truth table.
+            # The same gates on the same control values, on another system qubit, need no second check.
             others = sorted(touched - {on[0]})
             key = (tuple(tuple(-1 if q == on[0] else q for q in g) for g in gates),
                    tuple(self.bits.get(q) for q in others))
             if key not in self.known:
-                self.known[key] = adder_block(gates, on[0], self.pg, self.bits, self.k, where)
+                self.known[key] = self.adder(gates, on[0], where)
             r, g = self.known[key]
             self.rot.phase_int += g
             self.rot.push(axis, r, zero, where)
@@ -538,17 +835,28 @@ class Scope:
     def pauli(self, p, control):
         if control[1] == 0:
             return
-        c = to_array(control, self.k).astype(np.int64)
+        c = to_array(control, self.k).astype(np.uint64)
         stack = list(self.rot.stack)
         same_place = self.places and len(stack) == len(self.places[-1][0]) and all(
             a[:2] == b[:2] and (a[2] == b[2]).all() and (a[3] == b[3]).all() for a, b in zip(stack, self.places[-1][0]))
         if not same_place:
-            self.places.append([stack, self.rot.angles(), [np.zeros(1 << self.k, dtype=np.int64) for _ in range(3)]])
+            size = 1 << self.k
+            self.places.append([stack, self.rot.angles(), [np.zeros((self.words, size), dtype=np.uint64),
+                                                            np.zeros((self.words, size), dtype=np.uint64),
+                                                            np.zeros(size, dtype=np.int64)]])
         x, z, k = self.places[-1][2]
+        px, pz = _words(p[0], self.words), _words(p[1], self.words)
         # The new Pauli multiplies from the left.
-        k += c * (p[2] + 2 * np.bitwise_count(x & p[1]).astype(np.int64))
-        x ^= c * p[0]
-        z ^= c * p[1]
+        count = np.zeros(1 << self.k, dtype=np.int64)
+        for w in range(self.words):
+            if pz[w]:
+                count += np.bitwise_count(x[w] & np.uint64(pz[w])).astype(np.int64)
+        k += c.astype(np.int64) * (p[2] + 2 * count)
+        for w in range(self.words):
+            if px[w]:
+                x[w] ^= c * np.uint64(px[w])
+            if pz[w]:
+                z[w] ^= c * np.uint64(pz[w])
 
     def close(self):
         need(self.block is None, "a block is not closed")
@@ -558,52 +866,326 @@ class Scope:
         for _, _, r, theta in self.rot.stack:  # what did not cancel
             self.rot.dist = self.rot.dist + np.abs(theta - 2 * math.pi * r / self.rot.unit) / 2
         unit = self.rot.unit
-        phase = np.exp(1j * (self.rot.phase + math.pi * (self.rot.phase_int % (2 * unit)) / unit))
+        q = self.rot.phase_int % (2 * unit)
+        phase = np.exp(1j * (self.rot.phase + math.pi * q / unit))
+        # Multiples of pi / 2 exactly, so that a real operator stays real.
+        exact = (self.rot.phase == 0) & ((2 * q) % unit == 0)
+        phase[exact] = np.array([1, 1j, -1, -1j])[(2 * q[exact]) // unit % 4]
         return phase * self.frame.phase() * (1 - 2.0 * to_array(self.bits.sign, self.k))
 
-    def operator(self, weights):
-        """sum over inputs of weights * G as {mask: coefficient}. weights already carry the phases."""
-        used = np.flatnonzero(weights)
-        n, total = len(self.sys), {}
-
-        def add(poly, scale=1.0):
-            for m, c in poly.items():
-                total[m] = total.get(m, 0) + scale * c
-
-        def pauli_poly(items):
-            out = {}
-            for (x, z, k), w in items.items():
-                m = majorana_mask(x, z, n)
-                out[m] = out.get(m, 0) + w * 1j ** ((k - mask_pauli(m)[2]) % 4)
-            return out
-
-        def matrix(place, angles):
+    def matrix(self, place, angles):
+        key = (id(place), np.asarray(angles).tobytes())
+        if key not in self.matrices:
             keep, self.rot.stack = self.rot.stack, place[0]
-            O = self.rot.matrix(angles)
+            self.matrices[key] = self.rot.matrix(angles)
             self.rot.stack = keep
-            return O
+        return self.matrices[key]
 
+    def describe(self):
+        """For one place at most: (row of each input, [(planes, angles, matrix getter)], x, z, k per input)."""
+        size = 1 << self.k
+        need(len(self.places) <= 1, "a half of a reflection puts Paulis at more than one place")
         if not self.places:
-            return {0: complex(weights[used].sum())}
+            return np.zeros(size, dtype=np.int64), [((), (), None)], [0] * size, [0] * size, [0] * size
+        place = self.places[0]
+        planes = tuple((a, b) for a, b, _, _ in place[0])
+        rows, row = np.unique(place[1], axis=0, return_inverse=True)
+        keys = [(planes, tuple(r.tolist()), (lambda r=r: self.matrix(place, r))) for r in rows]
+        all_ = np.arange(size)
+        return (row.ravel(), keys, _ints(place[2][0], all_), _ints(place[2][1], all_),
+                (place[2][2] % 4).tolist())
+
+    def operator(self, weights, form):
+        """sum over inputs of weights * G, in `form`. weights already carry the phases."""
+        used = np.flatnonzero(weights)
+        if not self.places or not len(used):
+            return form.scalar(complex(weights[used].sum()))
         if len(self.places) == 1:  # one place: sum the Paulis of each basis first
             place = self.places[0]
             rows, group = np.unique(place[1][used], axis=0, return_inverse=True)
             group = group.ravel()
-            x, z, k = (a[used].tolist() for a in place[2])
+            x, z = _ints(place[2][0], used), _ints(place[2][1], used)
+            k = (place[2][2][used] % 4).tolist()
             items = [{} for _ in rows]
-            for g, *p, w in zip(group.tolist(), x, z, [v % 4 for v in k], weights[used].tolist()):
+            for g, *p, w in zip(group.tolist(), x, z, k, weights[used].tolist()):
                 items[g][tuple(p)] = items[g].get(tuple(p), 0) + w
+            total = form.zero()
             for angles, it in zip(rows, items):
-                add(rotate(pauli_poly(it), matrix(place, angles)))
+                form.add_into(total, form.rotated(it, self.matrix(place, angles)))
             return total
+        need(form.majorana, "Paulis at more than one place need the Majorana form")
+        total = {}
         for j in used.tolist():
             poly = {0: 1.0}
             for place in self.places:
-                p = tuple(int(a[j]) for a in place[2])
+                p = (_ints(place[2][0], [j])[0], _ints(place[2][1], [j])[0], int(place[2][2][j]))
                 if p[:2] != (0, 0) or p[2] % 4:
-                    poly = multiply(rotate(pauli_poly({p: 1.0}), matrix(place, place[1][j])), poly)
-            add(poly, complex(weights[j]))
+                    poly = multiply(rotate(pauli_poly({p: 1.0}, self.n), self.matrix(place, place[1][j])), poly)
+            form.add_into(total, poly, complex(weights[j]))
         return total
+
+
+# --- 6b. the two forms an operator is derived in ---
+
+class MajoranaForm:
+    """Polynomials {mask: coefficient} in the 2n Majorana operators: any operator, for small n."""
+    majorana = True
+
+    def __init__(self, n):
+        self.n = n
+
+    def zero(self):
+        return {}
+
+    def scalar(self, c):
+        return {0: c}
+
+    def add_into(self, total, part, scale=1.0):
+        for m, c in part.items():
+            total[m] = total.get(m, 0) + scale * c
+        return total
+
+    def rotated(self, items, O):
+        poly = pauli_poly(items, self.n)
+        return poly if O is None else rotate(poly, O)
+
+    def product(self, a, b):
+        return multiply(a, b)
+
+
+class Fermion:
+    """c + sum_ij h[i, j] a_i^dag a_j + sum over spins (s, t) of X[s, t][a, b, c, d] a_(a s)^dag a_(c t)^dag a_(d t) a_(b s).
+
+    Spin-orbital i is system qubit i: spatial orbital i // 2, spin i % 2 (Jordan-Wigner, interleaved),
+    with a_i = (g_2i + i g_2i+1) / 2 for the Majorana operators of `majorana`.
+    """
+
+    def __init__(self, N, c=0.0, h=None, X=None):
+        self.N, self.n = N, N // 2
+        self.c = c
+        self.h = np.zeros((N, N), dtype=complex) if h is None else h
+        self.X = {} if X is None else X
+
+    def trace(self):
+        """tr(op) / 2^N."""
+        t = self.c + np.trace(self.h) / 2
+        for (s, u), X in self.X.items():
+            t += (np.einsum("aacc->", X) - (np.einsum("acca->", X) if s == u else 0)) / 4
+        return t
+
+
+def _spin_blocks(M, where):
+    need(not M[0::2, 1::2].any() and not M[1::2, 0::2].any(), f"{where} mixes the two spins")
+    return M[0::2, 0::2], M[1::2, 1::2]
+
+
+class FermionForm:
+    """Normal-ordered fermion operators of at most two bodies, for rotations that are orbital rotations per spin."""
+    majorana = False
+
+    def __init__(self, N):
+        need(N % 2 == 0, "the fermion form needs both spins of every orbital")
+        self.N = N
+
+    def zero(self):
+        return Fermion(self.N)
+
+    def scalar(self, c):
+        return Fermion(self.N, c)
+
+    def add_into(self, total, part, scale=1.0):
+        total.c += scale * part.c
+        total.h += scale * part.h
+        for key, X in part.X.items():
+            if key in total.X:
+                if np.iscomplexobj(X) and not np.iscomplexobj(total.X[key]):
+                    total.X[key] = total.X[key].astype(complex)
+                total.X[key] += scale * X
+            else:
+                total.X[key] = scale * X
+        return total
+
+    def orbital_rotation(self, O):
+        """R with F^dag a_i F = sum_j R[i, j] a_j, from O with F^dag g_a F = sum_b O[a, b] g_b."""
+        if O is None:
+            return np.eye(self.N)
+        R = O[0::2, 0::2]
+        need((O[1::2, 1::2] == R).all() and not O[0::2, 1::2].any() and not O[1::2, 0::2].any(),
+             "a rotation does not conserve the number of electrons, which the fermion form needs")
+        _spin_blocks(R, "a rotation")
+        return R
+
+    def rotated(self, items, O):
+        """F^dag (sum of Z strings) F for an orbital rotation F."""
+        N, n = self.N, self.N // 2
+        R = self.orbital_rotation(O)
+        c0, lin, quad = 0, np.zeros(N, dtype=complex), np.zeros((N, N), dtype=complex)
+        for (x, z, k), w in items.items():
+            need(x == 0, "the fermion form takes only Z strings at a rotated place")
+            coef = w * 1j ** k
+            on = []
+            while z:
+                on.append((z & -z).bit_length() - 1)
+                z &= z - 1
+            need(len(on) <= 2, "a Z string on more than two qubits sits inside a basis rotation")
+            c0 += coef  # Z_i = 1 - 2 n_i, so Z_i Z_j = 1 - 2 n_i - 2 n_j + 4 n_i n_j
+            for i in on:
+                lin[i] -= 2 * coef
+            if len(on) == 2:
+                quad[on[0], on[1]] += 4 * coef
+        out = Fermion(N, c0, (R.T * lin) @ R)
+        if quad.any():
+            Rs = _spin_blocks(R, "a rotation")
+            real = not quad.imag.any()
+            M = [(B[:, :, None] * B[:, None, :]).reshape(n, n * n) for B in Rs]
+            for s in (0, 1):
+                for t in (0, 1):
+                    C = quad[s::2, t::2]
+                    if C.any():
+                        C = C.real if real else C
+                        # n_i n_j, i != j, rotated: sum R_ia R_ib R_jc R_jd a_a^dag a_c^dag a_d a_b, exactly.
+                        out.X[s, t] = (M[s].T @ C @ M[t]).reshape(n, n, n, n)
+        return out
+
+    def product(self, a, b):
+        """a b for two operators of at most one body each."""
+        need(not a.X and not b.X, "a product of two-body operators is not formed")
+        out = Fermion(self.N, a.c * b.c, a.c * b.h + b.c * a.h + a.h @ b.h)
+        A, B = _spin_blocks(a.h, "an averaged operator"), _spin_blocks(b.h, "an averaged operator")
+        for s in (0, 1):
+            for t in (0, 1):
+                X = np.multiply.outer(A[s], B[t])
+                out.X[s, t] = X.real if not X.imag.any() else X
+        return out
+
+
+def _centred(u):
+    """A bound on ||sum u_ab (a_a^dag a_b - delta_ab / 2)||: half the trace norms of its Hermitian parts.
+
+    For Hermitian u it is sum_k eps_k (n_k - 1/2), of norm sum |eps_k| / 2.
+    """
+    h, k = (u + u.conj().T) / 2, (u - u.conj().T) / 2j
+    return float(np.linalg.svd(h, compute_uv=False).sum() + np.linalg.svd(k, compute_uv=False).sum()) / 2
+
+
+def _product_bound(M, n):
+    """A bound on ||sum M[(a, b), (c, d)] A_ab B_cd|| for centred one-body A and B (`_centred` for each factor)."""
+    U, sv, Vt = np.linalg.svd(M)
+    big = sv > sv[0] * 1e-13 if len(sv) and sv[0] > 0 else np.zeros(len(sv), dtype=bool)
+    # Small singular values: ||sum u_ab A_ab|| <= sqrt(n) for a unit u, so n per term.
+    return float(sum(s * _centred(U[:, k].reshape(n, n)) * _centred(Vt[k].reshape(n, n))
+                     for k, s in zip(np.flatnonzero(big), sv[big]))) + float(sv[~big].sum() * n)
+
+
+def _blocks(a, b):
+    n = a.n
+    zero = np.zeros((n,) * 4)
+    return {key: a.X.get(key, zero) - b.X.get(key, zero) for key in {(s, t) for s in (0, 1) for t in (0, 1)}}
+
+
+def _antisymmetrised(X):
+    return X - X.transpose(2, 1, 0, 3) - X.transpose(0, 3, 2, 1) + X.transpose(2, 3, 0, 1)
+
+
+def centred_parts(op):
+    """op as c + sum h_ij A_ij + sum over spins s of sum Q_s[a, b, c, d] A^s_ab A^s_cd + sum M[a, b, c, d] A^up_ab A^dn_cd.
+
+    A_ij = a_i^dag a_j - delta_ij / 2 on spin-orbitals, A^s_ab the same on orbitals of spin s. Exact,
+    from a_(a up)^dag a_(c dn)^dag a_(d dn) a_(b up) = E^up_ab E^dn_cd, a_a^dag a_c^dag a_d a_b = E_ab E_cd -
+    delta_bc E_ad for one spin, and E = A + delta / 2.
+    """
+    d = _blocks(op, Fermion(op.N))
+    c, h, Q = op.c + np.trace(op.h) / 2, op.h.astype(complex).copy(), {}
+    for s in (0, 1):
+        q = _antisymmetrised(d[s, s]) / 4  # the same operator with symmetric coefficients
+        if not q.any():
+            continue
+        h[s::2, s::2] += (np.einsum("aacd->cd", q) + np.einsum("abcc->ab", q)) / 2 - np.einsum("abbd->ad", q)
+        c += np.einsum("aacc->", q) / 4 - np.einsum("abba->", q) / 2
+        Q[s] = q
+    M = d[0, 1] + d[1, 0].transpose(2, 3, 0, 1)
+    if M.any():
+        h[0::2, 0::2] += np.einsum("abcc->ab", M) / 2
+        h[1::2, 1::2] += np.einsum("aacd->cd", M) / 2
+        c += np.einsum("aacc->", M) / 4
+    return c, h, Q, M
+
+
+def fermion_distance(a, b):
+    """A bound on ||a - b||, from coefficients made unique, so equal operators give exactly 0.
+
+    The smaller of two valid bounds: the sum of |coefficient| over normal-ordered monomials
+    (two-body ones antisymmetrised), each of norm at most 1; and the form of `centred_parts`, with
+    products bounded by a singular value decomposition over the pairs and one-body parts by `_centred`.
+    A Z string is a product of centred operators, so the second fits the errors of these circuits.
+    """
+    n = a.n
+    dh, dc = a.h - b.h, a.c - b.c
+    d = _blocks(a, b)
+    i = np.arange(n)
+    below = (i[:, None, None, None] < i[None, None, :, None]) & (i[None, :, None, None] < i[None, None, None, :])
+    plain = abs(dc) + min(float(np.abs(dh).sum()), float(np.linalg.svd(dh, compute_uv=False).sum()))
+    for s in (0, 1):
+        plain += float(np.abs(_antisymmetrised(d[s, s])[below]).sum())
+    plain += float(np.abs(d[0, 1] + d[1, 0].transpose(2, 3, 0, 1)).sum())
+    c, h, Q, M = centred_parts(Fermion(a.N, dc, dh, d))
+    centred = abs(c) + _centred(h) + sum(_product_bound(q.reshape(n * n, n * n), n) for q in Q.values())
+    if M.any():
+        centred += _product_bound(M.reshape(n * n, n * n), n)
+    return min(plain, centred)
+
+
+def fermion_to_pauli(op):
+    """The Pauli strings {(x, z): c} of a fermion operator, through the Majorana operators. For small N."""
+    def ladder(i, dagger):
+        i = int(i)
+        return {1 << 2 * i: 0.5, 1 << 2 * i + 1: -0.5j if dagger else 0.5j}
+    N, n, poly = op.N, op.n, {0: op.c}
+    for i, j in zip(*np.nonzero(op.h)):
+        MajoranaForm(N).add_into(poly, multiply(ladder(i, True), ladder(j, False)), op.h[i, j])
+    for (s, t), X in op.X.items():
+        for a, b, c, d in zip(*np.nonzero(X)):
+            term = multiply(multiply(ladder(2 * a + s, True), ladder(2 * c + t, True)),
+                            multiply(ladder(2 * d + t, False), ladder(2 * b + s, False)))
+            MajoranaForm(N).add_into(poly, term, X[a, b, c, d])
+    return pauli_terms(poly)
+
+
+class Integrals:
+    """A target given by integrals: c + sum h_pq E_pq + 1/2 sum g_pqrs sum_st a_(p s)^dag a_(r t)^dag a_(t s) a_(q s).
+
+    E_pq = sum_s a_(p s)^dag a_(q s); spin-orbital 2p + s is system qubit 2p + s. traceless=True
+    removes the identity part, as the committed Pauli strings do.
+    """
+
+    def __init__(self, h, g, constant=0.0, traceless=False):
+        self.h, self.g, self.constant, self.traceless = np.asarray(h), np.asarray(g), constant, traceless
+
+    def fermion(self):
+        n = len(self.h)
+        op = Fermion(2 * n, self.constant, np.kron(self.h, np.eye(2)).astype(complex),
+                     {(s, t): self.g / 2 for s in (0, 1) for t in (0, 1)})
+        if self.traceless:
+            op.c -= op.trace()
+        return op
+
+
+def number_shift(f, N, form):
+    """f0 + f1 N + f2 N^2, N the number of electrons, in `form` (Pauli strings for the Majorana form)."""
+    f0, f1, f2 = f
+    if not form.majorana:
+        n = N // 2
+        X = np.zeros((n,) * 4)
+        X[np.arange(n)[:, None], np.arange(n)[:, None], np.arange(n)[None, :], np.arange(n)[None, :]] = f2
+        # N^2 = N + sum_(i != j) a_i^dag a_j^dag a_j a_i; the term i = j is 0 after antisymmetrising.
+        return Fermion(N, f0, (f1 + f2) * np.eye(N, dtype=complex), {(s, t): X.copy() for s in (0, 1) for t in (0, 1)})
+    # N = N/2 - 1/2 sum Z_i; N^2 = (N/2 + N(N-1)/4) - N/2 sum Z_i + 1/2 sum_(i<j) Z_i Z_j.
+    out = {(0, 0): f0 + f1 * N / 2 + f2 * (N / 2 + N * (N - 1) / 4)}
+    for i in range(N):
+        out[0, 1 << i] = -f1 / 2 - f2 * N / 2
+        for j in range(i):
+            out[0, 1 << i | 1 << j] = f2 / 2
+    return out
 
 
 # --- 7. the phase gradient register ---
@@ -665,6 +1247,348 @@ def dense(paulis, n):
     return M
 
 
+def written(op):
+    """The qubits whose value a classical gate changes."""
+    name = op[0]
+    if name in ("X", "MX"):
+        return {op[1]}
+    if name == "CNOT":
+        return {op[2]}
+    if name in ("AND", "AND_UNC"):
+        return {op[3]}
+    return set()
+
+
+class Walk:
+    """The explicit path: label bits, comparisons, scopes and the reflection, in circuit order.
+
+    Label bits are numbered: the block qubits that are not coins, in block order, then one
+    bit per flag. Coins are never enumerated.
+    """
+
+    def __init__(self, circuit, ops, adders, proofs):
+        self.c, self.ops = circuit, ops
+        self.block, self.system, self.pg = list(circuit["block"]), set(circuit["system"]), set(circuit["pg"])
+        self.adders, self.proofs = adders, proofs
+        compares = [op for _, op in ops if op[0] == "COMPARE"]
+        self.coins = {q for op in compares for q in op[1]}
+        need(self.coins <= set(self.block), "a COMPARE coin is not a block qubit")
+        enum = [q for q in self.block if q not in self.coins]
+        self.var = {q: i for i, q in enumerate(enum)}
+        self.K = len(enum)
+        self.R = (len(compares) + 1) // 2
+        self.V = self.K + self.R
+        need(self.V <= MAX_LABELS, f"{self.V} enumerated label bits, more than {MAX_LABELS}")
+        self.measures = any(op[0] in MEASURED for _, op in ops)
+        self.state = {q: "closed" for q in self.block}
+        self.bits = Bits({})
+        self.locked = {}   # qubit: "read" (may be read, not written) or "hidden"
+        self.open = {}     # coin tuple: its COMPARE, until the inverse
+        self.atoms = []    # one per flag
+        self.epoch = 0     # 1 after the reflection
+        self.used = {}     # coin qubit: epoch of its comparison, until a reflection draws it again
+        self.halves = []   # [scope, sel, phases, sign] per half
+        self.scope = None
+        self.reflect = None
+        self.region = None
+
+    def run(self):
+        for i, op in self.ops:
+            where, name = f"op {i}", op[0]
+            if self.region is not None:
+                kind, args, body, at = self.region
+                if name == "END" + kind:
+                    self.region = None
+                    (self.comparison if kind == "COMPARE" else self.reflection)(args, body, at)
+                else:
+                    need(name not in MARKS, f"{where}: {name} inside a {kind} block")
+                    body.append(op)
+                continue
+            if name in ("COMPARE", "REFLECT"):
+                need(self.scope is None, f"{where}: a {name} block inside the scope")
+                self.region = (name, op[1:], [], where)
+            elif name in ("ENDCOMPARE", "ENDREFLECT"):
+                raise Refused(f"{where}: {name} without its block")
+            elif name == "SCOPE":
+                self.open_scope(op[1], where)
+            elif name == "ENDSCOPE":
+                self.close_scope(where)
+            elif self.scope is not None:
+                self.scope.step(op, where)
+            elif name == "H" and op[1] in self.state:
+                self.hadamard(op[1], where)
+            else:
+                self.classical(op, where)
+        need(self.region is None, "a COMPARE or REFLECT block is not closed")
+        need(self.scope is None and len(self.halves) == self.epoch + 1, "the scope is not closed, or a half has none")
+        need(not self.open, "a comparison is not undone")
+        need(all(v == "done" for v in self.state.values()), "a block qubit lacks its two Hadamards")
+        self.bits.close("end of circuit")
+        for q, v in self.bits.v.items():
+            need(q in self.var or v[1] == 0, f"end of circuit: work qubit {q} is not 0")
+        self.halves[-1][3] = self.bits.sign
+        return self
+
+    # --- the parts of the walk ---
+
+    def open_scope(self, qs, where):
+        need(self.scope is None and len(self.halves) == self.epoch, f"{where}: more than one scope")
+        need(len(set(qs)) == len(qs) and not set(qs) & (self.system | self.pg), f"{where}: bad scope qubits")
+        need(all(self.state.get(q) in (None, "open") for q in qs), f"{where}: a scope reads a block qubit in H")
+        need(not set(qs) & self.coins and all(self.locked.get(q, "read") == "read" for q in qs),
+             f"{where}: a scope reads a coin or a hidden qubit")
+        self.scope = Scope(self.c, qs, self.bits.first + len(self.bits.out), self.adders, self.proofs)
+        self.sel = np.zeros(1 << self.V, dtype=np.int64)
+        for b, q in enumerate(qs):
+            self.sel |= to_array(self.bits.get(q), self.V).astype(np.int64) << b
+
+    def close_scope(self, where):
+        need(self.scope is not None, f"{where}: no scope is open")
+        sc = self.scope
+        phases = sc.close()
+        # A qubit used inside that is not an input was taken to be 0 there.
+        for q in sc.touched - self.system - self.pg:
+            need(q not in self.coins and (q not in self.locked or q in sc.inputs), f"{where}: the scope uses locked qubit {q}")
+            need(q in sc.inputs or self.bits.get(q)[1] == 0, f"{where}: qubit {q} enters the scope dirty")
+            need(self.state.get(q) in (None, "open"), f"{where}: the scope uses block qubit {q} in H")
+        self.bits.out += [ZERO] * len(sc.bits.out)
+        self.halves.append([sc, self.sel, phases, None])
+        self.scope = None
+
+    def hadamard(self, q, where):
+        st = self.state[q]
+        need(st != "done", f"{where}: a third H on block qubit {q}")
+        if st == "closed":
+            self.state[q] = "open"
+            if q in self.var:
+                self.bits.v[q] = variable(self.var[q])
+        else:
+            need(q not in self.locked, f"{where}: block qubit {q} is closed while its comparison is open")
+            self.state[q] = "done"
+
+    def classical(self, op, where):
+        qs = qubits_of(op)
+        need(not set(qs) & self.system, f"{where}: the system is used outside the scope")
+        need(all(self.state.get(q) in (None, "open") for q in qs), f"{where}: a block qubit is used outside its Hs")
+        need(not set(qs) & self.coins, f"{where}: a coin is used outside its comparison")
+        for q in set(qs) & set(self.locked):
+            need(q not in written(op) and self.locked[q] == "read", f"{where}: qubit {q} is locked by an open comparison")
+        self.bits.step(op, where)
+
+    def comparison(self, args, body, where):
+        need(len(args) == 3, f"{where}: COMPARE takes a coin, a limit and a flag")
+        coin, limit, flag = tuple(args[0]), tuple(args[1]), args[2]
+        if coin in self.open:
+            return self.undo_comparison(coin, limit, flag, body, where)
+        mu = len(coin)
+        need(mu >= 1 and len(limit) == mu, f"{where}: the coin and the limit need the same width")
+        need(all(self.state[q] == "open" and q not in self.used and q not in self.locked for q in coin),
+             f"{where}: a coin must be a block qubit between its Hs, compared once (or once again after its reflection)")
+        region = {q for op in body for q in qubits_of(op)} | {flag}
+        need(not region & (self.system | self.pg) and flag not in self.block and not set(limit) & self.coins,
+             f"{where}: a COMPARE block touches the system, the pg register or a block qubit")
+        need(not region & set(self.locked), f"{where}: a COMPARE block touches a locked qubit")
+        need(all(self.state.get(q) in (None, "open") for q in region), f"{where}: a block qubit in H")
+        need(not (region - set(coin)) & self.coins, f"{where}: a COMPARE block touches another coin")
+        for q in region - set(coin) - set(limit):
+            need(self.bits.get(q)[1] == 0, f"{where}: work qubit {q} of a COMPARE is not clean")
+        dd = BDD()
+        value = {}
+        for i, (c, l) in enumerate(zip(coin[::-1], limit[::-1])):  # lowest bit first, interleaved
+            value[c], value[l] = dd.var(2 * i), dd.var(2 * i + 1)
+        start = dict(value)
+        dd.run(body, value, where, ("X", "CNOT", "AND", "AND_UNC"))
+        lt = dd.less([start[c] for c in coin[::-1]], [start[l] for l in limit[::-1]])
+        got = value.get(flag, 0)
+        need(got in (lt, dd.not_(lt)), f"{where}: the flag is not the comparison of the coin with the limit")
+        atom = len(self.atoms)
+        need(atom < self.R, f"{where}: more comparisons than inverses")
+        self.atoms.append({"coin": coin, "limit": [self.bits.get(l) for l in limit], "mu": mu, "lt": got == lt,
+                           "epoch": self.epoch})
+        for q in region:  # nothing outside writes them until the inverse; only unchanged ones may be read
+            self.locked[q] = "read" if q not in coin and value.get(q, 0) == start.get(q, 0) else "hidden"
+        self.locked[flag] = "read"
+        self.bits.v[flag] = variable(self.K + atom)
+        for q in coin:
+            self.used[q] = self.epoch
+        self.open[coin] = {"limit": limit, "flag": flag, "ops": list(body), "region": region, "atom": atom}
+
+    def undo_comparison(self, coin, limit, flag, body, where):
+        rec = self.open.pop(coin)
+        need(limit == rec["limit"] and flag == rec["flag"], f"{where}: the inverse COMPARE names other qubits")
+        need(list(body) == inverse_ops(rec["ops"]), f"{where}: the second COMPARE on a coin is not the inverse of the first")
+        for q in rec["region"]:
+            del self.locked[q]
+        self.bits.v.pop(flag, None)  # 0 before the first block, so 0 again
+
+    def reflection(self, args, body, where):
+        inner = tuple(args[0])
+        m = len(inner)
+        need(self.reflect is None and len(self.halves) == 1 and self.scope is None, f"{where}: one REFLECT, after the first scope")
+        need(not self.measures, f"{where}: a reflection is checked without measurement")
+        need(m >= 1 and set(inner) <= set(self.block) and all(self.state[q] == "open" for q in inner),
+             f"{where}: a REFLECT block reflects block qubits between their Hs")
+        need(sorted(op for op in body[:m]) == sorted(("H", q) for q in inner) and
+             sorted(op for op in body[len(body) - m:]) == sorted(("H", q) for q in inner) and len(body) >= 2 * m,
+             f"{where}: a REFLECT block starts and ends with H on each of its qubits")
+        need(not set(inner) & set(self.locked), f"{where}: a reflected qubit is locked by an open comparison")
+        middle = body[m:len(body) - m]
+        touched = {q for op in middle for q in qubits_of(op)}
+        for q in touched - set(inner):
+            need(q not in self.block and q not in self.system | self.pg and q not in self.locked and
+                 self.bits.get(q)[1] == 0, f"{where}: qubit {q} in the reflection is not clean work")
+        for a in self.atoms:
+            need(set(a["coin"]) <= set(inner) or not set(a["coin"]) & set(inner), f"{where}: a coin is half reflected")
+        reflected = self.reflected(inner)
+        for q in inner:
+            need(q not in self.var or same(self.bits.get(q), variable(self.var[q])),
+                 f"{where}: reflected qubit {q} does not hold its label")
+        for q, v in self.bits.v.items():
+            need(q in inner or not any(depends(v, i) for i in reflected), f"{where}: qubit {q} still depends on the reflected labels")
+        for rec in self.open.values():
+            need(not any(depends(v, i) for v in self.atoms[rec["atom"]]["limit"] for i in reflected),
+                 f"{where}: an open comparison depends on the reflected labels")
+        dd = BDD()
+        value = {q: dd.var(i) for i, q in enumerate(inner)}
+        start = dict(value)
+        sign = dd.run(middle, value, where)
+        for q in touched | set(inner):
+            need(value.get(q, 0) == start.get(q, 0), f"{where}: the reflection does not restore qubit {q}")
+        zero = 1
+        for q in inner:
+            zero = dd.and_(zero, dd.not_(start[q]))
+        need(sign in (zero, dd.not_(zero)), f"{where}: the reflection is not 1 - 2|0><0| up to a sign")
+        self.halves[0][3] = self.bits.sign
+        self.bits.sign = ZERO
+        self.epoch = 1
+        for q in inner:  # a reflected coin is drawn again, so it may be compared once more
+            self.used.pop(q, None)
+        self.reflect = {"s": 1 if sign == zero else -1, "inner": inner, "m": m}
+
+    def reflected(self, inner):
+        """The label bits a reflection on `inner` draws again: its enumerated qubits and the flags of its coins."""
+        return [self.var[q] for q in inner if q in self.var] + [
+            self.K + i for i, a in enumerate(self.atoms) if set(a["coin"]) <= set(inner)]
+
+    # --- the law of the labels ---
+
+    def counts(self):
+        """Per flag: (its bit, the count of coin values that give flag 1) over all labels."""
+        L = np.arange(1 << self.V)
+        out = []
+        for i, a in enumerate(self.atoms):
+            l = sum(to_array(v, self.V).astype(np.int64) << (a["mu"] - 1 - j) for j, v in enumerate(a["limit"]))
+            out.append(((L >> (self.K + i)) & 1, l))
+        return out
+
+    def weights(self):
+        """The joint law W of the labels, and for a reflection the law of each half."""
+        m = len(self.block)
+        counts = self.counts()
+        reflected = set(self.reflected(self.reflect["inner"])) if self.reflect else set()
+        side = [i for i, a in enumerate(self.atoms) if self.K + i in reflected]  # flags of one half only
+
+        def one(i):
+            bit, l = counts[i]
+            top = 1 << self.atoms[i]["mu"]
+            ones = l if self.atoms[i]["lt"] else top - l
+            return np.where(bit == 1, ones, top - ones).astype(float)
+        base = np.full(1 << self.V, 2.0 ** -m)
+        for i in range(len(self.atoms)):
+            if i not in side:
+                base = base * one(i)
+        if not self.reflect:
+            return base, None, None
+        W, halves = base.copy(), [base.copy(), base.copy()]
+        pairs = {}
+        for i in side:
+            pairs.setdefault(self.atoms[i]["coin"], []).append(i)
+        for coin, ids in pairs.items():
+            need(len(ids) <= 2 and len({self.atoms[i]["epoch"] for i in ids}) == len(ids), "a coin is compared twice in a half")
+            for i in ids:
+                h = self.atoms[i]["epoch"]
+                halves[h] = halves[h] * one(i)
+                halves[1 - h] = halves[1 - h] * (counts[i][0] == 0)
+            if len(ids) == 1:
+                W = W * one(ids[0])
+                continue
+            # The same coin in both halves: count the coin values that give both flags.
+            (b1, l1), (b2, l2) = counts[ids[0]], counts[ids[1]]
+            top = 1 << self.atoms[ids[0]]["mu"]
+            in1 = b1 if self.atoms[ids[0]]["lt"] else 1 - b1  # whether coin < l1
+            in2 = b2 if self.atoms[ids[1]]["lt"] else 1 - b2
+            joint = np.where(in1 == 1, np.where(in2 == 1, np.minimum(l1, l2), np.maximum(l1 - l2, 0)),
+                             np.where(in2 == 1, np.maximum(l2 - l1, 0), top - np.maximum(l1, l2)))
+            W = W * joint
+        return W, halves[0], halves[1]
+
+
+def _half_weights(half, W, V):
+    scope, sel, phases, sign = half
+    s = 1 - 2.0 * to_array(sign, V)
+    size = 1 << scope.k
+    return np.bincount(sel, W * s, size) * phases, np.bincount(sel, W, size)
+
+
+def reflected_operator(walk, form):
+    """s (E[V2 V1] - 2 E_o[E[V2] E[V1]]) in `form`, from the two halves of the walk."""
+    (sc1, sel1, ph1, sg1), (sc2, sel2, ph2, sg2) = walk.halves
+    V, s = walk.V, walk.reflect["s"]
+    W, W1, W2 = walk.weights()
+    s1, s2 = 1 - 2.0 * to_array(sg1, V), 1 - 2.0 * to_array(sg2, V)
+    # The labels of both halves are the same bits, so V2 V1 is taken on the same label.
+    nz = np.flatnonzero(W)
+    k2 = sc2.k
+    key = sel1[nz] << k2 | sel2[nz]
+    pairs, inv = np.unique(key, return_inverse=True)
+    w = np.bincount(inv.ravel(), (W * s1 * s2)[nz]) * ph1[pairs >> k2] * ph2[pairs & ((1 << k2) - 1)]
+    row1, keys1, x1, z1, k1 = sc1.describe()
+    row2, keys2, x2, z2, k2_ = sc2.describe()
+    groups, delta = {}, form.zero()
+    for pair, wt in zip(pairs.tolist(), w.tolist()):
+        i1, i2 = pair >> k2, pair & ((1 << k2) - 1)
+        P1, P2 = (x1[i1], z1[i1], k1[i1]), (x2[i2], z2[i2], k2_[i2])
+        r1, r2 = keys1[row1[i1]], keys2[row2[i2]]
+        if P2[:2] == (0, 0):
+            at, item, wt = r1, P1, wt * 1j ** P2[2]
+        elif P1[:2] == (0, 0):
+            at, item, wt = r2, P2, wt * 1j ** P1[2]
+        elif r1[:2] == r2[:2]:  # the same rotation: F^dag P2 F F^dag P1 F = F^dag P2 P1 F
+            at, item = r1, pmul(P2, P1)
+        else:
+            need(form.majorana, "the two halves rotate one label differently, which needs the Majorana form")
+            A = form.rotated({P1: 1.0}, r1[2]() if r1[2] else None)
+            B = form.rotated({P2: 1.0}, r2[2]() if r2[2] else None)
+            form.add_into(delta, form.product(B, A), wt)
+            continue
+        g = groups.setdefault(at[:2], [at, {}])[1]
+        g[item] = g.get(item, 0) + wt
+    for at, items in groups.values():
+        form.add_into(delta, form.rotated(items, at[2]() if at[2] else None))
+    # The product of the two averages, for each outer label.
+    outer, reflected = 0, set(walk.reflected(walk.reflect["inner"]))
+    for i in range(V):
+        if i not in reflected:
+            outer |= 1 << i
+    L = np.arange(1 << V)
+    cls = L & outer
+    prod = form.zero()
+    order = np.argsort(cls, kind="stable")
+    bounds = np.flatnonzero(np.diff(cls[order])) + 1
+    for idx in np.split(order, bounds):
+        p1, p2 = W1[idx].sum(), W2[idx].sum()
+        if p1 == 0:
+            continue
+        need(abs(p1 - p2) <= 1e-12 * p1, "the two halves see different laws of the outer label")
+        w1 = np.bincount(sel1[idx], (W1 * s1)[idx], 1 << sc1.k) * ph1
+        w2 = np.bincount(sel2[idx], (W2 * s2)[idx], 1 << sc2.k) * ph2
+        form.add_into(prod, form.product(sc2.operator(w2, form), sc1.operator(w1, form)), 1 / p1)
+    total = form.zero()
+    form.add_into(total, delta, s)
+    form.add_into(total, prod, -2 * s)
+    return total
+
+
 def rounding(alpha, rotations, n, a_norm, strings):
     """Allowance for doubles, in the units of A. A generous count of operations, not a machine-checked proof.
 
@@ -676,105 +1600,121 @@ def rounding(alpha, rotations, n, a_norm, strings):
     return 64 * u * ((rotations + 8 * n) * 4 * alpha + (strings + (1 << min(n, 10))) * (alpha + a_norm))
 
 
-def certify(circuit, terms, alpha, eps=None, dense_up_to=10):
-    """Bounds for the whole file. Raises Refused when the structure cannot be checked."""
+def certify(circuit, terms, alpha, eps=None, dense_up_to=10, *, shift=None, measured=True, labels="hints",
+            adders="auto", form="auto", keep=False):
+    """Bounds for the whole file. Raises Refused when the structure cannot be checked.
+
+    terms: Pauli strings [(string, c)], or `Integrals`. shift: {"f": (f0, f1, f2), "electrons": N0,
+    "value": f(N0)}, for an encoding of H + f(N). measured=False refuses measurement and counts
+    AND_UNC as a unitary inverse. labels="enumerate" ignores the COMPARE hints and enumerates every
+    label bit. adders: "auto", "table" or "structure". form: "auto" (fermion for integrals), "majorana"
+    or "fermion". keep=True adds the derived operator B, in its form, as "derived".
+    """
     n, block, system, pg = circuit["n"], list(circuit["block"]), list(circuit["system"]), list(circuit["pg"])
     roles = [*block, *system, *pg]
     need(len(set(roles)) == len(roles) and all(0 <= q < n for q in roles), "a qubit has two roles or is out of range")
-    need(alpha > 0 and len(block) <= MAX_LABELS and len(system) <= 31, "alpha, labels or system out of range")
+    need(alpha > 0, "alpha out of range")
     for i, op in enumerate(circuit["ops"]):
         need(all(0 <= q < n for q in qubits_of(op)), f"op {i}: qubit out of range")
-    s_in, s_out, overlap, ops = gradient_words(circuit["ops"], pg, n)
+        need(measured or op[0] not in MEASURED, f"op {i}: {op[0]} is a measurement, which is not allowed here")
+    ns = len(system)
+    if form == "auto":
+        form = "fermion" if isinstance(terms, Integrals) else "majorana"
+    F = FermionForm(ns) if form == "fermion" else MajoranaForm(ns)
+    need(form == "majorana" or isinstance(terms, Integrals), "the fermion form needs the target as integrals")
+    raw = circuit["ops"]
+    if labels == "enumerate":
+        raw = [op for op in raw if op[0] not in ("COMPARE", "ENDCOMPARE")]
+    s_in, s_out, overlap, ops = gradient_words(raw, pg, n)
+    proofs, reflect = {}, None
 
-    m, counter = len(block), Bits.counter(block)
-    state = {q: "closed" for q in block}  # closed, open, done
-    bits, scope, result, outcomes = Bits({}), None, None, 0
+    m = len(block)
     explicit = any(op[0] == "SCOPE" for _, op in ops)
     # Without a scope hint, everything between the Hadamards is one scope that reads the labels.
     if not explicit:
+        need(not any(op[0] in ("COMPARE", "REFLECT") for _, op in ops), "COMPARE and REFLECT need a SCOPE")
+        need(m <= MAX_LABELS, "too many labels")
+        state = {q: "closed" for q in block}
         ops = [(i, op) for i, op in ops if not (op[0] == "H" and op[1] in state)]
-        hs = [op[1] for op in circuit["ops"] if op[0] == "H" and op[1] in state]
+        hs = [op[1] for op in raw if op[0] == "H" and op[1] in state]
         first = {}
-        for i, op in enumerate(circuit["ops"]):
+        for i, op in enumerate(raw):
             for q in qubits_of(op):
                 if q in state:
                     first.setdefault(q, [op[0]]).append(op[0])
         need(sorted(hs) == sorted(block * 2) and all(v[0] == v[-1] == "H" for v in first.values()),
              "every block qubit needs exactly one H before and one after its other gates")
-        state = {q: "done" for q in block}
-        scope = Scope(circuit, block, 0)
+        scope = Scope(circuit, block, 0, adders, proofs)
         for i, op in ops:
             scope.step(op, f"op {i}")
         weights = scope.close() / (1 << m)
         prob = np.full(1 << m, 1.0 / (1 << m))
-        result = scope
+        halves, V, R = [(scope, weights, prob)], m, 0
     else:
-        for i, op in ops:
-            where, name, qs = f"op {i}", op[0], qubits_of(op)
-            if name == "SCOPE":
-                need(scope is None and result is None, f"{where}: more than one scope")
-                need(len(set(op[1])) == len(op[1]) and not set(op[1]) & {*system, *pg}, f"{where}: bad scope qubits")
-                need(all(state.get(q) in (None, "open") for q in op[1]), f"{where}: a scope reads a block qubit in H")
-                scope = Scope(circuit, op[1], bits.first + len(bits.out))
-                sel = np.zeros(1 << m, dtype=np.int32)
-                for b, q in enumerate(op[1]):
-                    sel |= to_array(bits.get(q), m).astype(np.int32) << b
-            elif name == "ENDSCOPE":
-                need(scope is not None, f"{where}: no scope is open")
-                inner = scope.close()
-                # A qubit used inside that is not an input was taken to be 0 there.
-                for q in scope.touched - {*system, *pg}:
-                    need(q in scope.inputs or bits.get(q)[1] == 0, f"{where}: qubit {q} enters the scope dirty")
-                    need(state.get(q) in (None, "open"), f"{where}: the scope uses block qubit {q} in H")
-                bits.out += [ZERO] * len(scope.bits.out)
-                result, scope = scope, None
-            elif scope is not None:
-                scope.step(op, where)
-            elif name == "H" and qs[0] in state:
-                q = qs[0]
-                need(state[q] != "done", f"{where}: a third H on block qubit {q}")
-                if state[q] == "closed":
-                    bits.v[q], state[q] = counter[q], "open"
-                else:
-                    state[q] = "done"
-            else:
-                need(not set(qs) & set(system), f"{where}: the system is used outside the scope")
-                need(all(state.get(q) in (None, "open") for q in qs), f"{where}: a block qubit is used outside its Hs")
-                bits.step(op, where)
-        need(scope is None and result is not None, "the scope is not closed")
-        need(all(v == "done" for v in state.values()), "a block qubit lacks its two Hadamards")
-        bits.close("end of circuit")
-        for q, v in bits.v.items():
-            need(q in counter or v[1] == 0, f"end of circuit: work qubit {q} is not 0")
-        sign = 1 - 2.0 * to_array(bits.sign, m)
-        size = 1 << result.k
-        weights = np.bincount(sel, sign, size) / (1 << m) * inner
-        prob = np.bincount(sel, minlength=size) / (1 << m)
+        walk = Walk(circuit, ops, adders, proofs).run()
+        V, R, reflect = walk.V, walk.R, walk.reflect
+        if reflect is None:
+            W, _, _ = walk.weights()
+            halves = [(walk.halves[0][0], *_half_weights(walk.halves[0], W, V))]
+        else:
+            W, W1, W2 = walk.weights()
+            halves = [(walk.halves[h][0], *_half_weights(walk.halves[h], Wh, V)) for h, Wh in ((0, W1), (1, W2))]
 
-    got = pauli_terms(result.operator(weights))
-    want = string_terms(terms)
-    diff = {p: alpha * got.get(p, 0) - want.get(p, 0) for p in got.keys() | want.keys()}
-    pauli_norm = math.fsum(abs(c) for c in diff.values())
-    a_norm = math.fsum(abs(c) for c in want.values())
-    ns = len(system)
-    spectral = float(np.linalg.norm(dense(diff, ns), 2)) if ns <= dense_up_to else None
-    slack = rounding(alpha, result.rot.count, ns, a_norm, len(diff))
-    dist = float(prob @ result.rot.dist)
+    if reflect is None:
+        scope, weights, prob = halves[0]
+        got = scope.operator(weights, F)
+    else:
+        got = reflected_operator(walk, F)
+    # Word errors: once per half without a reflection; with one, at most three times per half (see 10.).
+    dist = sum(float(p @ sc.rot.dist) for sc, _, p in halves) * (3 if reflect else 1)
+    worst = max(float(sc.rot.dist[p > 0].max()) for sc, _, p in halves)
+    rotations = sum(sc.rot.count for sc, _, _ in halves)
+
+    shift_value = None
+    if shift is not None:
+        f, N0 = tuple(shift["f"]), shift["electrons"]
+        shift_value = f[0] + f[1] * N0 + f[2] * N0 ** 2
+        need(abs(shift_value - shift["value"]) <= 1e-9 * (1 + abs(shift_value)), "the declared value is not f(N0)")
+    derived = got
+    if F.majorana:
+        want = fermion_to_pauli(terms.fermion()) if isinstance(terms, Integrals) else string_terms(terms)
+        if shift is not None:
+            for p, c in number_shift(shift["f"], ns, F).items():
+                want[p] = want.get(p, 0) + c
+        got = pauli_terms(got)
+        diff = {p: alpha * got.get(p, 0) - want.get(p, 0) for p in got.keys() | want.keys()}
+        pauli_norm = math.fsum(abs(c) for c in diff.values())
+        a_norm = math.fsum(abs(c) for c in want.values())
+        spectral = float(np.linalg.norm(dense(diff, ns), 2)) if ns <= dense_up_to else None
+        operator = pauli_norm if spectral is None else min(spectral, pauli_norm)
+        slack = rounding(alpha, rotations, ns, a_norm, len(diff))
+    else:
+        want = terms.fermion()
+        if shift is not None:
+            F.add_into(want, number_shift(shift["f"], ns, F))
+        scaled = F.zero()
+        F.add_into(scaled, got, alpha)
+        pauli_norm = operator = fermion_distance(scaled, want)
+        a_norm = fermion_distance(want, F.zero())
+        n_orb = ns // 2
+        slack = rounding(alpha, rotations, ns, a_norm, ns * ns + 4 * n_orb ** 4)
     pg_error = abs(1 - overlap) + s_in * s_out if pg else 0.0
-    operator = pauli_norm if spectral is None else min(spectral, pauli_norm)
     bound = operator + alpha * (dist + pg_error) + slack
     leak = alpha * (s_in + s_out)
     return {"bound": bound, "operator_error": operator, "operator_pauli_norm": pauli_norm,
-            "word_error": alpha * dist, "word_error_worst_label": alpha * float(result.rot.dist[prob > 0].max()),
-            "pg_error": alpha * pg_error, "leakage": leak, "rounding": slack, "blocks": result.blocks,
-            "rotations": result.rot.count, "t_count": t_count(circuit["ops"]), "qubits": n, "labels": m,
-            "passed": None if eps is None else bound <= eps and leak <= eps}
+            "word_error": alpha * dist, "word_error_worst_label": alpha * worst,
+            "pg_error": alpha * pg_error, "leakage": leak, "rounding": slack,
+            "blocks": sum(sc.blocks for sc, _, _ in halves), "rotations": rotations,
+            "t_count": t_count(circuit["ops"], measured), "qubits": n, "labels": m,
+            "label_bits": V, "flags": R, "form": form, "reflection": None if reflect is None else reflect["s"],
+            "shift_value": shift_value, "passed": None if eps is None else bound <= eps and leak <= eps,
+            **({"derived": derived} if keep else {})}
 
 
-def verdict(circuit, terms, alpha, eps):
+def verdict(circuit, terms, alpha, eps, **kw):
     """'pass', or the reason for the refusal."""
     try:
-        r = certify(circuit, terms, alpha, eps)
+        r = certify(circuit, terms, alpha, eps, **kw)
     except Refused as e:
         return str(e)
     return "pass" if r["passed"] else f"bound {r['bound']:.2e}, leakage {r['leakage']:.2e}, above {eps:g}"

@@ -1,6 +1,6 @@
 # Tracks
 
-Two tracks group the six v0.1 tasks, the two size families and two 100-qubit tasks added in 0.2.0, the N₂ task added in 0.3.0, two more 100-qubit tasks added in 0.4.0, two in 0.5.0 and one in 0.6.0, and a 36-qubit lattice and the BeH₂ task added in 0.7.0. The tasks at 36 and 100 qubits are checked by a bound; [the README](README.md#tasks-at-application-size) describes them. A track is a grouping, never a ranking: each task has its own Pareto frontier of T-count, T-depth and ancillas, shown in nested ancilla cells (`ancillas ≤ k`), and no score is summed across a track. A family has one frontier too, over the figures at every scored size.
+Two tracks group the six v0.1 tasks, the two size families and two 100-qubit tasks added in 0.2.0, the N₂ task added in 0.3.0, two more 100-qubit tasks added in 0.4.0, two in 0.5.0 and one in 0.6.0, and a 36-qubit lattice and the BeH₂ task added in 0.7.0, and the seven mixed-unitary variants added in 0.9.0. The tasks at 36 and 100 qubits are checked by a bound; [the README](README.md#tasks-at-application-size) describes them. A track is a grouping, never a ranking: each task has its own Pareto frontier of T-count, T-depth and ancillas, shown in nested ancilla cells (`ancillas ≤ k`), and no score is summed across a track. A family has one frontier too, over the figures at every scored size.
 
 - **`molecular-evolution`:** Molecular Hamiltonians: many non-local terms with a wide spread of coefficients. These reward term ordering, grouping and the handling of many small terms.
 - **`lattice-evolution`:** Lattice Hamiltonians: few, geometrically local terms. These reward commuting-layer parallelism and the structure of the lattice.
@@ -31,6 +31,22 @@ The time of each task up to 10 qubits follows the spectral rule, t = π / (λ_ma
 | `lattice-evolution.heisenberg-6x6-36q-t0.4-eps1e-3` | scored, by a bound | 36 | 0 | 0.4 | Heisenberg model on an open 6 x 6 lattice with a disordered Z field: Pauli couplings 1 and h_j uniform in [-1, 1], committed as data, site (r, c) on qubit 6r + c. The 180 couplings are listed in four colours of disjoint bonds (between columns from an even column, from an odd column, then between rows from an even row, from an odd row), each bond as XX, YY and ZZ, then the 36 Z fields. Uncontrolled e^{-iHt}. Checked by a provable error bound, not by simulation. |
 
 The Heisenberg and Hubbard chains at 100 qubits were added in 0.2.0, the N₂ task (`molecular-evolution.n2-stretched-10q-uncontrolled-t0.64-eps1e-3`) in 0.3.0, the Heisenberg ring and the Ising lattice in 0.4.0, the 10 × 5 Hubbard lattice and the Schwinger model in 0.5.0, the honeycomb Hubbard lattice in 0.6.0, and the 6 × 6 Heisenberg lattice and the BeH₂ task (`molecular-evolution.beh2-stretched-10q-uncontrolled-t0.48-eps1e-3`) in 0.7.0. The others are those of v0.1. The descriptions are those of `suite/suite.json`.
+
+## Mixed-unitary variants (v0.9)
+
+Each of these tasks is another task with mixed-unitary synthesis admitted: a run or a term may hold a mixture of Clifford+T words, one drawn afresh on every use. The Hamiltonian, time, ε and caps are those of the task it varies, and the figures are for the averaged channel, within ε in half the diamond norm. Each has its own frontier, since in the pilots mixtures cut every unitary entry by 18% to 50% through the rules alone ([the README](README.md#mixed-unitary-tasks)).
+
+| Task | Role | Target qubits | Ancilla cap | t | Description |
+| --- | --- | ---: | ---: | ---: | --- |
+| `molecular-evolution.h4-chain-8q-uncontrolled-t0.62-eps1e-3-mixed` | scored | 8 | 4 | 0.62 | The linear H₄ chain, as `molecular-evolution.h4-chain-8q-uncontrolled-t0.62-eps1e-3`, with mixtures. |
+| `lattice-evolution.heisenberg-chain-100q-t0.4-eps1e-3-mixed` | scored, by a bound | 100 | 0 | 0.4 | The 100-site Heisenberg chain, as `lattice-evolution.heisenberg-chain-100q-t0.4-eps1e-3`, with mixtures. |
+| `lattice-evolution.hubbard-chain-100q-t0.97-eps1e-3-mixed` | scored, by a bound | 100 | 0 | 0.97 | The 50-site Hubbard chain, as `lattice-evolution.hubbard-chain-100q-t0.97-eps1e-3`, with mixtures. |
+| `lattice-evolution.heisenberg-ring-100q-t100-eps1e-3-mixed` | scored, by a bound | 100 | 0 | 100 | The 100-site Heisenberg ring, as `lattice-evolution.heisenberg-ring-100q-t100-eps1e-3`, with mixtures. |
+| `lattice-evolution.tfim-10x10-100q-t0.4-eps1e-3-mixed` | scored, by a bound | 100 | 0 | 0.4 | The 10 × 10 Ising lattice, as `lattice-evolution.tfim-10x10-100q-t0.4-eps1e-3`, with mixtures. |
+| `lattice-evolution.hubbard-10x5-100q-t0.97-eps1e-3-mixed` | scored, by a bound | 100 | 0 | 0.97 | The 10 × 5 Hubbard lattice, as `lattice-evolution.hubbard-10x5-100q-t0.97-eps1e-3`, with mixtures. |
+| `lattice-evolution.schwinger-truncated-100q-t0.38-eps1e-3-mixed` | scored, by a bound | 100 | 0 | 0.38 | The truncated Schwinger model, as `lattice-evolution.schwinger-truncated-100q-t0.38-eps1e-3`, with mixtures. |
+
+They were added in 0.9.0. A mixture is refused on every other task.
 
 ## Size families (v0.2)
 

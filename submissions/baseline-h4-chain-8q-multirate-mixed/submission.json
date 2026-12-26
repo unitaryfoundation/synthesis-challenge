@@ -1,0 +1,66 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.9.0",
+ "track_id": "molecular-evolution",
+ "task_ids": [
+  "molecular-evolution.h4-chain-8q-uncontrolled-t0.62-eps1e-3-mixed@0.9.0"
+ ],
+ "submission_id": "baseline-h4-chain-8q-multirate-mixed",
+ "authors": [
+  "@mathysrennela"
+ ],
+ "baseline": true,
+ "method": {
+  "name": "second-order Trotter + gridsynth (Ross-Selinger); each rotation a mixture of gridsynth words, drawn afresh on every use",
+  "tags": [
+   "commuting-groups",
+   "mixed-unitary"
+  ]
+ },
+ "recipe": {
+  "script": "baselines/baselines.py",
+  "mixed_from": "baseline-h4-chain-8q-multirate",
+  "source_recipe": {
+   "variant": "trotter2-gridsynth-multirate",
+   "steps": 4,
+   "rotation_precision": 9.447e-06,
+   "small_term_threshold": 0.03,
+   "conserved_terms_once": false,
+   "pygridsynth": "2.0.0",
+   "max_error_over_epsilon": 0.98
+  },
+  "generator": "baselines/mixed_words.py",
+  "generator_settings": {
+   "den": 1099511627776,
+   "eta_factors": [
+    2.0,
+    1.4,
+    1.0,
+    0.7
+   ],
+   "more_factors": [
+    0.5,
+    0.35
+   ],
+   "offsets": [
+    -1,
+    0,
+    1
+   ]
+  },
+  "pygridsynth": "2.0.0",
+  "scipy": "1.17.1",
+  "max_error_over_epsilon": 0.98,
+  "rotation_budget": 2.781e-07
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "sha256": "05848bc4caad97975ee631d2595a4fe2b1430472a044b2878774f00a8f6bb9b5"
+ },
+ "provenance": {
+  "source_repository": "https://github.com/unitaryfoundation/synthesis-challenge",
+  "source_revision": "a8975200e28963e7a4d6ce06209c58bf16e2ca61"
+ }
+}

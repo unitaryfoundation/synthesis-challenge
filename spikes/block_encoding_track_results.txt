@@ -1,0 +1,67 @@
+What the commands of fieldnotes/2026-12-26-block-encoding-check-at-femoco-size.md printed, on a shared machine
+(load 12 to 50). Times are processor seconds summed over threads.
+
+$ python spikes/block_encoding_track.py chains --n 4 --mu 12 --b 14
+$ python spikes/block_encoding_track.py chains --n 6 --mu 12 --b 15
+$ python spikes/block_encoding_track.py chains --n 8 --mu 12 --b 16
+H4: 184 strings, 8 system qubits, mu = 12, b = 14, epsilon = 0.01
+  Pauli strings: alpha 7.145, T per use 7168, alpha x T 5.12e+04, 92 qubits, 20 block qubits of which 8 enumerated and 1 flags, bound 6.48e-05 (pass), checked in 17.4 s, built in 0.0 s
+    at mu = 3, structured labels 9 bits in 17.3 s, enumerated 11 bits in 20.5 s: the same bound
+    alpha 1% too large: bound 3.20e-02, leakage 0.00e+00, above 0.01; one gate dropped: bound 1.84e+00, leakage 0.00e+00, above 0.01
+  expanded: alpha 7.292, T per use 18760, alpha x T 1.37e+05, 191 qubits, 21 block qubits of which 9 enumerated and 1 flags, bound 9.15e-04 (pass), checked in 22.7 s, built in 2.9 s
+    fermion form: bound 2.77e-03, 0.8 s
+    at mu = 3, structured labels 10 bits in 17.8 s, enumerated 12 bits in 18.0 s: the same bound
+    alpha 1% too large: bound 3.20e-02, leakage 1.58e-04, above 0.01; one gate dropped: bound 1.47e+01, leakage 1.56e-04, above 0.01
+  whole basis: alpha 4.772, T per use 16672, alpha x T 7.96e+04, 221 qubits, 31 block qubits of which 7 enumerated and 3 flags, bound 8.62e-04 (pass), checked in 16.2 s, built in 0.2 s
+    fermion form: bound 2.93e-03, 1.6 s; f(N0) = f0 = -2.519721
+    at mu = 3, structured labels 10 bits in 15.4 s, enumerated 13 bits in 21.8 s: the same bound
+    alpha 1% too large: bound 4.35e-02, leakage 1.03e-04, above 0.01; one gate dropped: bound 2.73e+01, leakage 1.02e-04, above 0.01
+  one orbital: alpha 4.772, T per use 12736, alpha x T 6.08e+04, 173 qubits, 31 block qubits of which 7 enumerated and 3 flags, bound 8.64e-04 (pass), checked in 19.4 s, built in 0.3 s
+    fermion form: bound 2.90e-03, 1.8 s; f(N0) = f0 = -2.519721
+    at mu = 3, structured labels 10 bits in 29.1 s, enumerated 13 bits in 29.5 s: the same bound
+    alpha 1% too large: bound 4.35e-02, leakage 1.03e-04, above 0.01; one gate dropped: bound 2.73e+01, leakage 1.02e-04, above 0.01
+H6: 1818 strings, 12 system qubits, mu = 12, b = 15, epsilon = 0.01
+  Pauli strings: alpha 10.740, T per use 62056, alpha x T 6.66e+05, 116 qubits, 23 block qubits of which 11 enumerated and 1 flags, bound 5.44e-04 (pass), checked in 1.2 s, built in 0.3 s
+    at mu = 3, structured labels 12 bits in 1.1 s, enumerated 14 bits in 1.1 s: the same bound
+    alpha 1% too large: bound 1.08e-01, leakage 0.00e+00, above 0.01; one gate dropped: bound 2.06e+00, leakage 0.00e+00, above 0.01
+  expanded: alpha 15.881, T per use 117472, alpha x T 1.87e+06, 351 qubits, 24 block qubits of which 12 enumerated and 1 flags, bound 6.71e-03 (pass), checked in 11.3 s, built in 2.6 s
+    fermion form: bound 5.78e-03, 2.5 s
+    at mu = 3, structured labels 13 bits in 7.8 s, enumerated 15 bits in 5.9 s: the same bound
+    alpha 1% too large: bound 1.10e-01, leakage 3.69e-04, above 0.01; one gate dropped: bound 4.01e+01, leakage 3.65e-04, above 0.01
+  whole basis: alpha 9.727, T per use 50144, alpha x T 4.88e+05, 378 qubits, 33 block qubits of which 9 enumerated and 3 flags, bound 7.39e-03 (pass), checked in 2.4 s, built in 0.4 s
+    fermion form: bound 6.15e-03, 1.9 s; f(N0) = f0 = -6.154299
+    at mu = 3, structured labels 12 bits in 2.3 s, enumerated 15 bits in 6.5 s: the same bound
+    alpha 1% too large: bound 1.73e-01, leakage 2.26e-04, above 0.01; one gate dropped: bound 6.78e+01, leakage 2.24e-04, above 0.01
+  one orbital: alpha 9.727, T per use 36928, alpha x T 3.59e+05, 218 qubits, 33 block qubits of which 9 enumerated and 3 flags, bound 8.09e-03 (pass), checked in 2.6 s, built in 0.4 s
+    fermion form: bound 6.14e-03, 1.1 s; f(N0) = f0 = -6.154299
+    at mu = 3, structured labels 12 bits in 2.1 s, enumerated 15 bits in 7.0 s: the same bound
+    alpha 1% too large: bound 1.72e-01, leakage 2.26e-04, above 0.01; one gate dropped: bound 6.78e+01, leakage 2.24e-04, above 0.01
+H8: 5768 strings, 16 system qubits, mu = 12, b = 16, epsilon = 0.01
+  Pauli strings: alpha 16.242, T per use 223592, alpha x T 3.63e+06, 136 qubits, 25 block qubits of which 13 enumerated and 1 flags, bound 5.97e-04 (pass), checked in 5.1 s, built in 1.1 s
+    at mu = 3, structured labels 14 bits in 4.2 s, enumerated 16 bits in 4.0 s: the same bound
+    alpha 1% too large: bound 1.63e-01, leakage 0.00e+00, above 0.01; one gate dropped: bound 2.22e+00, leakage 0.00e+00, above 0.01
+  expanded: alpha 27.406, T per use 147392, alpha x T 4.04e+06, 584 qubits, 24 block qubits of which 12 enumerated and 1 flags, bound 7.84e-03 (pass), checked in 25.7 s, built in 2.3 s
+    fermion form: bound 6.57e-03, 4.7 s
+    at mu = 3, structured labels 13 bits in 18.5 s, enumerated 15 bits in 18.8 s: the same bound
+    alpha 1% too large: bound 1.67e-01, leakage 6.77e-04, above 0.01; one gate dropped: bound 6.60e+01, leakage 6.71e-04, above 0.01
+  whole basis: alpha 16.151, T per use 86336, alpha x T 1.39e+06, 611 qubits, 33 block qubits of which 9 enumerated and 3 flags, bound 9.03e-03 (pass), checked in 4.7 s, built in 0.6 s
+    fermion form: bound 7.67e-03, 5.2 s; f(N0) = f0 = -11.254958
+    at mu = 3, structured labels 12 bits in 4.8 s, enumerated 15 bits in 23.7 s: the same bound
+    alpha 1% too large: bound 2.79e-01, leakage 3.99e-04, above 0.01; one gate dropped: bound 1.12e+02, leakage 3.95e-04, above 0.01
+  one orbital: alpha 16.151, T per use 52736, alpha x T 8.52e+05, 261 qubits, 33 block qubits of which 9 enumerated and 3 flags, bound 1.01e-02 (fail), checked in 8.2 s, built in 0.6 s
+    fermion form: bound 8.01e-03, 5.9 s; f(N0) = f0 = -11.254958
+    at mu = 3, structured labels 12 bits in 4.0 s, enumerated 15 bits in 20.5 s: the same bound
+    alpha 1% too large: bound 2.80e-01, leakage 3.99e-04, above 0.01; one gate dropped: bound 1.12e+02, leakage 3.95e-04, above 0.01
+
+$ python spikes/block_encoding_track.py shift --n 4 --mu 12 --b 14
+$ python spikes/block_encoding_track.py shift --n 6 --mu 12 --b 15
+$ python spikes/block_encoding_track.py shift --n 8 --mu 12 --b 16
+H4: reflected alpha 4.772 without a shift, 2.940 with f1 = 1.4616, f2 = -0.1779; T per use 12736; the check of H + f(N), f(N0 = 4) = -0.687201: bound 8.43e-04 (pass at 0.01) in 21.5 s
+H6: reflected alpha 9.727 without a shift, 6.367 with f1 = 2.0861, f2 = -0.1761; T per use 36928; the check of H + f(N), f(N0 = 6) = -2.749618: bound 6.47e-03 (pass at 0.01) in 2.3 s
+H8: reflected alpha 16.151 without a shift, 11.232 with f1 = 2.3183, f2 = -0.1419; T per use 52736; the check of H + f(N), f(N0 = 8) = -6.321988: bound 7.49e-03 (pass at 0.01) in 7.5 s
+
+$ python spikes/block_encoding_track.py large --n 20 --mu 16 --b 16
+random double factorization, 20 orbitals (40 system qubits), 4 factors, seed 381, one orbital at a time, mu = 16, b = 16: 501 qubits, 147989 gates, alpha 255.827, T per use 62848, 41 block qubits of which 9 enumerated and 3 flags, 304 rotation blocks; bound 3.779e-01 = 1.48e-03 alpha (operator 3.778e-01, pg 7.7e-08, rounding 7e-06), leakage 6.3e-03; built in 12 s, checked in 39 s CPU, peak memory 263 MB; with alpha 1% too large the bound is 1.178e+01 (35 s)
+
+$ python spikes/block_encoding_track.py large --n 54 --mu 16 --b 16    # under the heavy lock, 6 GB cap
+random double factorization, 54 orbitals (108 system qubits), 4 factors, seed 381, one orbital at a time, mu = 16, b = 16: 1116 qubits, 715719 gates, alpha 1744.763, T per use 153752, 42 block qubits of which 10 enumerated and 3 flags, 848 rotation blocks; bound 8.838e+00 = 5.07e-03 alpha (operator 8.833e+00, pg 5.2e-07, rounding 4e-03), leakage 4.3e-02; built in 468 s, checked in 1694 s CPU, peak memory 2356 MB; with alpha 1% too large the bound is 1.520e+02 (1735 s)
