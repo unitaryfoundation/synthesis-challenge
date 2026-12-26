@@ -267,8 +267,9 @@ def _gate_qubits(g):
     return g[1:2] if g[0] in ("RZ", "MIX") else g[1:]
 
 
-def _gate_list_problem(gates):
-    """Why a gate list lacks the shape [[name, qubit, ...], ...], or None. Names and arities are left to dumps_circuit."""
+def _gate_list_problem(gates, n_max):
+    """Why a gate list lacks the shape [[name, qubit, ...], ...] on qubits below n_max, or None.
+    Names and arities are left to dumps_circuit."""
     if not isinstance(gates, list):
         return f'expected a list of gates like [["H", 0], ["CNOT", 0, 1]], not {type(gates).__name__}'
     for i, g in enumerate(gates):
@@ -277,11 +278,13 @@ def _gate_list_problem(gates):
         qubits = _gate_qubits(g)
         if not all(isinstance(q, int) and not isinstance(q, bool) and q >= 0 for q in qubits):
             return f"gate {i} is {g!r}, expected its qubits as integers from 0"
+        if max(qubits) >= n_max:
+            return f"gate {i} is {g!r}, but the task allows qubits 0 to {n_max - 1} (its target qubits plus max_ancillas)"
     return None
 
 
 def _circuit_text(task, gates, qasm_qubits):
-    problem = _gate_list_problem(gates)
+    problem = _gate_list_problem(gates, task["target_qubits"] + task["max_ancillas"])
     if problem:
         sys.exit(f"malformed gate list for {task['id']}: {problem}")
     gate_set = verify.task_gate_set(task)

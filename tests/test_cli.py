@@ -966,6 +966,23 @@ def test_new_names_a_malformed_gate_in_one_line(sandbox, tmp_path, gate_list, me
     assert not list((sandbox / "submissions").iterdir())
 
 
+@pytest.mark.parametrize("gate", [["H", 1000000000], ["CNOT", 0, 999], "past the last"], ids=repr)
+def test_new_names_a_qubit_past_the_task_and_its_ancillas(sandbox, tmp_path, gate):
+    # An index past the task's qubits plus max_ancillas once passed the shape check and failed in the
+    # verifier on a line of the generated circuit (`expected 'qubits <count>'`) that the user never wrote.
+    task = verify.load_task(SMOKE)[0]
+    n_max = task["target_qubits"] + task["max_ancillas"]
+    if gate == "past the last":
+        gate = ["H", n_max]
+    p = tmp_path / "bad.json"
+    p.write_text(json.dumps([["H", 0], gate]))
+    with pytest.raises(SystemExit) as e:
+        synth.main(["new", SMOKE, "bad-gates", "--gates", str(p), *NEW_FLAGS])
+    assert e.value.code == (f"malformed gate list for {SMOKE}: gate 1 is {gate!r}, but the task allows "
+                            f"qubits 0 to {n_max - 1} (its target qubits plus max_ancillas)")
+    assert not list((sandbox / "submissions").iterdir())
+
+
 def _check_rz(tmp_path, capsys, gates, task_id=SMOKE):
     """(exit code, result) of check-rz --json on a gate list."""
     p = tmp_path / "rz.json"
