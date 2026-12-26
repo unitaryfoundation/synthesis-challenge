@@ -21,7 +21,7 @@ for that row-major task:
 
 `tune` runs baselines.tune_suzuki, and checks its circuit with verify/verify.py. `--under X` takes the verified error
 of technique X, at the same time and order, as the error limit. `--steps S` tunes the precision at that step count
-only. Every result is saved in spikes/tv_grid_results.json with the command that made it. The figures are in
+only, and `--precision P` with it builds that one circuit. Every result is saved in spikes/tv_grid_results.json with the command that made it. The figures are in
 fieldnotes/2026-12-25-tv-3x3-grid-pilot.md. One `tune` takes from under a minute to about ten.
 """
 
@@ -471,6 +471,7 @@ def main():
     parser.add_argument("--max-steps", type=int, default=8)
     parser.add_argument("--ancillas", type=int, default=0)
     parser.add_argument("--under", choices=TECHNIQUES, help="take this technique's verified error as the limit")
+    parser.add_argument("--precision", type=float, help="for tune with --steps: build at this precision, no search")
     parser.add_argument("--exponents", type=float, nargs="+", default=(-4.0, -4.4, -4.8, -5.0, -5.2, -5.4, -5.6),
                         help="for scan: log10 of the precisions")
     args = parser.parse_args()
@@ -522,7 +523,13 @@ def main():
         if reference is None:
             parser.error(f"tune {args.under} at this time and order first")
         limit = reference["error"]
-    if args.steps:
+    if args.precision:  # one circuit as given, checked by the verifier: for a point outside the tuner's window
+        if not args.steps:
+            parser.error("--precision needs --steps")
+        c = build(task, baselines.GridSynth(), args.technique, order=args.order, steps=args.steps,
+                  precision=args.precision, ancillas=args.ancillas)
+        out = c, verify.verify_circuit(c, task=task), args.steps, args.precision
+    elif args.steps:
         out = tune_at(task, args.technique, args.order, args.steps, limit=limit, ancillas=args.ancillas, log=log)
     else:
         out = tune(task, args.technique, args.order, limit=limit, ancillas=args.ancillas, log=log)
@@ -531,7 +538,8 @@ def main():
         return None
     _, receipt, steps, precision = out
     row = row_of(receipt, technique=args.technique, t=args.time, order=args.order, steps=steps,
-                 ancillas=args.ancillas, how="fixed" if args.steps else "tuned", limit=limit, under=args.under,
+                 ancillas=args.ancillas, how="given" if args.precision else "fixed" if args.steps else "tuned",
+                 limit=limit, under=args.under,
                  precision=precision,
                  command=command, log=lines, seconds=round(time.time() - start))
     save(key_of(args.technique, args.time, args.order, args.ancillas, args.steps, args.under), row)
