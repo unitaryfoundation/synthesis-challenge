@@ -41,7 +41,29 @@ This section and the one above were committed on their own, before the Hamiltoni
 
 **What would qualify a go.** If only idea (a) meets C2, the note says so plainly: folding is a compiler pass that exists in the kit, so it shows that the plain circuit has slack, not that a new family of methods has room.
 
-## Verdict in brief
+## Second round: a family time on the instances of the merged pilot, fixed before measuring at it
+
+This section was committed on its own on 2026-12-26, after the first round below it in time and before anything was computed on P1 or P2 at the time it fixes.
+
+**What changed.** While this pilot ran, another pilot of the same issue was merged: `fieldnotes/2026-12-25-bosonic-task-pilot.md`, with `spikes/bosonic_task.py`. Its verdict is a no-go at the spectral rule's times, and the first condition it names for a retry is a family time that leaves at least three steps to the cheapest circuit. That question is what is left for this note. Its spectral-rule figures are not measured again here; the first round of this note is kept as a cross-check.
+
+**The instances** are now the merged note's P1 (2 sites of 4 qubits) and P2 (3 sites of 3), built by `spikes/bosonic_task.py`: the grid of arXiv:2312.11637 with m = 1 and lambda = 1. They differ from the instances of my first round in two ways. The coupling is 1 where mine took the 32 of the paper's numerical study. And the momentum values are spaced 2 pi_max / (N - 1) with pi_max = pi / d_phi, as the paper prints them, where I read the spacing as 2 pi / (N d_phi); that makes the kinetic term (N / (N - 1))^2 times mine, 14% more at 4 qubits. The field grid, the open chain and the qubit order are the same.
+
+**The time: t = 0.027 for both instances.** It is the rule fixed in the criteria above before any measurement, applied to P1: 3 times the spectral-rule time of the 8-qubit instance, 3 x 0.009, to two significant figures, for every member. The reason is the one given there: it is the convention of the two chain families. Nothing else was considered. By coincidence it is the time the issue quotes for its own, narrower grid.
+
+**Known before measuring.** The merged note's figures at t = 0.009 and 0.016: one second-order step has a formula error of 0.939 epsilon on P1 and 1.342 on P2, a fourth-order step 0.006 and 0.016. Scaling those as t^3 and t^5 predicts about 5 second-order steps on P1 and 3 on P2, or 2 fourth-order steps on P1, so I expect C3 to hold; that is an expectation, not a measurement. Also known: everything in the first round below, on other instances. There the same rule gave t = 0.0014 on my lambda = 32 instances and failed C3, and two cases outside that verdict (the issue's digitization at t = 0.027, and lambda = 32 at t = 0.0048) met the thresholds on 2 sites of 4 qubits.
+
+**What is measured, all verified by `verify/verify.py`, all without ancillas:**
+
+- **The Pauli-gadget circuit** of C1 as committed: second- and fourth-order Suzuki over commuting groups, both orders of the groups, through `baselines.tune_suzuki` (`spikes/bosonic_phi4.py pauli`). And the best Pauli-term circuit of the merged note's kind: the kit's S2 over greedy groups, tuned by the merged spike (`spikes/bosonic_task.py tune --family pauli --formula S2 --time 0.027`). The lower T-count of the two tools is the reference.
+- **The split-operator circuit** with the plain transform, from both spikes (`split --variant plain`, and `tune --family split --formula S2 --time 0.027`), second order; the lower T-count counts.
+- **The split-operator circuit with merged diagonal phases,** from both spikes (`split --variant fold`, and `tune ... --merge`); the lower T-count counts. Fourth-order formulas of the split family (S4, O4, BM4) are tuned too if second order needs more than 4 steps, since the cheapest circuit of the family is what C3 and the merged note's C4 ask about.
+
+**Thresholds, unchanged.** C1: the plain split-operator circuit at least 30% below the Pauli-gadget circuit in T-count, its error no larger. C2: merging the phases at least 5% below the best circuit without it; pairing is reported if the budget allows, and it is not needed for C2. C3: the Pauli-gadget circuit with the lowest T-count uses at least 3 steps; I also report the steps of the cheapest split-operator circuit, which the merged note's C4 asks for as well. C4: within 400,000 gates and the dense-op caps named above (8,000 and 5,800), and I also compare with the merged note's stricter 5,500 and 2,500.
+
+**Verdict rule.** Go for the family time if C1 to C4 hold together on P1 or on P2 at t = 0.027. No-go if one of them fails on both. Either way it is a finding for a maintainer: a time other than the spectral rule's is their decision, as the merged note says.
+
+## First round: verdict in brief
 
 - **No-go on the instance as fixed.** With the parameters of the paper (m = 1, lambda = 32) the spectral rule gives t = 0.00048 for 2 sites of 4 qubits and t = 0.0013 for 3 sites of 3. One second-order step then has an error of 4% and 6% of epsilon before synthesis, so C3 fails. The family-style time fixed in advance, t = 0.0014, fails it too: one step is still enough on both instances. C1 fails at every one of the four cases: the plain split-operator circuit needs 22% to 42% more T gates than the best Pauli-gadget formula in three, and 28.8% fewer in the fourth, against a threshold of 30%.
 - **The same thresholds are met elsewhere, outside the verdict.** On the digitization the issue quotes (m = lambda = 1), which was built as a second data point, the 2 sites of 4 qubits at the spectral rule's own time, t = 0.027, meet all four: the best Pauli-gadget formula takes 4 steps and 27,166 T, the plain split-operator circuit 18,416 T (32.2% fewer), folding its phases 11,798 T (35.9% fewer again), and pairing the equal rotations of the two sites 7,342 T. So do the paper's parameters at ten times their spectral time, t = 0.0048, a time not fixed in advance: 20,812, 14,296, 8,892 and 5,584 T at 3 steps. The 3 sites of 3 qubits fail C1 there too (18.0% fewer).
