@@ -774,3 +774,12 @@ P1 split paired O4:
     steps=2: precision=3.287e-05 T=17734 D=11727 trotter/eps=0.014
   RESULT P1 split paired O4 t=0.027 steps=1 precision=6.403e-05 ancillas=0 T=8714 Tdepth=5740 gates=25220 error=9.2166e-04 dense=380 (reference cap 8000) passed=True (104 s)
   (105 s)
+
+# Not verifier figures: T gates counted in circuits built by both spikes at one precision, 2.7e-5, with GridSynth, S2,
+# P1 at 5 steps and P2 at 3, t = 0.027 (bosonic_task.split_operator_circuit and bosonic_phi4.split_circuit, called from a prompt).
+P1 merged spike plain T 21240 gates 53960
+P1 merged spike merge T 14716 gates 37930
+P1 mine plain T 22836 gates 57906
+P1 mine fold T 14716 gates 37842
+P2 mine plain T 10282 gates 26150
+P2 mine fold T 7510 gates 19292

@@ -1,5 +1,5 @@
 ---
-title: "A small lattice phi^4 task: no-go on the published parameters, where one step is enough; the weaker coupling of the issue meets the same thresholds on 2 sites of 4 qubits, once the transform's phases are folded"
+title: "A small lattice phi^4 task at a family time: at 3 times the spectral rule's time the split-operator step wins by 38% on 2 sites of 4 qubits, but a one-step fourth-order formula is still the cheapest circuit there"
 date: 2026-12-25
 author: "@MathysRennela"
 agent_model: "Claude Fable 5.2"
@@ -63,184 +63,120 @@ This section was committed on its own on 2026-12-26, after the first round below
 
 **Verdict rule.** Go for the family time if C1 to C4 hold together on P1 or on P2 at t = 0.027. No-go if one of them fails on both. Either way it is a finding for a maintainer: a time other than the spectral rule's is their decision, as the merged note says.
 
-## First round: verdict in brief
+## Second round: verdict in brief
 
-- **No-go on the instance as fixed.** With the parameters of the paper (m = 1, lambda = 32) the spectral rule gives t = 0.00048 for 2 sites of 4 qubits and t = 0.0013 for 3 sites of 3. One second-order step then has an error of 4% and 6% of epsilon before synthesis, so C3 fails. The family-style time fixed in advance, t = 0.0014, fails it too: one step is still enough on both instances. C1 fails at every one of the four cases: the plain split-operator circuit needs 22% to 42% more T gates than the best Pauli-gadget formula in three, and 28.8% fewer in the fourth, against a threshold of 30%.
-- **The same thresholds are met elsewhere, outside the verdict.** On the digitization the issue quotes (m = lambda = 1), which was built as a second data point, the 2 sites of 4 qubits at the spectral rule's own time, t = 0.027, meet all four: the best Pauli-gadget formula takes 4 steps and 27,166 T, the plain split-operator circuit 18,416 T (32.2% fewer), folding its phases 11,798 T (35.9% fewer again), and pairing the equal rotations of the two sites 7,342 T. So do the paper's parameters at ten times their spectral time, t = 0.0048, a time not fixed in advance: 20,812, 14,296, 8,892 and 5,584 T at 3 steps. The 3 sites of 3 qubits fail C1 there too (18.0% fewer).
-- **Why.** A Fourier transform costs the same at any step size, while the Pauli strings of the kinetic term cost less as the time shrinks: at t = 0.00048, 56 of the 134 rotations of the best Pauli-gadget circuit are smaller than the precision and synthesise to nothing. A split-operator method has something to win only when the time is long enough for several steps, and at 4 qubits a site it wins by a wide margin only after its single-qubit phases are folded away.
-- **What I would do with it:** not promote the instance as fixed. Rerun as a pilot of its own the 2 sites of 4 qubits (8 qubits), with the instance and the time fixed first on physical grounds, because here they were found after the criteria failed. The 3 sites of 3 qubits should be dropped.
+- **By the letter of the criteria above, P1 at t = 0.027 is a go; I would not call it one.** The cheapest Suzuki formula over Pauli terms takes 5 steps and 34,472 T (C3). The plain split-operator circuit takes 21,476 T at no larger an error, 37.7% fewer (C1, threshold 30%). Merging the diagonal phases gives 14,532 T, 30.7% below the best circuit without it (C2, threshold 5%). Everything fits (C4).
+- **The qualification:** C3 as I wrote it looks only at Suzuki formulas. The fourth-order formula O4 of `research/kit/formulas.py` passes in 1 step on P1 and is the cheapest circuit of both families: 31,860 T over Pauli terms (7.6% below the 5 steps) and 13,968 T with merged phases (3.9% below). So the condition the merged note names for a retry, at least three steps to the cheapest circuit, is not met on P1 at 3 times the rule. The frontier there is still a one-step circuit, by a margin the size of the tuners' scatter.
+- **P2 fails C1 and passes the rest.** 3 steps for the cheapest circuit of every family, O4 included, but the plain split-operator circuit is only 18.5% below the Pauli-term circuit. Merging gives 24.1% more.
+- **What I would do with it:** keep the no-go of the merged note for the spectral rule, and treat 3 times that time as not yet enough on its own. A retry should fix a longer time before measuring. By step counts with exact rotations, at 9 times the rule (t = 0.081) every formula tried needs at least 3 steps on P1 and second order has the fewest rotations; that is an estimate, and no circuit was tuned there.
 
-## What was built
+## Second round: measurements
 
-The script is `spikes/bosonic_phi4.py`, tested in `tests/test_bosonic_phi4.py`. Every command and the line it printed are in `spikes/bosonic_phi4_results.txt`. All circuits use no ancilla, and every T-count, T-depth, error and dense-op count below is the verifier's figure for the tuned circuit.
+All on P1 and P2 at t = 0.027, on 2026-12-26, on a shared laptop, at most two processes at a time, each tuning in 12 seconds to 4 minutes. Every figure is `verify.verify_circuit`'s for the tuned circuit; all pass, with no ancilla. Every command and what it printed are in `spikes/bosonic_phi4_results.txt`. I merged `main` into the branch and used both spikes: `spikes/bosonic_task.py` as merged (unchanged), and my own `spikes/bosonic_phi4.py`, to which P1 and P2 were added with the momentum spacing as printed; `tests/test_bosonic_phi4.py` checks that its terms equal the merged builder's to 1e-9.
 
-- **The Hamiltonian** is built twice, from Z strings and one-site Pauli decompositions, and from dense one-site matrices; the tests compare the two. The kinetic term of a site in the field basis has 8, 26 and 80 Pauli strings at 3, 4 and 5 qubits.
-- **The builder reproduces the issue's figures:** with m = lambda = 1 and a spacing of sqrt(2 pi / N), 82 terms and t = 0.027 for 2 sites of 4 qubits, 51 terms and t = 0.045 for 3 sites of 3.
-- **Pauli-gadget formulas** (`pauli`): second- and fourth-order Suzuki over commuting groups, the potential as one group and the kinetic strings in greedy groups, tuned by `baselines.tune_suzuki` through `spikes/v03_candidates.py`. Two orders of the groups: the potential outermost (`v-first`), where it merges across steps, or at the centre (`v-last`), where it is applied once a step.
-- **Split-operator circuits** (`split`): a formula over the potential and the kinetic term, the potential outermost. `plain` is the circuit of C1. `fold` passes it through `research/kit/phases.py` before synthesis. `lean` makes the same cancellations by hand and puts the rotations of different sites in one layer; it has the rotation count of `fold` in every case, which the tests check on small instances. `paired` is `lean` with equal rotations of a layer paired by `paired_rotations.rotation_layer` of `spikes/paired_rotations.py`.
-- **Before synthesis** each kinetic block equals the exact exponential of the kinetic matrix to 1e-12, and the four variants are one unitary (tests).
+Columns: steps / T-count / T-depth / verified error in units of 1e-4 / dense ops. "mine" is `spikes/bosonic_phi4.py` (`baselines.tune_suzuki`), "merged" is `spikes/bosonic_task.py` (its own tuner, with a finer search of the precision).
 
-## Measurements
-
-Run on a shared laptop on 2026-12-25 and 2026-12-26, at most two processes at a time, each tuning in 10 seconds to 5 minutes.
-
-### The Hamiltonians
-
-`census`. The spread is lambda_max - lambda_min on the full space, lambda_1 the sum of the absolute coefficients, and the gap the difference of the two lowest eigenvalues.
-
-| instance | qubits | terms (diagonal, kinetic) | phi_max | spread | t by the rule | lambda_1 t | lowest gap |
-|---|---:|---|---:|---:|---:|---:|---:|
-| paper, 2 sites of 4 qubits | 8 | 82 (30, 52) | 6.98 | 6,483.7 | 0.00048 | 2.32 | 1.83 |
-| paper, 3 sites of 3 qubits | 9 | 51 (27, 24) | 4.86 | 2,367.4 | 0.0013 | 2.10 | 0.46 |
-| issue, 2 sites of 4 qubits | 8 | 82 (30, 52) | 4.70 | 115.3 | 0.027 | 2.85 | 1.09 |
-| issue, 3 sites of 3 qubits | 9 | 51 (27, 24) | 3.10 | 69.1 | 0.045 | 2.67 | 1.06 |
-| paper, 2 sites of 5 qubits | 10 | 215 (55, 160) | 9.95 | 26,431 | 0.00012 | 2.46 | 2.06 |
-| issue, 2 sites of 5 qubits | 10 | 215 (55, 160) | 6.87 | 345.4 | 0.0091 | 2.91 | 1.09 |
-
-With the paper's parameters the quartic term at the edge of the register, (32 / 24) phi_max^4, is 3,168 a site at 4 qubits. It sets the spread, and the kinetic term, at most 5.0 a site, is under a five-hundredth of it. The spectral rule's time is therefore about 1/3,600 of pi over the lowest gap. At 3 qubits a site the paper's grid no longer resolves the model: the gap is 0.46 where 4 and 5 qubits give 1.83 and 2.06.
-
-### C3, the time
-
-`steps`: the fewest steps whose error with exact rotations is within 0.98 epsilon, with that error over epsilon. No circuit is synthesised here.
-
-| instance | t | Pauli S2, v-first | Pauli S2, v-last | Pauli S4, v-first | split S2 | split O4 |
-|---|---:|---|---|---|---|---|
-| paper, 2x4 | 0.00048 (rule) | 1 (0.036) | 1 (0.072) | 1 (0.000) | 1 (0.036) | 1 (0.000) |
-| paper, 2x4 | 0.0014 (fixed in advance) | 1 (0.826) | 2 (0.343) | 1 (0.048) | 1 (0.826) | 1 (0.013) |
-| paper, 3x3 | 0.0013 (rule) | 1 (0.059) | 1 (0.117) | 1 (0.000) | 1 (0.059) | 1 (0.000) |
-| paper, 3x3 | 0.0014 (fixed in advance) | 1 (0.073) | 1 (0.145) | 1 (0.000) | 1 (0.073) | 1 (0.000) |
-| issue, 2x4 | 0.027 (rule) | 4 (0.560) | 5 (0.676) | 1 (0.078) | 4 (0.558) | 1 (0.020) |
-| issue, 3x3 | 0.045 (rule) | 3 (0.928) | 5 (0.653) | 1 (0.138) | 3 (0.926) | 1 (0.033) |
-| paper, 2x4 | 0.0048 (10 times the rule) | 3 (0.789) | 4 (0.686) | 2 (0.960) | 3 (0.789) | 2 (0.302) |
-| paper, 2x4 | 0.014 (30 times the rule) | 8 (0.786) | 9 (0.868) | 7 (0.870) | 8 (0.786) | 4 (0.526) |
-| paper, 3x3 | 0.013 (10 times the rule) | 4 (0.652) | 5 (0.772) | 2 (0.595) | 4 (0.652) | 2 (0.166) |
-| issue, 2x5 | 0.0091 (rule) | 2 (0.826) | 3 (0.702) | 1 (0.016) | 2 (0.823) | 1 (0.004) |
-| paper, 2x5 | 0.00012 (rule) | 1 (0.009) | 1 (0.017) | 1 (0.000) | 1 (0.009) | 1 (0.000) |
-
-- **C3 fails on the instance as fixed, at both times.** The tuned Pauli-gadget formula with the lowest T-count uses 1 step in all four cases (tables below). The time fixed in advance turned out to be a poor fallback: 3 times the 8-qubit time is 0.0014, which is the 9-qubit instance's own time to within 8%, and on the 8-qubit instance the error of one step only rises to 0.83 epsilon.
-- **The degeneracy is a matter of coupling, not of bosons.** With lambda = 1 the same rule gives 3 to 4 steps at 8 and 9 qubits. The risk the issue names is real and its size depends on how far the edge of the register lies above the states of interest.
-- **It grows with the register.** At 5 qubits a site the issue's digitization is down to 2 steps and the paper's needs a hundredth of epsilon.
-- **Split and Pauli-gadget formulas need the same steps.** The kinetic strings of a site do not all commute, but at these times that error is invisible next to the commutator of potential and kinetic term: the two columns agree to within 0.003 epsilon.
-
-### Tuned circuits on the instance as fixed (C1, C2, C4)
-
-`pauli <name> --order 2|4 --grouping v-first|v-last [--paired]` and `split <name> --variant plain|fold|lean|paired`, with `--time 0.0014` for the second time. Every circuit here has 1 step, except the one marked. Columns: T-count / T-depth / verified error in units of 1e-4 / dense ops.
-
-| method | 2x4, t = 0.00048 | 2x4, t = 0.0014 | 3x3, t = 0.0013 | 3x3, t = 0.0014 |
-|---|---|---|---|---|
-| Pauli S2, v-first | 5,756 / 2,156 / 9.22 / 168 | **7,576** / 2,928 / 9.12 / 198 | 4,256 / 1,428 / 6.59 / 120 | 4,168 / 1,384 / 8.49 / 120 |
-| Pauli S2, v-last | **3,798** / 1,506 / 9.43 / 158 | 10,396 / 4,262 / 8.19 / 352 (2 steps) | **3,274** / 1,048 / 9.52 / 123 | **3,196** / 1,022 / 9.68 / 123 |
-| Pauli S4, v-first | 25,940 / 10,394 / 8.02 / 728 | 31,716 / 12,628 / 8.70 / 834 | 18,228 / 5,890 / 8.65 / 498 | 19,904 / 6,426 / 8.66 / 522 |
-| Pauli S4, v-last | 23,864 / 9,844 / 8.26 / 786 | 26,552 / 11,032 / 9.60 / 848 | 16,522 / 5,494 / 9.35 / 537 | 16,344 / 5,386 / 9.20 / 537 |
-| split, plain (C1) | 5,384 / 1,987 / 9.53 / 128 | 5,392 / 2,001 / 8.76 / 128 | 4,058 / 1,310 / 6.18 / 102 | 3,916 / 1,250 / 9.44 / 102 |
-| split, fold (C2 a) | 3,884 / 1,666 / 8.76 / 100 | 3,768 / 1,628 / 9.53 / 100 | 3,124 / 1,143 / 9.60 / 87 | 3,016 / 1,091 / 9.01 / 87 |
-| split, lean | 3,876 / 1,273 / 8.79 / 100 | 3,836 / 1,257 / 9.52 / 100 | 3,092 / 1,043 / 9.41 / 87 | 3,016 / 1,018 / 8.92 / 87 |
-| split, paired (C2 b) | 2,380 / 1,421 / 8.58 / 100 | 2,384 / 1,462 / 8.84 / 100 | 2,556 / 1,180 / 8.82 / 87 | 2,470 / 1,130 / 9.50 / 87 |
-| Pauli S2 paired, best order | 2,152 / 1,614 / 9.59 / 218 | 3,770 / 2,658 / 9.48 / 212 | 2,434 / 1,086 / 9.23 / 135 | 2,394 / 1,062 / 9.46 / 135 |
-| **C1: plain against the best Pauli** | 41.8% more | 28.8% fewer | 23.9% more | 22.5% more |
-
-- **C1 fails in all four cases.** Where the plain circuit has the larger error of the two (2x4 at t = 0.00048) it already loses on T-count, so it was not tightened. In the one case it wins, its error is the smaller.
-- **C2 holds through pairing everywhere, and through folding only where it is close.** Against the best circuit without the idea, folding gives +2.3%, -30.1%, -4.6% and -5.6%; pairing on top of the best of those gives -37.3%, -36.7%, -17.3% and -18.1%.
-- **Pairing is not a split-operator idea.** The last row pairs the equal rotations of the Pauli-gadget formula itself, which was not among the ideas named in advance. With both sides paired the Pauli-gadget formula is the cheaper one in three of the four cases, by 3% to 11%; the transform wins only at 2x4 and t = 0.0014 (36.8% fewer).
-- **C4 holds.** The largest circuit here has 82,574 gates of 400,000 and 848 dense ops of 8,000; at 9 qubits 537 of 5,800.
-- **Why the transform loses at these times.** The plain kinetic block of a 4-qubit site has 28 synthesised rotations whatever the step, against 26 Pauli strings whose angles shrink with it. At t = 0.00048 the best Pauli-gadget circuit averages 28 T a rotation where the plain split circuit averages 46; counted once by hand at the tuned precision, 56 of its 134 rotations synthesise to the empty word.
-
-### Outside the verdict: the issue's digitization at its spectral time
-
-Not judged by the rule above: the criteria were fixed for the paper's parameters, and this instance was to give step counts only. The thresholds are applied as written. Columns: steps / T-count / T-depth / verified error in units of 1e-4 / dense ops.
-
-| method | issue 2x4, t = 0.027 | issue 3x3, t = 0.045 |
+| circuit | P1, 2 sites of 4 qubits | P2, 3 sites of 3 qubits |
 |---|---|---|
-| Pauli S2, v-first | 4 / **27,166** / 11,036 / 9.55 / 734 | 3 / **12,526** / 4,110 / 9.71 / 324 |
-| Pauli S2, v-last | 5 / 30,948 / 13,126 / 9.66 / 964 | 5 / 17,886 / 5,970 / 6.53 / 561 |
-| Pauli S4, v-first | 1 / 32,804 / 13,298 / 7.91 / 910 | 1 / 18,340 / 5,922 / 8.95 / 522 |
-| Pauli S4, v-last | 1 / 30,482 / 12,918 / 7.29 / 964 | 1 / 16,670 / 5,524 / 8.78 / 561 |
-| split S2, plain (C1) | 4 / 18,416 / 6,493 / 6.94 / 422 | 3 / 10,272 / 3,170 / 9.62 / 252 |
-| split S2, fold (C2 a) | 4 / 11,798 / 5,022 / 9.04 / 310 | 3 / 7,660 / 2,765 / 9.58 / 207 |
-| split S2, lean | 4 / 11,920 / 4,106 / 7.16 / 310 | 3 / 8,026 / 2,895 / 9.52 / 207 |
-| split S2, paired (C2 b) | 4 / 7,342 / 4,819 / 7.99 / 310 | 3 / 6,446 / 2,991 / 9.77 / 207 |
-| Pauli S2 paired, v-first | 4 / 16,092 / 12,754 / 9.17 / 758 | 3 / 10,000 / 4,514 / 9.72 / 348 |
-| split O4, lean | 1 / 14,812 / 5,119 / 6.66 / 380 | 1 / 11,008 / 3,954 / 9.63 / 327 |
-| split BM4, lean | 1 / 16,802 / 5,832 / 9.69 / 450 | 1 / 13,162 / 4,726 / 8.24 / 387 |
-| split O4, paired | 1 / 8,866 / 5,842 / 9.01 / 380 | 1 / 9,516 / 4,487 / 9.78 / 327 |
-| **C1: plain against the best Pauli** | 32.2% fewer | 18.0% fewer |
-| **C2 a: fold against plain** | 35.9% fewer | 25.4% fewer |
-| **C2 b: paired against fold** | 37.8% fewer | 15.8% fewer |
-| **C3: steps of the best Pauli formula** | 4 | 3 |
-| **Split against Pauli, both paired** | 54.4% fewer | 35.5% fewer |
+| Pauli S2, potential outermost (mine) | 5 / **34,472** / 14,148 / 8.95 / 910 | 3 / **11,488** / 3,756 / 9.42 / 324 |
+| Pauli S2, potential at the centre (mine) | 7 / 45,464 / 19,432 / 9.79 / 1,340 | 4 / 13,814 / 4,590 / 9.61 / 453 |
+| Pauli S4, potential outermost (mine) | 2 / 68,470 / 28,154 / 8.88 / 1,790 | 1 / 18,044 / 5,838 / 9.09 / 522 |
+| Pauli S4, potential at the centre (mine) | 2 / 64,340 / 27,428 / 8.17 / 1,904 | 1 / 16,506 / 5,480 / 8.06 / 561 |
+| Pauli S2, the kit's groups (merged) | 5 / 34,472 / 10,808 / 8.75 / 910 | 3 / 11,488 / 3,724 / 9.05 / 324 |
+| Pauli O4 (merged) | 1 / 31,860 / 9,992 / 9.60 / 910 | 1 / 17,190 / 5,460 / 9.57 / 522 |
+| Pauli BM4 (merged) | 1 / 38,466 / 12,060 / 8.77 / 1,086 | not run |
+| split S2, plain transform (mine) | 5 / 22,868 / 8,053 / 9.71 / 520 | 3 / 9,930 / 3,059 / 9.74 / 252 |
+| split S2, plain transform (merged) | 5 / 20,968 / 6,592 / 9.48 / 508 | 3 / 9,360 / 3,074 / 9.10 / 249 |
+| the same, error held to 0.8749 epsilon (mine) | 5 / 23,176 / 8,203 / 8.31 / 520 | not needed |
+| the same, error held to 0.8749 epsilon (merged) | 5 / 21,476 / 6,750 / 8.74 / 508 | not needed |
+| split O4, plain transform (merged) | 1 / 21,044 / 6,624 / 9.15 / 508 | 1 / 14,878 / 4,910 / 9.77 / 393 |
+| split S2, merged phases (mine, `fold`) | 5 / 14,532 / 6,208 / 9.66 / 380 | 3 / 7,106 / 2,573 / 9.25 / 207 |
+| split S2, merged phases (merged) | 5 / 14,532 / 3,820 / 9.76 / 380 | 3 / 7,106 / 1,886 / 8.39 / 207 |
+| split O4, merged phases (merged) | 1 / 13,968 / 3,716 / 9.70 / 380 | 1 / 11,018 / 2,752 / 9.65 / 327 |
+| split BM4, merged phases (merged) | 1 / 16,646 / 4,404 / 9.56 / 450 | not run |
+| split S4, merged phases (merged) | 2 / 28,294 / 7,402 / 9.66 / 730 | not run |
+| split S2, merged and paired (mine) | 5 / 9,056 / 5,940 / 9.66 / 380 | 3 / 5,828 / 2,730 / 8.83 / 207 |
+| split O4, merged and paired (mine) | 1 / 8,714 / 5,740 / 9.22 / 380 | not run |
 
-- **2 sites of 4 qubits meet all four thresholds,** C1 by a narrow margin: 32.2% against 30%, with the plain circuit's error the smaller of the two. The margin that matters comes with folding: 56.6% fewer T gates than the best Pauli-gadget formula, and 54.4% fewer when both sides pair their equal rotations.
-- **3 sites of 3 qubits fail C1.** With 8 kinetic strings a site there is little for a transform to replace.
-- **Formula choice is ranked too, by whole steps.** Second order at 4 and 3 steps beats the fourth-order O4 and BM4 at 1 step by 20% to 39% without pairing (lean against lean). On 3x3 the three-step circuit sits at 0.93 epsilon before synthesis, so its words need a precision of 1e-5: the rounding the issue warns of is still visible at 3 steps.
-- **T-depth is a second axis here.** Layering the sites (lean) gives the lowest T-depth, 4,106, and pairing the lowest T-count at a T-depth of 4,819, so the two would both sit on a frontier.
+**Fixed in advance and not:** the Suzuki circuits, the kit's S2, the plain and merged split circuits, and the fourth-order split formulas on P1 were in the list committed before measuring. The O4 and BM4 circuits over Pauli terms, O4 with the plain transform, and O4 on P2 were added after O4 had won on P1.
 
-### Outside the verdict: the paper's parameters at ten times the spectral time
+Against the thresholds, taking the lower T-count of the two tools as fixed in advance:
 
-t = 0.0048 on 2 sites of 4 qubits, a time chosen after the two fixed in advance had failed. Columns as above.
+| criterion | P1 | P2 |
+|---|---|---|
+| C3, steps of the cheapest Suzuki formula over Pauli terms, at least 3 | 5, holds | 3, holds |
+| steps of the cheapest Pauli-term circuit of any formula tried | 1 (O4, 7.6% cheaper) | 3 |
+| steps of the cheapest split-operator circuit, merged phases | 1 (O4, 3.9% cheaper) | 3 |
+| C1, plain split-operator circuit against that Suzuki formula, at least 30% | 37.7% fewer, holds | 18.5% fewer, fails |
+| the same with my plain circuit | 32.8% fewer | 13.6% fewer |
+| cheapest plain split circuit against the cheapest Pauli-term circuit, any formula | 34.2% fewer | 18.5% fewer |
+| C2, merged phases against the best circuit without, at least 5% | 30.7% fewer, holds | 24.1% fewer, holds |
+| pairing on top of merging | 37.7% fewer | 18.0% fewer |
+| cheapest merged circuit against the cheapest Pauli-term circuit | 56.2% fewer | 38.1% fewer |
+| C4, gates of 400,000 and dense ops, largest circuit | 178,210 and 1,904, holds | 46,751 and 561, holds |
 
-| method | paper 2x4, t = 0.0048 |
-|---|---|
-| Pauli S2, v-first | 3 / **20,812** / 8,434 / 9.45 / 546 |
-| Pauli S2, v-last | 4 / 24,408 / 10,350 / 8.90 / 744 |
-| Pauli S4, v-first | 2 / 75,560 / 31,078 / 9.65 / 1,790 |
-| split S2, plain | 3 / 14,200 / 5,065 / 9.50 / 324 |
-| split S2, plain, error held to the Pauli formula's (C1) | 3 / 14,296 / 5,089 / 9.18 / 324 |
-| split S2, fold | 3 / 8,892 / 3,786 / 9.78 / 240 |
-| split S2, paired | 3 / 5,584 / 3,615 / 9.74 / 240 |
-| Pauli S2 paired, v-first | 3 / 10,568 / 8,068 / 9.65 / 576 |
+- **C1 at equal error.** Both Pauli S2 circuits on P1 have 34,472 T, with errors of 0.8953 and 0.8750 epsilon. The plain split circuits came out with larger errors, so both were tuned again under 0.8749 epsilon; those are the circuits compared. On P2 the comparison fails without tightening, which could only add T gates.
+- **The two builders agree where they should.** With merged phases they give the same T-count on both instances, 14,532 and 7,106, from different code: mine passes the plain circuit through `research/kit/phases.py`, the merged spike lets each diagonal rotation wait. The plain circuits differ by 7% at one precision (22,836 and 21,240 T gates counted in the built circuits on P1 at 2.7e-5, not verified), a matter of how the transform's own phases are laid out. T-depth differs by layout too: the merged spike's layers give 3,820 where mine give 6,208.
+- **Pairing** works through `spikes/paired_rotations.py` in my builder and takes 38% off on P1 and 18% on P2. The merged spike's paired layer stops on both instances with no axis word within 5.6e-8, the failure its note reports for P2. The first round below found that pairing helps the Pauli-term formula as well; that was not run here.
+- **C4.** The dense ops are also inside the merged note's stricter 5,500 and 2,500.
+- **Why 3 times is not enough on P1.** One second-order step has an error of 0.939 epsilon at the rule's time; at 3 times that time, 5 steps have 0.745. O4 has the rotations of 5 second-order steps in its 1 step (300 after merging, for both) and its error there is 0.377 epsilon, so it can afford coarser words.
+- **Longer times on P1, with exact rotations only** (`steps P1 --time T`, no T-count). At t = 0.054: S2 9 steps and 516 rotations after merging, O4 2 steps and 570. At t = 0.081: S2 12 steps and 678, O4 3 steps and 840, S4 4 steps and 1,110, BM4 3 steps and 1,002.
 
-The same picture as the issue's digitization: 3 steps, the plain circuit 31.3% below the best Pauli-gadget formula once its error is held to that formula's (`--limit 0.9448`), folding 37.4% below plain, pairing 37.2% below that. With both sides paired the split circuit has 47.2% fewer T gates than the Pauli-gadget formula.
+## Second round: verdict
 
-### Ten qubits: 2 sites of 5 qubits
+**For the family time t = 0.027: the committed rule says go on P1, and the result does not support promoting it.** C1 to C4 hold together on P1, so by the verdict rule fixed above this is a go for the family time. But C3 was written for Suzuki formulas, and the cheapest circuit of each family on P1 is one step of O4. A task at this time would have its frontier set by a one-step circuit, which is the degenerate case the issue, the merged note and the brief of this pilot all wanted to rule out. P2 has 3 steps for every cheapest circuit and fails C1 at 18.5%.
 
-The issue's digitization at its spectral time, t = 0.0091. Only these three circuits were tuned at ten qubits, each in 80 to 180 seconds, and the dense ops are compared with the 5,800 of the ten-qubit families. Columns as above.
+**Not decided:** whether a longer family time is a go. Nothing was tuned beyond t = 0.027 on P1 and P2, and a time other than the spectral rule's is a maintainer's decision.
 
-| method | issue 2x5, t = 0.0091 |
-|---|---|
-| Pauli S2, v-first | 2 / 40,088 / 17,252 / 9.45 / 989 |
-| split S2, plain | 2 / 18,312 / 5,436 / 9.12 / 401 |
-| split S2, fold | 2 / 12,220 / 4,286 / 9.68 / 293 |
+**The qualification fixed in advance applies in part.** Merging phases is a pass the kit already has. Here the second idea, pairing, also clears 5% on its own, in my builder only.
 
-- **The transform wins without help at 5 qubits a site:** the plain circuit has 54.3% fewer T gates than this Pauli-gadget formula, and the folded one 69.5% fewer. The other Pauli-gadget formulas were not tuned; by their rotation counts with exact rotations (1,065 for S2 v-last at 3 steps, 1,755 and 1,850 for S4 at 1 step, against 773) none should come close.
-- **The time is degenerate again:** 2 steps. With the paper's parameters one step has an error of 0.009 epsilon at the rule's t = 0.00012.
+## First round, kept as a cross-check
 
-## What the pilot shows about the two method families
+Before the merged note existed, this pilot measured other instances: the same lattices and field grid with lambda = 32 and a momentum spacing of 2 pi / (N d_phi) ("paper"), and the digitization the issue quotes, m = lambda = 1 with a field spacing of sqrt(2 pi / N) ("issue"). The spread is 6,483.7 and 2,367.4 on the paper instances (t = 0.00048 and 0.0013 by the rule) and 115.3 and 69.1 on the issue's (t = 0.027 and 0.045); the builder reproduces the 82 and 51 terms and the two times the issue quotes. The judged cases were the paper instances at the rule's time and at t = 0.0014, the family time of that round. **Its verdict was a no-go:** one step is enough in all four, and the plain circuit never reaches 30%.
 
-- **The split-operator step is ranked only when the time is not degenerate,** and then mostly through what is done to the transform. Per kinetic exponential of a 4-qubit site the plain circuit has 28 synthesised rotations and 18 T gates; after folding, 12 and 6. Folding removes every single-qubit phase: those of a transform cancel against its inverse across the momentum phase or across the potential, and the layer that makes the transform symmetric turns what is left at the two ends of the circuit into Clifford gates. That is specific to this structure, but it is a pass the kit already has, so by the qualification fixed above it shows slack in the plain circuit more than a new family.
-- **The dense diagonal phase was not tested as a family.** The potential is 30 Z strings at 2x4 (7 a site and 16 on the link) and 27 at 3x3, one rotation each, and no way was found to resynthesise it as a whole without ancillas: the on-site strings have distinct angles, and the link's 16 angles are powers of two times one angle, which suits Hamming-weight phasing or an adder but not a shorter list of rotations. Pairing takes the equal angles of mirrored link strings and of the two sites, which is the idea the chain families already rank.
-- **The advantage should grow with the qubits of a site.** The kinetic term has 8, 26 and 80 Pauli strings a site at 3, 4 and 5 qubits; the folded transform and momentum phase have 5, 12 and 22 synthesised rotations.
+Verified T-counts, no ancilla. T-depth, error and dense ops of each, and the other circuits of that round, are in `spikes/bosonic_phi4_results.txt`. "Best Pauli" is the cheapest of S2 and S4 in two orders of the groups.
 
-## Verdict
+| case | steps | best Pauli | split, plain | split, folded | folded and paired | plain against Pauli |
+|---|---:|---:|---:|---:|---:|---|
+| paper 2x4, t = 0.00048 (rule) | 1 | 3,798 | 5,384 | 3,884 | 2,380 | 41.8% more |
+| paper 2x4, t = 0.0014 (fixed in advance) | 1 | 7,576 | 5,392 | 3,768 | 2,384 | 28.8% fewer |
+| paper 3x3, t = 0.0013 (rule) | 1 | 3,274 | 4,058 | 3,124 | 2,556 | 23.9% more |
+| paper 3x3, t = 0.0014 (fixed in advance) | 1 | 3,196 | 3,916 | 3,016 | 2,470 | 22.5% more |
+| issue 2x4, t = 0.027 (rule) | 4 | 27,166 | 18,416 | 11,798 | 7,342 | 32.2% fewer |
+| issue 3x3, t = 0.045 (rule) | 3 | 12,526 | 10,272 | 7,660 | 6,446 | 18.0% fewer |
+| paper 2x4, t = 0.0048 (not fixed in advance) | 3 | 20,812 | 14,296 | 8,892 | 5,584 | 31.3% fewer |
+| issue 2x5, t = 0.0091 (rule; one Pauli formula tuned) | 2 | 40,088 | 18,312 | 12,220 | not run | 54.3% fewer |
 
-**No-go for the task as fixed before measuring:** lattice phi^4 with the parameters of arXiv:2312.11637 at the spectral rule's time, or at 3 times the 8-qubit time, on either instance. C3 and C1 fail on both instances at both times; C2 holds through pairing and C4 holds.
+**Does it agree with the merged note?** No figure can be compared one to one, because no Hamiltonian is shared: the merged note's spectral-rule figures on P1 and P2 are its own, and I did not measure them again. On P1 and P2 my builder gives its terms, its spreads (347.1 and 200.7), its times and its error of one second-order step on P1 (0.939 epsilon). In kind the two rounds agree on every point they share:
 
-| criterion | paper 2x4, rule | paper 2x4, t = 0.0014 | paper 3x3, rule | paper 3x3, t = 0.0014 | issue 2x4 (not judged) | issue 3x3 (not judged) |
-|---|---|---|---|---|---|---|
-| C1, at least 30% fewer T | no (41.8% more) | no (28.8%) | no (23.9% more) | no (22.5% more) | 32.2% | 18.0% |
-| C2, at least 5% more | pairing only | yes, both | pairing only | yes, both | both | both |
-| C3, at least 3 steps | no (1) | no (1) | no (1) | no (1) | 4 | 3 |
-| C4, fits | yes | yes | yes | yes | yes | yes |
-
-**Not decided:** whether a phi^4 task with another instance or time is a go. The measurements outside the verdict say it could be, on 2 sites of 4 qubits; they do not decide it, because the instance and the time were looked for after the criteria had failed.
+- **Where one or two steps are enough, the plain transform does not reach 30%.** The merged note has 25% and 18% fewer. Mine has 29% fewer to 42% more: at lambda = 32 the rule's time is 19 times shorter, and the Pauli rotations of the kinetic term then fall below the precision and cost nothing (56 of 134 at t = 0.00048, counted once by hand), while a transform costs the same at any step.
+- **Merging the phases takes a further quarter to a third off,** 23% to 37% below plain here, 23% and 30% in the merged note.
+- **Split-operator and Pauli-term formulas have the same formula error,** to within 0.003 epsilon: the kinetic strings of a site that do not commute do not show.
+- **The 3-qubit sites never reach 30%,** in either note, at any time.
+- **One thing only the first round shows:** the degeneracy is a matter of coupling and cutoff. With the issue's narrower grid the rule's own time leaves 4 and 3 second-order steps, and 2 sites of 4 qubits then pass C1 at 32.2%; with lambda = 32 even 3 times the rule leaves 1.
 
 ## Improvements this suggests
 
-- **Fix the instance on physical grounds, then the time.** The paper's lambda = 32 with a grid chosen for lambda = 0 puts most of the register where the quartic term is in the thousands. A second pilot should take either a weaker coupling from a source, or the paper's coupling with a smaller phi_max chosen for it (the paper says such a scan is possible and cites Klco and Savage for it), and state why before measuring.
-- **A time rule for bosonic registers.** The full-space spectral rule measures the truncation, not the model. Two candidates, both new conventions that a maintainer has to accept: a fixed multiple of the rule, as the chain families use (10 times gives 3 to 4 second-order steps here), or the rule on the low-energy states the digitization is meant to resolve. For scale, pi over the lowest gap is about 1.7 on the paper's 2x4 instance, some 3,600 times its spectral time. Second order already takes 8 steps at 30 times the rule, so by extrapolation, not by measurement, that time is far beyond the 400,000-gate cap.
-- **Keep 8 qubits as 2 sites of 4, drop 3 sites of 3.** At 3 qubits a site the transform has almost nothing to replace and the paper's grid does not resolve the model.
-- **State in the task text that the plain transform is not the baseline to beat.** If the task is promoted, seed it with the folded circuit (`split --variant fold`) and the paired one, so that the first entries start from 11,798 and 7,342 T and not from a circuit a compiler pass halves.
-- **Ancillas for the diagonal phase.** 8 qubits leave 4 ancillas. Hamming-weight phasing of the link's equal angles, or an adder that turns the link's 16 rotations into fewer, is the test of the diagonal-phase family that this pilot did not make.
+- **Word the step criterion on the cheapest circuit of any formula.** My C3 named Suzuki formulas and so passed on P1 while O4 won in one step. The merged note's wording, the cheapest tuned circuit of each family, is the right one, and O4 and BM4 belong in the set.
+- **A longer family time for a retry, fixed before measuring.** 9 times the spectral rule's time of P1, t = 0.081, is the shortest of the three times looked at where every formula needs at least 3 steps with exact rotations. The chain families' factor of about 3 does not carry over to this model.
+- **Or an error rule over low-energy states.** Not tried here. For scale, on the lambda = 32 instance pi over the lowest gap is about 3,600 times the spectral rule's time.
+- **Keep 2 sites of 4 qubits, drop 3 sites of 3.** With 8 kinetic strings a site there is little for a transform to replace: C1 fails there in both notes at every time.
+- **Seed the task with the merged circuit, not the plain one,** so that entries do not start from a circuit a compiler pass shortens by 30%.
+- **Do not take lambda = 32 on this grid.** The quartic term at the edge of the register is 3,168 a site at 4 qubits against a kinetic term of at most 5.0, and the task measures the truncation.
 
 ## What this does not show
 
-- **Only two times were fixed in advance,** and both failed C3 on the paper's parameters. Everything at t = 0.0048, at ten qubits and on the issue's digitization is exploratory.
-- **The tuner is coarse.** `baselines.tune_suzuki` bisects the precision in 5 rounds, so two circuits with the same rotations differ by up to 5% (fold and lean on 3x3: 7,660 and 8,026). The 32.2% and 31.3% margins of C1 are inside that noise of the 30% threshold; the 54% to 57% margins after folding are not.
-- **One grouping of the kinetic strings** (greedy commuting groups, 5 at 4 qubits a site) and two orders of the groups. No fitted or reordered Pauli-gadget formula, no parity or sharing ancillas, no optimised splitting beyond O4 and BM4.
-- **No ancilla circuit at all,** so the cells with 1 to 4 ancillas are unknown.
-- **The 3-mode grid vibrational instance the issue also names was skipped.**
-- **No cap was calibrated,** and nothing was written under `submissions/` or `suite/`.
-- **The paper gives no instance of several sites.** The open chain, the sizes and the reading of the momentum spacing are mine, as the digitization section says.
+- **One family time,** fixed in advance, on two instances. The step counts at 0.054 and 0.081 are with exact rotations and no circuit was tuned there.
+- **The margins by which O4 wins on P1, 3.9% and 7.6%, are of the size of the tuners' scatter:** my tuner gave 7,660 and 8,026 T for two layouts of one set of rotations in the first round. So "one step is cheapest" may be a tie. A tie between 1 step and 5 is still the degenerate case.
+- **The repository's baseline variants were not run at t = 0.027** (parity, multirate and the others of `baselines.tune`); the Pauli-term reference is second- and fourth-order Suzuki through `baselines.tune_suzuki`, and the kit's S2, O4 and BM4.
+- **No ancilla circuit,** no pairing in the Pauli-term formula at this time, and BM4 and S4 only on P1.
+- **No cap was calibrated,** and nothing was written under `submissions/` or `suite/`. The 3-mode vibrational instance the issue also names was not built.
+- **The first round's cases at t = 0.0048, at ten qubits and on the issue's digitization were exploratory:** their times and instances were not fixed in advance.
 
 ## What is still to run
 
-STILL_TO_RUN
+Each command is `uv run --frozen python` followed by the line. None was launched: the first is over the budget of ten minutes a command, and the others need a time fixed in a note first.
+
+- **The baseline variants at the family time:** `spikes/bosonic_task.py baselines --name P1 --time 0.027`, and the same for P2. At the rule's time, with 1 step, the merged pilot's saved runs took 94 to 1,442 seconds a variant.
+- **A longer time, after fixing it:** `spikes/bosonic_task.py tune --name P1 --family pauli --formula S2 --time 0.081`, the same with `--formula O4`, then `--family split` with and without `--merge` for S2 and O4. Estimated from 12 steps against 5: about 220,000 gates for the Pauli-term circuit, inside the cap.
+- **Pairing in the Pauli-term formula:** `spikes/bosonic_phi4.py pauli P1 --order 2 --grouping v-first --paired --time 0.027`. Below a precision of 3e-5 the pairing search takes minutes a circuit.
