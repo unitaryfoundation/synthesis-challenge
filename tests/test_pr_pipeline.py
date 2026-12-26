@@ -437,6 +437,54 @@ def test_calibrate_caps_workflow_runs_on_pinned_runner():
     # The step propagates the script's exit status after writing the summary.
     assert 'exit "$rc"' in wf
     assert "actions/upload-artifact@" in wf
+    # Three calibrations in one dispatch, each kept under its own name, and no concurrency
+    # group, whose waiting run a newer dispatch would cancel.
+    assert "run: [1, 2, 3]" in wf
+    assert "fail-fast: false" in wf
+    assert "name: caps-run-${{ matrix.run }}" in wf
+    assert "concurrency:" not in wf
+    assert "calibration/slowest_caps.py" in wf
+
+
+def _caps_run(dense_cap, worst_s, work_cap, family_s, runner="r"):
+    return {"budget_seconds": 60.0, "family_budget_seconds": 480.0, "bound_budget_seconds": 300.0,
+            "pinned_runner": True, "runner": runner, "family_worst_case_s": {"fam": family_s},
+            "bound_rows": [{"task": "big", "draft_work_cap": 100, "work_cap_within_budget": work_cap,
+                            "seconds_at_draft_cap": 10.0 + worst_s, "draft_work_cap_fits": work_cap >= 100}],
+            "rows": [{"task": "t", "ancillas": 0, "gate_cap_without_dense_cap": 10 * dense_cap,
+                      "dense_op_cap_with_draft_gate_cap": dense_cap, "draft_dense_op_cap": 500,
+                      "draft_dense_op_cap_fits": dense_cap >= 500, "worst_case_s_at_draft_caps": worst_s}]}
+
+
+def test_slowest_caps_keeps_the_slowest_run_per_task(tmp_path, capsys):
+    sys.path.insert(0, str(ROOT / "calibration"))
+    import slowest_caps
+
+    paths = []
+    for i, args in enumerate([(700, 40.0, 150, 300.0), (600, 50.0, 120, 350.0), (650, 45.0, 140, 320.0)]):
+        paths.append(tmp_path / f"caps-run-{i}.json")
+        paths[-1].write_text(json.dumps(_caps_run(*args, runner=f"r{i}")))
+    out, summary = tmp_path / "slowest.json", tmp_path / "summary.md"
+    assert slowest_caps.main([*map(str, paths), "--out", str(out), "--summary", str(summary)]) == 0
+    result = json.loads(out.read_text())
+    assert result["runs"] == 3 and result["pinned_runner"] and result["runners"] == ["r0", "r1", "r2"]
+    (row,) = result["rows"]
+    assert row["dense_op_cap_with_draft_gate_cap"] == 600 and row["gate_cap_without_dense_cap"] == 6000
+    assert row["worst_case_s_at_draft_caps"] == 50.0 and row["runs"] == 3
+    (bound,) = result["bound_rows"]
+    assert bound["work_cap_within_budget"] == 120 and bound["seconds_at_draft_cap"] == 60.0
+    assert result["family_worst_case_s"] == {"fam": 350.0}
+    assert "| t | 0 | 3 | 6000 | 600 | 500 | yes | 50.0 |" in summary.read_text()
+
+    # A draft cap that fits in two runs but not in the slowest one fails the job.
+    paths[1].write_text(json.dumps(_caps_run(450, 50.0, 120, 350.0)))
+    assert slowest_caps.main(list(map(str, paths))) == 1
+    assert "::error::t (0 ancillas)" in capsys.readouterr().out
+
+    # A run that wrote no caps.json is skipped with a warning; none at all is an error.
+    assert slowest_caps.main([str(paths[0]), str(tmp_path / "missing.json")]) == 0
+    assert "::warning::" in capsys.readouterr().out
+    assert slowest_caps.main([str(tmp_path / "missing.json")]) == 1
 
 
 @pytest.mark.parametrize("bad_hash", [5, None, ["a"], {"sha": "x"}, "abc", "A" * 64])

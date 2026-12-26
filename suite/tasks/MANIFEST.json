@@ -234,7 +234,7 @@
    "epsilon": 0.001
   },
   "molecular-evolution.h4-chain-8q-uncontrolled-t0.62-eps1e-3-mixed": {
-   "sha256": "5b61240727c93d1ecb5f5c71ac1c4de07574bddef4e8d07aa9e39eb98e579e2c",
+   "sha256": "adfadbfe2b32efdf70ef6656e17e83589e8cff8cc6ddec5622dcc221529140f8",
    "track": "molecular-evolution",
    "role": "scored",
    "target_qubits": 8,

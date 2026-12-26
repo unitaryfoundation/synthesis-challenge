@@ -255,16 +255,49 @@ def _load_gates(path, *, qasm, rotations=False):
         sys.exit(f"{path} is not valid JSON: {e}")
 
 
+def _load_task_or_exit(task_id):
+    try:
+        return verify.load_task(task_id)
+    except ValueError as exc:
+        sys.exit(f"{exc} (see `synth.py tasks`)")
+
+
+def _gate_qubits(g):
+    """The qubits of one gate: an RZ carries an angle and a MIX its words after the qubit."""
+    return g[1:2] if g[0] in ("RZ", "MIX") else g[1:]
+
+
+def _gate_list_problem(gates, n_max):
+    """Why a gate list lacks the shape [[name, qubit, ...], ...] on qubits below n_max, or None.
+    Names and arities are left to dumps_circuit."""
+    if not isinstance(gates, list):
+        return f'expected a list of gates like [["H", 0], ["CNOT", 0, 1]], not {type(gates).__name__}'
+    for i, g in enumerate(gates):
+        if not (isinstance(g, list) and len(g) > 1 and isinstance(g[0], str)):
+            return f'gate {i} is {g!r}, expected a name and its qubits like ["CNOT", 0, 1]'
+        qubits = _gate_qubits(g)
+        if not all(isinstance(q, int) and not isinstance(q, bool) and q >= 0 for q in qubits):
+            return f"gate {i} is {g!r}, expected its qubits as integers from 0"
+        if max(qubits) >= n_max:
+            return f"gate {i} is {g!r}, but the task allows qubits 0 to {n_max - 1} (its target qubits plus max_ancillas)"
+    return None
+
+
 def _circuit_text(task, gates, qasm_qubits):
+    problem = _gate_list_problem(gates, task["target_qubits"] + task["max_ancillas"])
+    if problem:
+        sys.exit(f"malformed gate list for {task['id']}: {problem}")
     gate_set = verify.task_gate_set(task)
-    if gate_set == verify.CLIFFORD_T and any(isinstance(g, list) and g[:1] == ["RZ"] for g in gates):
+    if gate_set == verify.CLIFFORD_T and any(g[0] == "RZ" for g in gates):
         sys.exit(f"{task['id']} takes Clifford+T gates only: synthesize the RZ gates first "
                  "(`check-rz` measures the error of the circuit before that)")
-    if not task.get("mixtures") and any(isinstance(g, list) and g[:1] == ["MIX"] for g in gates):
+    if not task.get("mixtures") and any(g[0] == "MIX" for g in gates):
         sys.exit(f"{task['id']} does not admit mixtures: only the tasks with \"mixtures\": true take a MIX gate")
-    n_qubits = (1 + max(q for g in gates for q in (g[1:2] if g[0] in ("RZ", "MIX") else g[1:])) if gates
-                else task["target_qubits"])
-    return verify.dumps_circuit(task["id"], max(n_qubits, qasm_qubits, task["target_qubits"]), gates, gate_set)
+    n_qubits = 1 + max(q for g in gates for q in _gate_qubits(g)) if gates else task["target_qubits"]
+    try:
+        return verify.dumps_circuit(task["id"], max(n_qubits, qasm_qubits, task["target_qubits"]), gates, gate_set)
+    except ValueError as exc:
+        sys.exit(f"invalid circuit for {task['id']}: {exc}")
 
 
 def _member_paths(family, given):
@@ -375,7 +408,7 @@ def _family_frontier(family_id, as_json):
 def cmd_frontier(args):
     if args.task_id in _family_ids():
         return _family_frontier(args.task_id, args.json)
-    task, _ = verify.load_task(args.task_id)
+    task, _ = _load_task_or_exit(args.task_id)
     ents = _scan_task_entries(ROOT, task_id=task["id"]).get(task["id"], [])
     fr = frontier.board_order(frontier.pareto_frontier(ents))
     cells = frontier.cell_frontiers(ents, task["max_ancillas"])
@@ -482,7 +515,7 @@ def cmd_targets(args):
     suite = verify.load_suite()
     if args.task_id in _family_ids():
         sys.exit("targets covers single tasks only; `frontier` shows a family's entries at each size")
-    wanted = [verify.load_task(args.task_id)[0]["id"]] if args.task_id else [t["id"] for t in suite["tasks"]]
+    wanted = [_load_task_or_exit(args.task_id)[0]["id"]] if args.task_id else [t["id"] for t in suite["tasks"]]
     by_task = _scan_task_entries(ROOT, task_id=args.task_id)
     result = []
     for tid in wanted:
@@ -1069,7 +1102,7 @@ def cmd_new(args):
         track, task_ids = family["track"], [m["task_id"] for m in family["members"]]
         artifact = verify.family_artifact({n: verify.sha256_bytes(t.encode("ascii")) for n, t in texts.items()})
     else:
-        task, _ = verify.load_task(args.task_id)
+        task, _ = _load_task_or_exit(args.task_id)
         if (task.get("check") == "bound") != bool(args.formula):
             sys.exit(f"{args.task_id} is " + ("checked by a bound: give its formula with --formula"
                                               if not args.formula else "not checked by a bound: give a circuit"))

@@ -3,7 +3,7 @@
  "suite_version": "0.9.0",
  "track": "molecular-evolution",
  "role": "scored",
- "description": "Mixed-unitary variant of molecular-evolution.h4-chain-8q-uncontrolled-t0.62-eps1e-3: the same Hamiltonian, time, epsilon and caps, and a run or a term may hold a mixture of Clifford+T words, one drawn afresh and independently on every use. The figures are for the averaged channel, checked within epsilon in half the diamond norm; one fixed draw has no guarantee. Linear H4 chain (spacing 1.0 A), STO-3G, all 4 orbitals active, Jordan-Wigner, uncontrolled e^{-iHt}.",
+ "description": "Mixed-unitary variant of molecular-evolution.h4-chain-8q-uncontrolled-t0.62-eps1e-3: the same Hamiltonian, time, epsilon, ancilla cap and gate cap, a dense-op cap of its own (5,480, calibrated for circuits with mixtures, against 6,000), and a run or a term may hold a mixture of Clifford+T words, one drawn afresh and independently on every use. The figures are for the averaged channel, checked within epsilon in half the diamond norm; one fixed draw has no guarantee. Linear H4 chain (spacing 1.0 A), STO-3G, all 4 orbitals active, Jordan-Wigner, uncontrolled e^{-iHt}.",
  "scenario": "Mixed-unitary synthesis (arXiv:2203.10064, Problem 3.11; the mixing lemma of arXiv:1612.01011 and arXiv:1612.02689) on the scenario of molecular-evolution.h4-chain-8q-uncontrolled-t0.62-eps1e-3: One block of a Trotterized ground-state energy estimate (phase estimation, or a Krylov or filter method) for the linear H4 chain at 1.0 A, a moderately correlated test system (FCI - HF about 68 mHa). With t = pi / (lambda_max - lambda_min), epsilon / t is about 1.6 mHa, chemical accuracy.",
  "model": "h4_chain_sto3g_jw",
  "hamiltonian_source": {

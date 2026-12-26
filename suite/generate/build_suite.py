@@ -22,8 +22,10 @@ records in suite.json as tasks_manifest_sha256.
 
 A task with "mixtures": true admits mixed-unitary synthesis (verify/mixtures.py).
 It is a variant of the task named by its "mixed_variant_of": the same model, size,
-control, time and caps, under its own id, which is that task's id with "-mixed"
-added, so that its entries rank on a frontier of their own.
+control, time and ancilla cap, under its own id, which is that task's id with
+"-mixed" added, so that its entries rank on a frontier of their own. Its gate,
+term and work caps are its parent's so far, but its dense-op cap is calibrated
+for circuits with mixtures and can be lower: H4-mixed's is 5,480 against 6,000.
 """
 
 import hashlib
