@@ -511,9 +511,20 @@ def published_check(h, g):
     return out
 
 
+def plain(x):
+    """JSON-ready: string keys, Python numbers."""
+    if isinstance(x, dict):
+        return {str(k): plain(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [plain(v) for v in x]
+    if isinstance(x, np.generic):
+        return x.item()
+    return x
+
+
 def save(key, value):
     data = json.loads(RESULTS.read_text()) if RESULTS.exists() else {}
-    data[key] = value
+    data[key] = plain(value)
     RESULTS.write_text(json.dumps(data, indent=1, sort_keys=True, default=float) + "\n")
 
 
