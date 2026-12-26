@@ -340,3 +340,43 @@ phi4-3x3 t=0.013 split S2: steps=4 error/eps=0.652 rotations plain=267 fold=195 
 phi4-3x3 t=0.013 split S4: steps=2 error/eps=0.595 rotations plain=627 fold=447 lean=447
 phi4-3x3 t=0.013 split O4: steps=2 error/eps=0.166 rotations plain=627 fold=447 lean=447
 phi4-3x3 t=0.013 split BM4: steps=2 error/eps=0.080 rotations plain=747 fold=531 lean=531
+
+# Outside the two times fixed in advance: the paper's 2x4 instance at ten times its spectral time, and step counts at ten qubits, 2026-12-26.
+CMD pauli phi4-2x4 --order 2 --grouping v-first --time 0.0048
+    steps=3: precision=1.981e-05 T=20812 D=8434 trotter/eps=0.789
+    steps=4: precision=2.709e-05 T=24094 D=9590 trotter/eps=0.364
+  RESULT phi4-2x4 pauli v-first S2 t=0.0048 steps=3 precision=1.981e-05 ancillas=0 T=20812 Tdepth=8434 gates=54326 error=9.4482e-04 dense=546 (reference cap 8000) passed=True (15 s)
+CMD pauli phi4-2x4 --order 2 --grouping v-last --time 0.0048
+    steps=4: precision=2.166e-05 T=24408 D=10350 trotter/eps=0.686
+    steps=5: precision=1.890e-05 T=31110 D=13166 trotter/eps=0.427
+  RESULT phi4-2x4 pauli v-last S2 t=0.0048 steps=4 precision=2.166e-05 ancillas=0 T=24408 Tdepth=10350 gates=64028 error=8.9031e-04 dense=744 (reference cap 8000) passed=True (14 s)
+CMD split phi4-2x4 --variant plain --formula S2 --time 0.0048
+    steps=3: precision=2.758e-05 T=14200 D=5065 trotter/eps=0.789
+    steps=4: precision=2.669e-05 T=18526 D=6570 trotter/eps=0.364
+  RESULT phi4-2x4 split plain S2 t=0.0048 steps=3 precision=2.758e-05 ancillas=0 T=14200 Tdepth=5065 gates=36196 error=9.5022e-04 dense=324 (reference cap 8000) passed=True (9 s)
+CMD split phi4-2x4 --variant fold --formula S2 --time 0.0048
+    steps=3: precision=4.847e-05 T=8892 D=3786 trotter/eps=0.789
+    steps=4: precision=4.351e-05 T=11476 D=4914 trotter/eps=0.364
+  RESULT phi4-2x4 split fold S2 t=0.0048 steps=3 precision=4.847e-05 ancillas=0 T=8892 Tdepth=3786 gates=23030 error=9.7807e-04 dense=240 (reference cap 8000) passed=True (9 s)
+CMD split phi4-2x4 --variant paired --formula S2 --time 0.0048
+    steps=3: precision=6.074e-05 T=5584 D=3615 trotter/eps=0.789
+    steps=4: precision=5.969e-05 T=7166 D=4719 trotter/eps=0.364
+  RESULT phi4-2x4 split paired S2 t=0.0048 steps=3 precision=6.074e-05 ancillas=0 T=5584 Tdepth=3615 gates=16204 error=9.7414e-04 dense=240 (reference cap 8000) passed=True (67 s)
+CMD steps issue-2x5
+issue-2x5 t=0.0091 pauli v-first S2: steps=2 error/eps=0.826 rotations=773
+issue-2x5 t=0.0091 pauli v-first S4: steps=1 error/eps=0.016 rotations=1850
+issue-2x5 t=0.0091 pauli v-last S2: steps=3 error/eps=0.702 rotations=1065
+issue-2x5 t=0.0091 pauli v-last S4: steps=1 error/eps=0.028 rotations=1755
+issue-2x5 t=0.0091 split S2: steps=2 error/eps=0.823 rotations plain=373 fold=253 lean=253
+issue-2x5 t=0.0091 split S4: steps=1 error/eps=0.016 rotations plain=850 fold=550 lean=550
+issue-2x5 t=0.0091 split O4: steps=1 error/eps=0.004 rotations plain=850 fold=550 lean=550
+issue-2x5 t=0.0091 split BM4: steps=1 error/eps=0.002 rotations plain=1009 fold=649 lean=649
+CMD steps phi4-2x5
+phi4-2x5 t=0.00012 pauli v-first S2: steps=1 error/eps=0.009 rotations=414
+phi4-2x5 t=0.00012 pauli v-first S4: steps=1 error/eps=0.000 rotations=1850
+phi4-2x5 t=0.00012 pauli v-last S2: steps=1 error/eps=0.017 rotations=375
+phi4-2x5 t=0.00012 pauli v-last S4: steps=1 error/eps=0.000 rotations=1755
+phi4-2x5 t=0.00012 split S2: steps=1 error/eps=0.009 rotations plain=214 fold=154 lean=154
+phi4-2x5 t=0.00012 split S4: steps=1 error/eps=0.000 rotations plain=850 fold=550 lean=550
+phi4-2x5 t=0.00012 split O4: steps=1 error/eps=0.000 rotations plain=850 fold=550 lean=550
+phi4-2x5 t=0.00012 split BM4: steps=1 error/eps=0.000 rotations plain=1009 fold=649 lean=649

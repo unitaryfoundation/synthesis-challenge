@@ -56,7 +56,7 @@ from kit import formulas, phases  # noqa: E402
 
 EPSILON = 1e-3
 # The dense-op caps fieldnotes/2026-12-23-v03-hamiltonian-candidates.md compares with, without ancillas.
-REFERENCE_CAP = {8: 8000, 9: 5800}
+REFERENCE_CAP = {8: 8000, 9: 5800, 10: 5800}
 VARIANTS = ("plain", "fold", "lean", "paired")
 
 
