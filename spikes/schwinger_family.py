@@ -3,6 +3,7 @@
     uv run --frozen --group dev python spikes/schwinger_family.py check
     uv run --frozen --group dev python spikes/schwinger_family.py census [--time 0.38]
     uv run --frozen --group dev python spikes/schwinger_family.py steps --size 8 10 --time 0.38 1 2
+    uv run --frozen --group dev python spikes/schwinger_family.py two-rate --size 8 --formula 4 o4 --time 0.38 1.4
     uv run --frozen --group dev python spikes/schwinger_family.py orders --size 8 [--formula 4] [--time 0.38]
     uv run --frozen --group dev python spikes/schwinger_family.py tune --size 8 --formula 4 --layout parallel
         [--grouping even-odd-diagonal] [--ancillas 0] [--time 0.38] [--steps 1]
@@ -24,6 +25,7 @@ verify.verify_circuit. The task dicts exist only in memory, with the caps of the
 - census:  terms, spectrum, the time by the spectral rule, and the distinct angles of a step for this
            family and the two chain families.
 - steps:   an estimate, with exact rotations and no circuit: the fewest steps of each formula at a time.
+- two-rate: an estimate outside the note's criteria: the small ZZ couplings applied once a step.
 - orders:  the order of the three groups for each formula, by the estimate the note fixes. Stored.
 - tune:    one tuned and verified baseline. Stored in schwinger_family_results.json next to this file.
 - rebuild: a stored baseline built again from its recipe and verified again.
@@ -420,6 +422,41 @@ def steps_estimate(sizes, times, formulas, log=print):
             f"{error / EPS:.3f}); by order: {sorted({s for s, _, _ in found})}")
 
 
+def two_rate_schedule(t, steps, formula):
+    """[group, time] over (even hops, odd hops, Z, ZZ): the ZZ couplings once a step, in second order, around `formula`."""
+    dt, seq = t / steps, []
+    for _ in range(steps):
+        for k, x in [[3, dt / 2], *baselines.suzuki_schedule(3, dt, 1, formula), [3, dt / 2]]:
+            if seq and seq[-1][0] == k:
+                seq[-1][1] += x
+            else:
+                seq.append([k, x])
+    return seq
+
+
+def two_rate(sizes, times, formulas, log=print):
+    """An estimate outside the note's criteria: would applying the small ZZ couplings less often save rotations?
+
+    Fewest steps with exact rotations, and rotations, for the two-rate schedule against the plain formula in the
+    baseline order. No circuit is built.
+    """
+    for t, size, formula in itertools.product(times, sizes, formulas):
+        task = family_task(size, t)
+        even, odd, diagonal = groups_of(task, "even-odd-diagonal")
+        groups = [even, odd, [x for x in diagonal if x[0].count("Z") == 1], [x for x in diagonal if x[0].count("Z") == 2]]
+        plain_steps, plain_error = least_steps(task, [even, odd, diagonal], formula)
+        plain = rotations([even, odd, diagonal], t, formula, plain_steps)
+        for steps in range(1, 65):
+            seq = two_rate_schedule(t, steps, formula)
+            with mock.patch.object(baselines, "suzuki_schedule", lambda *a, seq=seq: seq):
+                error = formula_error(task, groups, formula, steps)
+            if error <= baselines.MAX_ERROR_OVER_EPSILON * EPS:
+                break
+        rots = sum(len(groups[k]) for k, _ in seq)
+        log(f"t = {t:g}, {size} qubits, {formula}: two-rate {steps} steps, {rots} rotations, error/eps "
+            f"{error / EPS:.3f}; plain {plain_steps} steps, {plain} rotations, error/eps {plain_error / EPS:.3f}")
+
+
 def chain_entry(path, suite=None):
     """A committed family baseline: its figures at each size, counted by the verifier without simulating, and its recipe."""
     entry = verify.structural_family_entry(path, suite or verify.load_suite())
@@ -566,7 +603,8 @@ def _formula(text):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["check", "census", "steps", "orders", "tune", "rebuild", "chains", "report"])
+    ap.add_argument("command", choices=["check", "census", "steps", "two-rate", "orders", "tune", "rebuild", "chains",
+                                        "report"])
     ap.add_argument("keys", nargs="*", help="rebuild: keys of stored rows")
     ap.add_argument("--size", type=int, nargs="+", default=list(SIZES), choices=SIZES)
     ap.add_argument("--formula", nargs="+", default=[str(f) for f in FORMULAS])
@@ -582,7 +620,9 @@ def main():
     elif a.command == "census":
         census(a.time[0])
     elif a.command == "steps":
-        steps_estimate(a.size, a.time, [f for f in formulas if f != 2])
+        steps_estimate(a.size, a.time, formulas)
+    elif a.command == "two-rate":
+        two_rate(a.size, a.time, formulas)
     elif a.command == "orders":
         for t, size, grouping, formula in itertools.product(a.time, a.size, a.grouping, formulas):
             best, rows = choose_order(size, grouping, formula, t)
