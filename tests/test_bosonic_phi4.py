@@ -32,9 +32,9 @@ def distance(u, v):
 
 def dense_hamiltonian(name):
     """H from the matrices of one site, without any Pauli string, traceless."""
-    sites, nq, m, lam, d_phi = pilot.MODELS[name]
+    sites, nq, m, lam, d_phi, d_pi = pilot.parameters(name)
     size = 1 << nq
-    phi, kinetic = np.diag(pilot.field_values(nq, d_phi)), pilot.kinetic_matrix(nq, d_phi)
+    phi, kinetic = np.diag(pilot.field_values(nq, d_phi)), pilot.kinetic_matrix(nq, d_pi)
 
     def at(site, matrix):
         return np.kron(np.kron(np.eye(size ** site), matrix), np.eye(size ** (sites - site - 1)))
@@ -54,12 +54,15 @@ def test_the_paper_spacing():
 @pytest.mark.parametrize("nq", (2, 3, 4))
 def test_the_fourier_transform_is_unitary_and_the_momentum_is_hermitian(nq):
     ft, d_phi = pilot.fourier(nq), pilot.paper_spacing(nq)
+    d_pi = pilot.unitary_momentum_spacing(nq, d_phi)
     assert np.allclose(ft @ ft.conj().T, np.eye(1 << nq))
-    momentum = (ft * pilot.momentum_values(nq, d_phi)) @ ft.conj().T
+    momentum = (ft * pilot.momentum_values(nq, d_pi)) @ ft.conj().T
     assert np.allclose(momentum, momentum.conj().T)
-    assert np.allclose(0.5 * momentum @ momentum, pilot.kinetic_matrix(nq, d_phi))
-    # The largest momentum is (pi / d_phi)(N - 1)/N, as Klco and Savage state.
-    assert pilot.momentum_values(nq, d_phi)[-1] == pytest.approx(math.pi / d_phi * (1 - 2.0 ** -nq))
+    assert np.allclose(0.5 * momentum @ momentum, pilot.kinetic_matrix(nq, d_pi))
+    # The largest momentum is (pi / d_phi)(N - 1)/N, as Klco and Savage state, or pi / d_phi as the paper prints it.
+    assert pilot.momentum_values(nq, d_pi)[-1] == pytest.approx(math.pi / d_phi * (1 - 2.0 ** -nq))
+    printed = pilot.printed_momentum_spacing(nq, d_phi)
+    assert pilot.momentum_values(nq, printed)[-1] == pytest.approx(math.pi / d_phi)
 
 
 @pytest.mark.parametrize("nq", (2, 3, 4))
@@ -69,7 +72,7 @@ def test_the_field_is_its_z_strings(nq):
     assert np.allclose(np.diag(hamiltonian_matrix(nq, strings)), pilot.field_values(nq, d_phi))
 
 
-@pytest.mark.parametrize("name", ("phi4-1x3", "phi4-2x2", "phi4-2x4", "issue-3x3"))
+@pytest.mark.parametrize("name", ("phi4-1x3", "phi4-2x2", "phi4-2x4", "issue-3x3", "P1", "P2"))
 def test_the_pauli_strings_reproduce_the_matrix(name):
     parts = pilot.groups(name)
     terms = [term for g in parts for term in g]
@@ -92,18 +95,18 @@ def test_the_issue_digitization_gives_the_figures_the_issue_quotes():
 def test_the_kinetic_block_is_the_exact_exponential_before_synthesis(nq, sites):
     if sites * nq > 6:
         pytest.skip("covered at one site")
-    d_phi, tau = pilot.paper_spacing(nq), 0.37
-    one = expm(-1j * tau * pilot.kinetic_matrix(nq, d_phi))
+    d_pi, tau = pilot.printed_momentum_spacing(nq, pilot.paper_spacing(nq)), 0.37
+    one = expm(-1j * tau * pilot.kinetic_matrix(nq, d_pi))
     target = one if sites == 1 else np.kron(one, one)
     n = sites * nq
-    assert distance(target, unitary(n, pilot.kinetic_plain(sites, nq, d_phi, tau))) < 1e-12
+    assert distance(target, unitary(n, pilot.kinetic_plain(sites, nq, d_pi, tau))) < 1e-12
     edge = pilot.edge_angles(sites, nq)
-    lean = [("L", edge), *pilot.kinetic_lean(sites, nq, d_phi, tau), ("L", [(q, -a) for q, a in edge])]
+    lean = [("L", edge), *pilot.kinetic_lean(sites, nq, d_pi, tau), ("L", [(q, -a) for q, a in edge])]
     assert distance(target, unitary(n, lean)) < 1e-12
 
 
 def test_the_potential_block_is_the_exact_exponential():
-    sites, nq, m, lam, d_phi = pilot.MODELS["phi4-2x2"]
+    sites, nq, m, lam, d_phi, _ = pilot.parameters("phi4-2x2")
     v = pilot.potential(sites, nq, m, lam, d_phi)
     strings = [("".join("Z" if q in key else "I" for q in range(4)), c) for key, c in v.items()]
     target = expm(-0.01j * hamiltonian_matrix(4, strings))
@@ -154,3 +157,15 @@ def test_the_paired_pauli_formula_is_the_formula_of_the_candidates_spike():
     assert pilot.exact_error(task, exact) == pytest.approx(pilot.v03.formula_error(task, parts, 2, 2), rel=1e-6)
     circuit = pilot.pauli_paired_circuit(task, parts, baselines.GridSynth(), order=2, steps=2, precision=1e-4)
     assert verify.verify_circuit(circuit, task=task, U_tgt=verify.target_unitary(task))["passed"]
+
+
+@pytest.mark.parametrize("name", ("P1", "P2"))
+def test_p1_and_p2_are_the_instances_of_the_merged_pilot(name):
+    import bosonic_task as merged
+    task, _ = pilot.model(name)
+    theirs, _, _ = merged.make_task(name)
+    mine = dict((p, c) for p, c in task["terms"])
+    other = {p: c for p, c in theirs["terms"] if set(p) != {"I"}}
+    assert sorted(mine) == sorted(other)
+    assert max(abs(mine[p] - other[p]) for p in mine) < 1e-9
+    assert task["t"] == theirs["t"] == {"P1": 0.009, "P2": 0.016}[name]

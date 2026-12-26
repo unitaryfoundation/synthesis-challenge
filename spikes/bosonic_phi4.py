@@ -8,14 +8,15 @@
 
 A name is a key of MODELS: `phi4-2x4` and `phi4-3x3` follow the digitization of Hariprakash et al.
 (arXiv:2312.11637, Section IV) with the parameters of its numerical study, m = 1 and lambda = 32; `issue-2x4` and
-`issue-3x3` are the digitization issue 308 quotes, m = lambda = 1 with a field spacing of sqrt(2 pi / N).
+`issue-3x3` are the digitization issue 308 quotes, m = lambda = 1 with a field spacing of sqrt(2 pi / N); `P1` and `P2`
+are the instances of spikes/bosonic_task.py, the paper's grid with m = lambda = 1 and the momentum spacing as printed.
 
 The model, with a = 1, on an open chain of sites that each hold N = 2^nq field values:
 
     H = sum_i [pi_i^2 / 2 + (m^2 / 2) phi_i^2 + (lambda / 4!) phi_i^4] + sum_links (phi_i - phi_j)^2 / 2
 
 phi = d_phi (j - (N - 1)/2) for j = 0, ..., N - 1 is diagonal, and pi = FT diag(d_pi (k - (N - 1)/2)) FT^-1 with
-d_pi = 2 pi / (N d_phi) and the symmetric Fourier transform FT_jk = exp(2 pi i j (k - (N - 1)/2) / N) / sqrt(N) of
+d_pi = 2 pi / (N d_phi) unless a model says otherwise, and the symmetric Fourier transform FT_jk = exp(2 pi i j (k - (N - 1)/2) / N) / sqrt(N) of
 Klco and Savage (arXiv:1808.10378). Site i is on qubits i nq, ..., i nq + nq - 1, most significant bit first.
 
 `pauli` tunes a Suzuki formula over commuting groups of the Pauli strings of H, as spikes/v03_candidates.py does,
@@ -70,8 +71,22 @@ def issue_spacing(nq):
     return math.sqrt(2.0 * math.pi / (1 << nq))
 
 
-# name: (sites, qubits a site, m, lambda, field spacing)
+def unitary_momentum_spacing(nq, d_phi):
+    """d_pi = 2 pi / (N d_phi): the spacing for which exp(i phi pi) / sqrt(N) is the unitary transform."""
+    return 2.0 * math.pi / ((1 << nq) * d_phi)
+
+
+def printed_momentum_spacing(nq, d_phi):
+    """d_pi = 2 pi_max / (N - 1) with pi_max = pi / d_phi, as arXiv:2312.11637 prints it and spikes/bosonic_task.py takes it."""
+    return 2.0 * math.pi / (((1 << nq) - 1) * d_phi)
+
+
+# name: (sites, qubits a site, m, lambda, field spacing[, momentum spacing]); the momentum spacing is the unitary one
+# unless given.
 MODELS = {
+    # P1 and P2 of fieldnotes/2026-12-25-bosonic-task-pilot.md, as spikes/bosonic_task.py builds them.
+    "P1": (2, 4, 1.0, 1.0, paper_spacing(4), printed_momentum_spacing(4, paper_spacing(4))),
+    "P2": (3, 3, 1.0, 1.0, paper_spacing(3), printed_momentum_spacing(3, paper_spacing(3))),
     "phi4-2x4": (2, 4, 1.0, 32.0, paper_spacing(4)),
     "phi4-3x3": (3, 3, 1.0, 32.0, paper_spacing(3)),
     "issue-2x4": (2, 4, 1.0, 1.0, issue_spacing(4)),
@@ -85,6 +100,12 @@ MODELS = {
 }
 
 
+def parameters(name):
+    """(sites, qubits a site, m, lambda, field spacing, momentum spacing) of a model."""
+    sites, nq, m, lam, d_phi, *rest = MODELS[name]
+    return sites, nq, m, lam, d_phi, rest[0] if rest else unitary_momentum_spacing(nq, d_phi)
+
+
 # --- one site ---
 
 def field_values(nq, d_phi):
@@ -92,9 +113,9 @@ def field_values(nq, d_phi):
     return d_phi * (np.arange(n) - (n - 1) / 2)
 
 
-def momentum_values(nq, d_phi):
+def momentum_values(nq, d_pi):
     n = 1 << nq
-    return 2.0 * math.pi / (n * d_phi) * (np.arange(n) - (n - 1) / 2)
+    return d_pi * (np.arange(n) - (n - 1) / 2)
 
 
 def fourier(nq):
@@ -104,10 +125,10 @@ def fourier(nq):
     return np.exp(2j * math.pi * j * k / n) / math.sqrt(n)
 
 
-def kinetic_matrix(nq, d_phi):
+def kinetic_matrix(nq, d_pi):
     """pi^2 / 2 of one site in the field basis. It is real and symmetric."""
     ft = fourier(nq)
-    k = (ft * (0.5 * momentum_values(nq, d_phi) ** 2)) @ ft.conj().T
+    k = (ft * (0.5 * momentum_values(nq, d_pi) ** 2)) @ ft.conj().T
     assert np.abs(k.imag).max() < 1e-12
     return k.real
 
@@ -166,10 +187,10 @@ def groups(name, grouping="v-first"):
     "v-first" puts the potential outermost in a symmetric formula, where it merges across steps, and "v-last" at
     the centre, where it is applied once a step.
     """
-    sites, nq, m, lam, d_phi = MODELS[name]
+    sites, nq, m, lam, d_phi, d_pi = parameters(name)
     n = sites * nq
     diagonal = [(v03.pauli(n, {q: "Z" for q in key}), c) for key, c in potential(sites, nq, m, lam, d_phi).items()]
-    site = [(p, c) for p, c in pauli_decomposition(kinetic_matrix(nq, d_phi)) if set(p) != {"I"}]
+    site = [(p, c) for p, c in pauli_decomposition(kinetic_matrix(nq, d_pi)) if set(p) != {"I"}]
     kinetic = [("I" * (s * nq) + p + "I" * (n - (s + 1) * nq), c) for s in range(sites) for p, c in site]
     kinetic = baselines.commuting_groups(kinetic)
     if grouping == "v-first":
@@ -253,13 +274,12 @@ def shift_angle(nq, b):
     return -math.pi * (n - 1) * 2 ** (nq - 1 - b) / n
 
 
-def momentum_zz(nq, d_phi, a, b):
+def momentum_zz(d_pi, a, b):
     """The coefficient of Z_a Z_b in pi^2 / 2, in the basis the transform without swaps leaves: qubit b has weight 2^b."""
-    d_pi = 2.0 * math.pi / ((1 << nq) * d_phi)
     return 0.25 * d_pi * d_pi * 2.0 ** (a + b)
 
 
-def kinetic_plain(sites, nq, d_phi, tau):
+def kinetic_plain(sites, nq, d_pi, tau):
     """exp(-i tau sum_i pi_i^2 / 2), site by site, with the textbook transform."""
     out = []
     for o in range(0, sites * nq, nq):
@@ -269,7 +289,7 @@ def kinetic_plain(sites, nq, d_phi, tau):
             for c in range(b + 1, nq):
                 out += controlled_phase(o + b, o + c, -qft_angle(b, c))
         for a, b in itertools.combinations(range(nq), 2):
-            out += [["CNOT", o + a, o + b], ("L", [(o + b, 2.0 * momentum_zz(nq, d_phi, a, b) * tau)]),
+            out += [["CNOT", o + a, o + b], ("L", [(o + b, 2.0 * momentum_zz(d_pi, a, b) * tau)]),
                     ["CNOT", o + a, o + b]]
         for b in reversed(range(nq)):
             for c in reversed(range(b + 1, nq)):
@@ -289,7 +309,7 @@ def edge_angles(sites, nq):
             for o in range(0, sites * nq, nq) for c in range(nq)]
 
 
-def kinetic_lean(sites, nq, d_phi, tau):
+def kinetic_lean(sites, nq, d_pi, tau):
     """The kinetic block without its edge phases, every site at once: only the ZZ part of each controlled phase."""
     offsets = range(0, sites * nq, nq)
 
@@ -303,7 +323,7 @@ def kinetic_lean(sites, nq, d_phi, tau):
         for c in range(b + 1, nq):
             out += zz(b, c, qft_angle(b, c) / 2)
     for a, b in itertools.combinations(range(nq), 2):
-        out += zz(a, b, 2.0 * momentum_zz(nq, d_phi, a, b) * tau)
+        out += zz(a, b, 2.0 * momentum_zz(d_pi, a, b) * tau)
     for b in reversed(range(nq)):
         for c in reversed(range(b + 1, nq)):
             out += zz(b, c, -qft_angle(b, c) / 2)
@@ -359,7 +379,7 @@ def split_circuit(task, name, synth, *, formula="S2", steps, variant="plain", pr
     `formula` is a name of research/kit/formulas.py: its first group, the potential, is outermost. With
     baselines.ExactRz the rotations stay exact, which gives the formula's own error.
     """
-    sites, nq, m, lam, d_phi = MODELS[name]
+    sites, nq, m, lam, d_phi, d_pi = parameters(name)
     n = sites * nq
     v = potential(sites, nq, m, lam, d_phi)
     lean = variant in ("lean", "paired")
@@ -368,7 +388,7 @@ def split_circuit(task, name, synth, *, formula="S2", steps, variant="plain", pr
         if k == 0:
             items += potential_lean(v, dt) if lean else potential_plain(v, dt)
         else:
-            items += kinetic_lean(sites, nq, d_phi, dt) if lean else kinetic_plain(sites, nq, d_phi, dt)
+            items += kinetic_lean(sites, nq, d_pi, dt) if lean else kinetic_plain(sites, nq, d_pi, dt)
     if lean:
         items.append(("L", [(q, -angle) for q, angle in edge_angles(sites, nq)]))
     circuit = {"submission_id": submission_id, "task_id": task["id"], "n_qubits": n}
@@ -414,13 +434,13 @@ def tune_split(task, name, formula, variant, limit=None, log=print, synth=None):
 
 def census(name):
     task, parts = model(name)
-    sites, nq, m, lam, d_phi = MODELS[name]
+    sites, nq, m, lam, d_phi, d_pi = parameters(name)
     terms = [term for g in parts for term in g]
     diagonal = sum(set(p) <= {"I", "Z"} for p, _ in terms)
     lambda1 = sum(abs(c) for _, c in terms)
     phi = field_values(nq, d_phi)
     print(f"{name}: n={task['system_qubits']} m={m:g} lambda={lam:g} d_phi={d_phi:.4f} phi_max={phi[-1]:.4f} "
-          f"pi_max={momentum_values(nq, d_phi)[-1]:.4f}")
+          f"pi_max={momentum_values(nq, d_pi)[-1]:.4f}")
     print(f"  terms={len(terms)} (diagonal {diagonal}, kinetic {len(terms) - diagonal}) groups={len(parts)} "
           f"largest |c|={max(abs(c) for _, c in terms):.4g} lambda1={lambda1:.5g}")
     print(f"  spread={task['spread']:.5g} pi/spread={math.pi / task['spread']:.4g} t={task['t']:g} "
