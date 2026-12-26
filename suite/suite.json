@@ -937,7 +937,7 @@
   }
  ],
  "dense_op_caps_status": "set at the v0.1 freeze from calibrate_caps.py on the pinned ubuntu-24.04 runner (image 20261129.29.1, calibrate-caps run 50767059930): with the 400000-gate cap, a worst-case circuit at full width verifies within 60 s; each cap is about 20% below the measured value and rounded down",
- "tasks_manifest_sha256": "ba77f4c47cf4aa1dd00c898d76a6dcd95a815518f63958bf016390de659a9ef3",
+ "tasks_manifest_sha256": "db4a91b6b49691dbe0559c55ad48dbb7b100d5218ea29b4285be17e9db051913",
  "baselines": [
   "baseline-beh2-stretched-10q-layered",
   "baseline-beh2-stretched-10q-layered-1-ancilla",

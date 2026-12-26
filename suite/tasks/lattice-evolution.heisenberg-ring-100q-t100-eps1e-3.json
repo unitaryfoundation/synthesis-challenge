@@ -13,7 +13,11 @@
  "check": "bound",
  "max_ancillas": 0,
  "max_terms": 20000,
- "max_work": 60000000,
+ "max_work": 120000000,
+ "patch_windows": {
+  "shape": "ring",
+  "width": 8
+ },
  "t": 100,
  "epsilon": 0.001,
  "lambda1_t": 35497.1751,
