@@ -29,6 +29,31 @@ def test_the_committed_fields_reproduce_from_their_seeds_and_differ():
     assert len({tuple(m["field"]) for m in members}) == len(members)
 
 
+def test_the_couplings_family_has_every_coupling_at_every_size():
+    family = FAMILIES["hubbard_chain_couplings"]
+    by_size = {}
+    for m in family["members"]:
+        by_size.setdefault(m["size"], []).append(m["U"])
+        assert m["label"] == f"{m['size']}q-u{m['U']:g}" and f"-{m['size']}q-u{m['U']:g}-" in m["task_id"]
+        task, _ = verify.load_task(m["task_id"])
+        assert task["description"].endswith(f"Member {m['label']}. U = {m['U']:g}.")
+        # The task's on-site terms carry the committed U: U/4 on each Z_up Z_down, n/2 U/4 on the identity.
+        terms = dict(task["terms"])
+        assert terms["I" * m["size"]] == pytest.approx(m["size"] // 2 * m["U"] / 4, abs=1e-12)
+        assert {c for p, c in terms.items() if p.count("Z") == 2 and set(p) <= {"I", "Z"}} == {m["U"] / 4}
+    assert len(set(map(tuple, by_size.values()))) == 1 and len(by_size[10]) == len(set(by_size[10])) > 1
+
+
+def test_the_couplings_family_at_u2_is_the_hubbard_chain_family():
+    """Its U = 2 members are the same Hamiltonians as the 0.2.0 Hubbard chain's, at the same time."""
+    old = {m["size"]: verify.load_task(m["task_id"])[0] for m in FAMILIES["hubbard_chain"]["members"]}
+    new = FAMILIES["hubbard_chain_couplings"]
+    assert new["t"] == FAMILIES["hubbard_chain"]["t"]
+    for m in new["members"]:
+        task, _ = verify.load_task(m["task_id"])
+        assert (sorted(map(tuple, task["terms"])) == sorted(map(tuple, old[m["size"]]["terms"]))) == (m["U"] == 2), m["label"]
+
+
 @pytest.mark.parametrize("family", SUITE["families"], ids=lambda f: f["model"])
 def test_members_share_time_precision_and_version(family):
     tasks = [verify.load_task(m["task_id"])[0] for m in family["members"]]

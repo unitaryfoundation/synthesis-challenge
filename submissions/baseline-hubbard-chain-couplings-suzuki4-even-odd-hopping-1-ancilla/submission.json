@@ -1,0 +1,115 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.10.0",
+ "track_id": "lattice-evolution",
+ "family_id": "lattice-evolution.hubbard-chain-couplings-t0.97-eps1e-3",
+ "task_ids": [
+  "lattice-evolution.hubbard-chain-4q-u2-t0.97-eps1e-3@0.10.0",
+  "lattice-evolution.hubbard-chain-4q-u4-t0.97-eps1e-3@0.10.0",
+  "lattice-evolution.hubbard-chain-4q-u6-t0.97-eps1e-3@0.10.0",
+  "lattice-evolution.hubbard-chain-6q-u2-t0.97-eps1e-3@0.10.0",
+  "lattice-evolution.hubbard-chain-6q-u4-t0.97-eps1e-3@0.10.0",
+  "lattice-evolution.hubbard-chain-6q-u6-t0.97-eps1e-3@0.10.0",
+  "lattice-evolution.hubbard-chain-8q-u2-t0.97-eps1e-3@0.10.0",
+  "lattice-evolution.hubbard-chain-8q-u4-t0.97-eps1e-3@0.10.0",
+  "lattice-evolution.hubbard-chain-8q-u6-t0.97-eps1e-3@0.10.0",
+  "lattice-evolution.hubbard-chain-10q-u2-t0.97-eps1e-3@0.10.0",
+  "lattice-evolution.hubbard-chain-10q-u4-t0.97-eps1e-3@0.10.0",
+  "lattice-evolution.hubbard-chain-10q-u6-t0.97-eps1e-3@0.10.0"
+ ],
+ "submission_id": "baseline-hubbard-chain-couplings-suzuki4-even-odd-hopping-1-ancilla",
+ "authors": [
+  "@mathysrennela"
+ ],
+ "baseline": true,
+ "method": {
+  "name": "fourth-order Suzuki + gridsynth (Ross-Selinger), rotations shared through ancillas",
+  "tags": [
+   "commuting-groups",
+   "higher-order-product",
+   "hamming-weight-phasing"
+  ]
+ },
+ "recipe": {
+  "script": "baselines/baselines.py",
+  "order": 4,
+  "grouping": "even-odd-hopping",
+  "ancillas": 1,
+  "members": {
+   "4q-u2": {
+    "steps": 3,
+    "rotation_precision": 7.850892856345544e-05
+   },
+   "4q-u4": {
+    "steps": 4,
+    "rotation_precision": 4.667999655481002e-05
+   },
+   "4q-u6": {
+    "steps": 5,
+    "rotation_precision": 3.882522018547536e-05
+   },
+   "6q-u2": {
+    "steps": 3,
+    "rotation_precision": 3.000321618154711e-05
+   },
+   "6q-u4": {
+    "steps": 4,
+    "rotation_precision": 2.6575807794785373e-05
+   },
+   "6q-u6": {
+    "steps": 5,
+    "rotation_precision": 1.3990885551214238e-05
+   },
+   "8q-u2": {
+    "steps": 4,
+    "rotation_precision": 2.3111476740815332e-05
+   },
+   "8q-u4": {
+    "steps": 5,
+    "rotation_precision": 1.8529466937574084e-05
+   },
+   "8q-u6": {
+    "steps": 6,
+    "rotation_precision": 3.89743103408699e-06
+   },
+   "10q-u2": {
+    "steps": 4,
+    "rotation_precision": 1.638996852866798e-05
+   },
+   "10q-u4": {
+    "steps": 5,
+    "rotation_precision": 1.618243032319394e-05
+   },
+   "10q-u6": {
+    "steps": 6,
+    "rotation_precision": 3.98899408178967e-06
+   }
+  },
+  "pygridsynth": "2.0.0",
+  "max_error_over_epsilon": 0.98
+ },
+ "artifact": {
+  "kind": "synthesis-circuit-family",
+  "path": ".",
+  "sha256": "91165ec1151459924af66847210bffd0c17cb5a920b1bb6ae74040c54adf428e",
+  "files": {
+   "circuit.10q-u2.txt": "c57d5bd43a53a9abc39b1a3151a7a4525d91b2ee54329cb5956e8da9bf89031d",
+   "circuit.10q-u4.txt": "2f10d50f84303b4680bcd1646d2032fedeee82240f0ee96165cf9fc09f6e8150",
+   "circuit.10q-u6.txt": "a5468e5077438bd77efc64b6065e76b221f845c38e62e335522335a4209e0bae",
+   "circuit.4q-u2.txt": "907225b4c40b1be616b40a0be94281f5bc57cf9869f784b0f7ffd591c8b74d49",
+   "circuit.4q-u4.txt": "dce18ca1f6d7a47503f4887765289b1f8ced7a257a5cf9b65ef8ec831ab45945",
+   "circuit.4q-u6.txt": "adb9f5156206775a3ffe560db17f498a2f7642d121ec40f4fd3855f663bfbfcf",
+   "circuit.6q-u2.txt": "3de54b27825182cf6d1753bb325061f02973945bae6656d9ed4d4ca90c9b985f",
+   "circuit.6q-u4.txt": "dd71196b27c57969f02acff6b01e2acf26671b369b8c03d4737a4f4a189497c8",
+   "circuit.6q-u6.txt": "2b65ac93a2e3fd748eda46218fbdd38b409186b7623a2ba119d29a39d291830d",
+   "circuit.8q-u2.txt": "b1ad432719b217dfc7a462ba58ef490ea2ad3d3ee50c863420d8453b7d8d0ae2",
+   "circuit.8q-u4.txt": "0f12da059208c08e9c8c87cef5864cbe803eece2ce8d26de0e9213313f3d4c74",
+   "circuit.8q-u6.txt": "1acdcf89ba2cae00505e50fe29b56dfaffd3a65044d40b1ce7cf41e3c0e687bd"
+  }
+ },
+ "provenance": {
+  "source_repository": "https://github.com/unitaryfoundation/synthesis-challenge",
+  "source_revision": "310d8416ed29b2619ef251dc0c2ce225c02bf0da"
+ }
+}
