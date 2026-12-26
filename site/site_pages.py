@@ -79,6 +79,11 @@ def family_title(family):
     return f"{name}, {min(sizes)} to {max(sizes)} qubits"
 
 
+def _family_titles(board):
+    """[(family, title)] of the board's families, for site_purpose."""
+    return [(fb["family"], family_title(fb["family"])) for fb in board["families"].values()]
+
+
 def num(v):
     if v is None:
         return "-"
@@ -872,10 +877,6 @@ def related_boards(board, own, rel=""):
         if shared:
             text += f" H at {shared[0]} qubits is the same as in \u201c{esc(title)}\u201d; only the time, the control and the caps differ."
     return text + " Figures do not compare across them."
-
-
-def _family_titles(board):
-    return [(fb["family"], family_title(fb["family"])) for fb in board["families"].values()]
 
 
 def lower_is_better(axes):

@@ -817,7 +817,7 @@ def _graph_panels(task, graph, small=False):
         text.append(f"The row is folded to fit: it turns back every {ROW_LENGTH} sites, and a curved line is a bond like "
                     "the others.")
     if field:
-        text.append(("The bars above the spins are" if numbered else "The tick on each spin is") + " its random field h, "
+        text.append(("The bar above each spin" if numbered else "The tick on each spin") + " is its random field h, "
                     "to scale: " + ("outwards" if graph.layout == "ring" else "up") + " for a positive h, "
                     + ("inwards" if graph.layout == "ring" else "down") + " for a negative one.")
     if (g := uniform_x_field(task)) is not None:
