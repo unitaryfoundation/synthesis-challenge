@@ -273,10 +273,10 @@ header.hero h1{{font-size:clamp(30px,6vw,44px);margin:0;letter-spacing:-1px}}
 header.hero p{{font-size:18px;max-width:640px;margin:0;color:#e4e4e7}}
 header.hero p a{{color:{HILITE};text-decoration:underline}}
 header.hero p a:hover{{background:{HILITE};color:#111;text-decoration:none}}
-.topnav{{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}}
+.topnav{{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}}
 .topnav a{{display:inline-flex;align-items:center;gap:7px;color:#e4e4e7;
 font-family:'Space Mono',ui-monospace,monospace;
-font-size:14px;font-weight:700;padding:7px 14px;
+font-size:13px;font-weight:700;padding:7px 10px;
 border:1px solid rgba(255,255,255,.18);border-radius:8px;
 background:rgba(255,255,255,.06)}}
 .topnav a[aria-current]{{background:#fff;color:#111;border-color:#fff}}

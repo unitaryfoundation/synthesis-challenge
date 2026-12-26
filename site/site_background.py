@@ -196,7 +196,8 @@ def _why_t_gates():
         "(H, S, CNOT and the Pauli gates) are comparatively cheap, but they are not enough for a general computation. The "
         "gate usually added is T = diag(1, e<sup>i&pi;/4</sup>). Each T gate uses up a magic state, distilled from many "
         f"noisy copies ({ref('bravyi2005universal', 'Bravyi and Kitaev 2005')}), and in published estimates the factories "
-        f"that distil them take a large share of the machine ({ref('litinski2019game', 'Litinski 2019')}; "
+        "that distil them can take most of the machine, depending on how fast it runs "
+        f"({ref('litinski2019game', 'Litinski 2019')}; "
         f"{ref('beverland2022assessing', 'Beverland et al. 2022')}). So T gates are expected to dominate the cost under "
         "current schemes.</p><ul>"
         f"<li><b>{term('t-count', 'T-count')}</b> is the number of T gates, and so of magic states.</li>"
@@ -207,7 +208,7 @@ def _why_t_gates():
         "it.</li>"
         f"<li><b>{term('ancilla', 'Ancillas')}</b> are extra qubits, which start in |0&#10217; and must return to it. They "
         f"can buy a lower <span class=nobr>T-depth</span> ({ref('amy2014meet', 'Amy et al. 2014')}) or "
-        "<span class=nobr>T-count</span>.</li></ul>"
+        f"<span class=nobr>T-count</span> ({ref('kivlichan2020improved', 'Kivlichan et al. 2020')}).</li></ul>"
         "<p>Which of the three matters most depends on the machine, so the board keeps them apart.</p>")
 
 
@@ -239,7 +240,7 @@ def _words():
         "<p>The gate set is discrete, so a rotation R<sub>z</sub>(&theta;) by an arbitrary angle is not in it. It has to "
         "be approximated by a word: a sequence of H, S and T gates whose product is within a chosen precision &delta; of "
         "the rotation. The Solovay&ndash;Kitaev theorem says this is always possible, with a length that grows only as a "
-        f"power of log(1/&delta;) ({ref('dawson2005solovay', 'Dawson and Nielsen 2005')}). The gridsynth algorithm of "
+        f"power of log(1/&delta;) ({ref('dawson2006solovay', 'Dawson and Nielsen 2006')}). The gridsynth algorithm of "
         f"{ref('ross2016optimal', 'Ross and Selinger (2016)')} does far better: for a typical angle it finds a word of "
         "about 3 log<sub>2</sub>(1/&delta;) T gates, the shortest possible or close to it for one rotation without "
         "ancillas. So each further digit of precision costs about ten T gates on every rotation.</p>"
