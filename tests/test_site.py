@@ -67,6 +67,7 @@ def _built(tmp_path_factory, smoke_circuit):
 def test_every_page_and_export_is_written(built):
     out, board = built
     for rel in ("index.html", "rules.html", "significant-records.html", "fieldnotes.html", "references.html", "faq.html",
+                "background.html",
                 "404.html", "style.css", "favicon.svg", "og-image.png", "leaderboard.json", "leaderboard.csv", "stats.json",
                 "feed.xml", "sitemap.xml", "robots.txt", "llms.txt", ".nojekyll"):
         assert (out / rel).is_file(), rel
