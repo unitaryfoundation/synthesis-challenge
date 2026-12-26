@@ -197,7 +197,7 @@ Z0 -0.0481 THTSHT
 - **A term** is a Pauli string, a coefficient c and a word. It stands for the rotation e^{-i c P}, and the word, over the letters of section 2 and applied left to right, approximates e^{-i c Z}. Write `-` for an empty word.
 - **A factor** is a set of terms that commute. The step applies the factors in file order, and the circuit is `steps` copies of the step.
 - **One spelling:** qubits rise within a string, and a coefficient is the shortest decimal of its double.
-- **The check:** `steps` × (the bound on the step + the summed word errors) ≤ ε. A higher `order` gives a tighter bound and takes more work, up to the task's `max_work`. A formula one order above its own is the least that is useful.
+- **The check:** `steps` × (the bound on the step + the summed word errors) ≤ ε. A higher `order` gives a tighter bound and takes more work, up to the task's `max_work`. A formula one order above its own is the least that is useful. On the chains and the ring, whose task files give `patch_windows`, the rows of the bound take the patch norm over windows of 8 consecutive qubits, a tighter bound than the Pauli norm whose windows count towards `max_work`; [the README](README.md#tasks-at-application-size) describes it.
 - **Command:** `synth.py new <task id> <id> --formula formula.json ...`, with `{"steps": 12, "order": 6, "factors": [[["X0X1", 0.0123, "HTSHTHtH"], ...], ...]}`.
 
 `baselines/baselines.py` has a worked example in `certified_formula` and `tune_certified`.

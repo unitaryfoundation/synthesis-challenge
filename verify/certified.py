@@ -14,10 +14,15 @@ qubit to P_j. Nothing else is trusted, and three things are computed:
 2. The formula's error. With F(s) defined by S'(s) = -i F(s) S(s) for the
    factors scaled by s, |S - e^{-iH t/r}| <= integral over [0, 1] of |F(s) - H t/r|.
    F is expanded to the declared order P in nested commutators, and the rest is
-   bounded by commutators too (Childs et al., arXiv:1912.08854). Every norm is
-   the sum of the absolute Pauli coefficients, which bounds the spectral norm
-   and needs no matrix. A term missing from the formula stays in F(0) - H t/r,
-   so a wrong formula simply gets a large bound.
+   bounded by commutators too (Childs et al., arXiv:1912.08854). A norm is the
+   sum of the absolute Pauli coefficients, which bounds the spectral norm and
+   needs no matrix. On a task with "patch_windows" (the 100-qubit chains and
+   the ring), the norm of each row of the expansion is instead the patch norm:
+   the row's strings are shared out over windows of a few consecutive qubits,
+   and the spectral norms of the window operators, each proven from a dense
+   eigendecomposition, are summed (see patch_norm). The remainder pieces keep
+   the Pauli norm. A term missing from the formula stays in F(0) - H t/r, so a
+   wrong formula simply gets a large bound.
 3. The error of each word, as the distance of its 2x2 matrix from the rotation
    up to a phase.
 
@@ -68,7 +73,12 @@ rounding of the allowance's own arithmetic, and the few roundings that follow
 (the norms, the divisions and the final sums, each relative and at most U) are
 covered by ROUNDING. A word's 2x2 product has its own bound, word_slack.
 
-Stdlib only.
+Stdlib only, but for the patch norm, which imports numpy (a dependency of the
+verifier already) when a task asks for it, and holds numpy's OpenBLAS to one
+thread while it runs. Its eigenvalues come from LAPACK in floating point and are
+turned into proven upper bounds by an a posteriori check (_window_norm), so the
+bound still assumes nothing of LAPACK's accuracy, only round-to-nearest
+arithmetic in the products that check it.
 """
 
 import math
@@ -334,25 +344,279 @@ def _norm(op):
     return math.fsum(abs(c) for c in op.values())
 
 
-def formula_bound(factors, H, order, work, H_error=0.0):
+def formula_bound(factors, H, order, work, H_error=0.0, windows=None):
     """Upper bound on |e^{-iB_K} ... e^{-iB_1} - e^{-iH}| from operators {(x, z): coefficient}.
 
-    H_error bounds the summed error of H's coefficients, when H is itself rounded.
+    H_error bounds the summed error of H's coefficients, when H is itself rounded. With windows (from
+    patch_windows), the rows take the patch norm where it pays; see _patch_rows.
     """
-    rows, errors = _expansion(factors, H, order, work, H_error)
+    rows, errors = _expansion(factors, H, order, work, H_error, windows)
     return math.fsum((c + SAFETY * e) / (m + 1) for m, (c, e) in enumerate(zip(rows, errors))) * (1.0 + ROUNDING)
 
 
-def formula_rows(factors, H, order, work):
+def formula_rows(factors, H, order, work, windows=None):
     """The bound's terms c_0 .. c_order. With every factor and H scaled by s, term m scales as s^(m+1).
 
     They leave out the rounding allowance, which does not scale so, and are meant for tuning a formula; only
     formula_bound is a bound.
     """
-    return _expansion(factors, H, order, work, 0.0)[0]
+    return _expansion(factors, H, order, work, 0.0, windows)[0]
 
 
-def _expansion(factors, H, order, work, H_error):
+# --- patch norms ---
+#
+# A row X_m is a sum of Pauli strings on 100 qubits, and the bound needs an upper bound on its spectral norm. The sum
+# of the absolute coefficients is one. The patch norm is a tighter one for a local operator: given a fixed family of
+# windows (runs of w consecutive qubits), every string is shared equally among the windows that contain its support,
+# so that X_m = sum_k A_k + (the strings no window contains), and by the triangle inequality
+#
+#     |X_m| <= sum_k |A_k| + sum of |c| over the strings no window contains,
+#
+# where each A_k acts on at most w qubits and its spectral norm comes from a 2^w x 2^w matrix. Each |A_k| is at most
+# A_k's own absolute coefficients, so the patch norm is never above the Pauli norm by more than its rounding. It
+# replaces the Pauli norm of a row only; the remainder pieces keep the Pauli norm (there are too many of them).
+#
+# The rounding allowance of the rows carries over unchanged: E_m bounds the Pauli norm of the difference between
+# the computed and the exact row, and the spectral norm of a difference is at most its Pauli norm, so
+# |X_m exact| <= |X_m computed| + E_m whatever upper bound is taken on the computed row's norm.
+
+PATCH_SHAPES = ("chain", "ring")
+MAX_PATCH_WIDTH = 10
+# A row takes the patch norm only when its Pauli norm, over m + 1, is at least this share of the Pauli bound: the
+# rows that a formula cancels hold only rounding residue, and their windows would cost time for nothing.
+PATCH_SHARE = 1e-6
+# Units of work a window charges, N = 2^width: one per PATCH_PLACE of the strings times N entries it fills, and one per
+# PATCH_FLOPS of the N^3 its eigenvalue problem and its three checking products take. Set so that a unit of a window
+# takes less time than a unit of the expansion: on one shared machine with one BLAS thread, a unit of the expansion
+# took 2.6 us, a string times N entries 0.057 us and N^3 at N = 256 0.0047 us each (calibration/calibrate_caps.py
+# measures both rates on the pinned runner).
+PATCH_PLACE = 32
+PATCH_FLOPS = 256
+PATCH_GRID_BITS = 20  # each row's patch norm is rounded up to this many significant bits; see _round_up
+
+
+def patch_windows(task):
+    """The windows of the task's "patch_windows" as qubit masks, or None when the task takes the Pauli norm only.
+
+    {"shape": "chain", "width": w}: every run of w consecutive qubits, 0 to w - 1 through n - w to n - 1.
+    {"shape": "ring", "width": w}: the same, closed into a ring, so that n windows also cross from n - 1 to 0.
+    A malformed field is a fault in trusted data and raises RuntimeError.
+    """
+    spec = task.get("patch_windows")
+    if spec is None:
+        return None
+    n = task["target_qubits"]
+    if (not isinstance(spec, dict) or set(spec) != {"shape", "width"} or spec["shape"] not in PATCH_SHAPES
+            or type(spec["width"]) is not int or not 2 <= spec["width"] <= min(MAX_PATCH_WIDTH, n)):
+        raise RuntimeError(f"{task.get('id')}: patch_windows must be {{\"shape\": one of {PATCH_SHAPES}, \"width\": "
+                           f"2 to {min(MAX_PATCH_WIDTH, n)}}}")
+    w, full = spec["width"], (1 << n) - 1
+    run = (1 << w) - 1
+    if spec["shape"] == "chain":
+        return [run << i for i in range(n - w + 1)]
+    return sorted({((run << i) | (run >> (n - i))) & full for i in range(n)}) if w < n else [full]
+
+
+def _gamma(k):
+    """gamma_k = k U / (1 - k U), which bounds the relative error of k roundings (Higham, section 3.1)."""
+    return k * U / (1 - k * U)
+
+
+def _round_up(v):
+    """The least number of PATCH_GRID_BITS significant bits at least v (v >= 0 and finite).
+
+    The bits below that differ between BLAS builds and processors; rounding up on a coarse grid keeps the bound the
+    same on every machine unless a value lies within those last bits of a grid point, at a cost of at most 1e-6.
+    """
+    if v == 0.0:
+        return 0.0
+    m, e = math.frexp(v)
+    return math.ldexp(math.ceil(m * 2.0 ** PATCH_GRID_BITS), e - PATCH_GRID_BITS)
+
+
+class _OneThread:
+    """numpy's OpenBLAS held to one thread, where it can be found, and restored after.
+
+    The bound does not depend on it, since every window's norm is proven from what was computed, but the last bits
+    of what LAPACK computes depend on the threads; with one thread a run does not depend on the runner's cores.
+    """
+
+    _lib = None
+
+    @classmethod
+    def _find(cls):
+        if cls._lib is None:
+            import ctypes
+            cls._lib = False
+            try:
+                with open("/proc/self/maps") as maps:
+                    paths = sorted({line.split()[-1] for line in maps if "openblas" in line.lower() and "/" in line})
+            except OSError:
+                paths = []
+            for path in paths:
+                try:
+                    lib = ctypes.CDLL(path)
+                except OSError:
+                    continue
+                for prefix, suffix in (("scipy_", "64_"), ("scipy_", ""), ("", "64_"), ("", "")):
+                    get = getattr(lib, f"{prefix}openblas_get_num_threads{suffix}", None)
+                    put = getattr(lib, f"{prefix}openblas_set_num_threads{suffix}", None)
+                    if get is not None and put is not None:
+                        cls._lib = (get, put)
+                        return cls._lib
+        return cls._lib
+
+    def __enter__(self):
+        import numpy  # noqa: F401  (loads OpenBLAS, so that it can be found)
+        found = self._find()
+        self.saved = None
+        if found:
+            self.saved = found[0]()
+            found[1](1)
+        return self
+
+    def __exit__(self, *exc):
+        if self.saved is not None:
+            self._find()[1](self.saved)
+
+
+def _window_matrix(np, strings, qubits):
+    """The dense matrix of sum c i^|x&z| X^x Z^z on the given qubits (strings as (x, z, c)), built by rows of strings.
+
+    X^x Z^z |j> = (-1)^|z & j| |j ^ x>, so a string puts c i^|x&z| (-1)^|z & j| at (j ^ x, j) for every j. The phase
+    and the sign are exact; each entry is a sum of such products, rounded once per string it holds.
+    """
+    w = len(qubits)
+    N = 1 << w
+    j = np.arange(N, dtype=np.int64)
+    parity = np.zeros(N, dtype=np.int64)
+    for b in range(w):
+        parity ^= (j >> b) & 1
+    position = {q: i for i, q in enumerate(qubits)}
+
+    def local(m):
+        out, q = 0, 0
+        while m:
+            if m & 1:
+                out |= 1 << position[q]
+            m >>= 1
+            q += 1
+        return out
+    xs = np.array([local(x) for x, _, _ in strings], dtype=np.int64)
+    zs = np.array([local(z) for _, z, _ in strings], dtype=np.int64)
+    phase = (1.0, 1j, -1.0, -1j)
+    coef = np.array([c * phase[(x & z).bit_count() % 4] for (x, z, c) in strings], dtype=complex)
+    re, im = np.zeros(N * N), np.zeros(N * N)
+    chunk = max(1, (1 << 20) // N)
+    for s in range(0, len(strings), chunk):
+        cx, cz, cc = xs[s:s + chunk], zs[s:s + chunk], coef[s:s + chunk]
+        vals = cc[:, None] * (1 - 2 * parity[np.bitwise_and.outer(cz, j)])
+        idx = (np.bitwise_xor.outer(cx, j) * N + j).ravel()
+        re += np.bincount(idx, weights=vals.real.ravel(), minlength=N * N)
+        im += np.bincount(idx, weights=vals.imag.ravel(), minlength=N * N)
+    return (re + 1j * im).reshape(N, N)
+
+
+def _window_norm(np, strings, qubits):
+    """A proven upper bound on the spectral norm of the exact operator sum c P over the window's strings.
+
+    The strings carry exact shares c (the bound below covers the rounding of c / k by the caller too), and
+    l1 = sum |c|, which is itself an upper bound on the spectral norm and the answer when the check below fails.
+
+    1. Building. Each entry of the computed matrix M is a sum of at most `terms` products, each exact but for the
+       share's rounding, so |A - M| <= gamma_{terms+2} (the |c| it holds), entrywise. Each string puts one entry in
+       every row and every column, so the error matrix has row and column sums at most gamma_{terms+2} l1, and
+       |A - M|_2 <= sqrt(|.|_1 |.|_inf) <= gamma_{terms+2} l1, taken as 2 gamma_{terms+4} l1.
+    2. The eigensolver. LAPACK returns Q and Lambda, whatever their accuracy. With R = M Q - Q Lambda and
+       G = Q* Q - I, M Q = Q Lambda + R; if |G| < 1, Q is invertible with |Q^{-1}| <= 1 / sqrt(1 - |G|) and
+       |Q| <= sqrt(1 + |G|), so |M| <= (sqrt(1 + |G|) mu + |R|) / sqrt(1 - |G|), mu = max |lambda_i|, the
+       stored doubles. This needs nothing of M, not even that it be Hermitian.
+    3. R and G as computed. A complex dot product of length N, in any order of summation and with or without fused
+       multiply-adds, is within sqrt(2) gamma_{N+2} of exact, relative to the dot product of the absolute values;
+       2 gamma_{N+4} is taken, which also covers the subtraction that follows. Those absolute products are computed
+       too, and inflated by 1 + gamma_{N+4}. |R| and |G| are bounded by Frobenius norms: of the computed matrix
+       plus of the bound on its error, each sum of squares inflated by gamma_{size+4}.
+    4. The few roundings that combine these (square roots, products, a quotient, sums) are covered by 1 + 16 U.
+    """
+    terms = len(strings)
+    l1 = math.fsum(abs(c) for _, _, c in strings) * (1 + 4 * U)
+    M = _window_matrix(np, strings, qubits)
+    N = M.shape[0]
+    try:
+        lam, Q = np.linalg.eigh(M)
+    except np.linalg.LinAlgError:
+        return l1
+    mu = float(np.max(np.abs(lam)))
+    g = 2 * _gamma(N + 4) * (1 + _gamma(N + 4))
+    aQ = np.abs(Q)
+
+    def fro(A):
+        return float(np.sqrt(np.sum(np.abs(A) ** 2))) * (1 + _gamma(A.size + 4))
+    r = fro(M @ Q - Q * lam) + fro(g * (np.abs(M) @ aQ + aQ * np.abs(lam)))
+    o = fro(Q.conj().T @ Q - np.eye(N)) + fro(g * (aQ.T @ aQ) + U * np.eye(N))
+    if not (math.isfinite(mu) and math.isfinite(r) and o < 0.5):
+        return l1
+    bound = ((math.sqrt(1 + o) * mu + r) / math.sqrt(1 - o) + 2 * _gamma(terms + 4) * l1) * (1 + 16 * U)
+    return min(bound, l1)
+
+
+def window_cost(strings, width):
+    """The units of work of one window with this many strings."""
+    N = 1 << width
+    return strings * N // PATCH_PLACE + N ** 3 // PATCH_FLOPS + 1
+
+
+def patch_norm(op, windows, work):
+    """An upper bound on the spectral norm of op, {(x, z): coefficient}: the patch norm over the windows.
+
+    Every string goes in equal shares to the windows that contain it, and those that no window holds keep their
+    absolute coefficient. The work of every window is counted before any is computed.
+    """
+    at = {}
+    for k, m in enumerate(windows):
+        q = 0
+        while m >> q:
+            if m >> q & 1:
+                at.setdefault(q, []).append(k)
+            q += 1
+    parts, loose = {}, []
+    work.add(len(op))
+    for (x, z), c in op.items():
+        s = x | z
+        low = (s & -s).bit_length() - 1
+        ks = [k for k in at.get(low, ()) if s & ~windows[k] == 0]
+        if not ks:
+            loose.append(abs(c))
+            continue
+        share = c / len(ks)  # rounded; _window_norm's allowance covers it
+        for k in ks:
+            parts.setdefault(k, []).append((x, z, share))
+    width = max(m.bit_count() for m in windows)
+    for strings in parts.values():
+        work.add(window_cost(len(strings), width))
+    import numpy as np
+    norms = []
+    with _OneThread():
+        for k in sorted(parts):
+            m = windows[k]
+            qubits = [q for q in range(m.bit_length()) if m >> q & 1]
+            norms.append(_window_norm(np, parts[k], qubits))
+    # fsum of nonnegative doubles is correctly rounded, so one ulp up makes it an upper bound on their exact sum.
+    return _round_up(math.nextafter(math.fsum(norms + loose), math.inf))
+
+
+def _patch_rows(X, rows, rest, windows, work):
+    """The rows' norms with the patch norm in place of the Pauli norm wherever a row carries PATCH_SHARE of the
+    bound, and the lesser of the two there. Both are upper bounds on the spectral norm of the computed row."""
+    total = math.fsum(c / (m + 1) for m, c in enumerate(rows)) + math.fsum(rest)
+    out = list(rows)
+    for m, x in enumerate(X):
+        if x and rows[m] / (m + 1) >= PATCH_SHARE * total:
+            out[m] = min(rows[m], patch_norm(x, windows, work))
+    return out
+
+
+def _expansion(factors, H, order, work, H_error, windows=None):
     """The rows c_0 .. c_order, and a bound on how far each could be above its computed value from rounding."""
     X = [{}] + [None] * (order - 1)
     E = [0.0] * order  # E[m] bounds the summed error of the coefficients of X[m]
@@ -384,7 +648,10 @@ def _expansion(factors, H, order, work, H_error):
         X, E = new, new_E
     X[0], rounding = _add(X[0], H, -1.0)
     E[0] += H_error + rounding
-    return [_norm(x or {}) for x in X] + [math.fsum(rest)], E + [rest_error]
+    rows = [_norm(x or {}) for x in X]
+    if windows:
+        rows = _patch_rows(X, rows, rest, windows, work)
+    return rows + [math.fsum(rest)], E + [rest_error]
 
 
 def hamiltonian(task):
@@ -470,7 +737,8 @@ def certify(formula, task):
     factors = [{(x, z): c for x, z, c, _ in f} for f in formula.factors]
     words = math.fsum(term_error(word, c) for f in formula.factors for _, _, c, word in f)
     try:
-        bound = formula_bound(factors, H, formula.order, work, hamiltonian_error(task, formula.steps))
+        bound = formula_bound(factors, H, formula.order, work, hamiltonian_error(task, formula.steps),
+                              patch_windows(task))
     except OverflowError:  # fsum of coefficients so large that their sum overflows
         bound = math.inf
     certified_error = formula.steps * (bound + words)

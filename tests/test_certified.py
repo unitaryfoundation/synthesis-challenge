@@ -177,7 +177,9 @@ def test_a_task_takes_only_its_own_kind_of_entry():
     with pytest.raises(ValueError, match="takes a circuit"):
         verify.validate_circuit_structure(formula, small, verify.load_suite())
     r = verify.verify_circuit_bytes(certified.dumps(TASK_ID, certified.Formula(1, 2, [[(1, 0, 0.1, "T")]])).encode())
-    assert not r["passed"] and "certified error" in r["reason"] and r["verification"]["method"] == verify.BOUND_METHOD
+    assert not r["passed"] and "certified error" in r["reason"]
+    # The 100-qubit chain takes the patch norm for its rows (task field patch_windows).
+    assert r["verification"]["method"] == verify.PATCH_METHOD
 
 
 def test_the_committed_baselines_name_their_recipes():

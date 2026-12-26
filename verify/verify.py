@@ -1442,6 +1442,8 @@ def verify_submission_dir(path, *, require_current_version: bool = False):
 
 
 BOUND_METHOD = "provable commutator bound in the Pauli norm, plus the exact error of every Clifford+T word"
+PATCH_METHOD = ("provable commutator bound in the Pauli norm, its rows in the patch norm over the task's windows, plus "
+                "the exact error of every Clifford+T word")
 
 
 def _certified_receipt(formula, task, suite, t0, *, submission_id, task_digest, manifest_sha256, artifact_sha256):
@@ -1467,7 +1469,8 @@ def _certified_receipt(formula, task, suite, t0, *, submission_id, task_digest, 
         "evaluator_sha256": verifier_hashes(),
         "verification": {
             "tier": "static",
-            "method": BOUND_METHOD + (", or a bound on the half diamond distance of each mixture" if mixed else ""),
+            "method": ((PATCH_METHOD if task.get("patch_windows") else BOUND_METHOD)
+                       + (", or a bound on the half diamond distance of each mixture" if mixed else "")),
             "statement": (None if not passed else
                 "the averaged channel of the declared product formula, with each rotation compiled as its declared "
                 "Clifford+T word or drawn from its mixture afresh and independently on every use, is within epsilon "

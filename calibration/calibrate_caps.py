@@ -175,6 +175,29 @@ def bound_seconds(task):
     return time.perf_counter() - start, min(work.done, task["max_work"])
 
 
+def patch_rate(task, nesting=4):
+    """(seconds, units of work) of patch norms over the task's windows (verify/certified.py), or None without them.
+
+    The operator is a nested commutator of the task's groups with its Hamiltonian, as local as a row of the
+    expansion. The bound's work cap counts these units with the expansion's, so the cap that fits is set by the
+    slower of the two rates.
+    """
+    windows = certified.patch_windows(task)
+    if not windows:
+        return None
+    formula = bound_formula(task)
+    H = certified.hamiltonian(task)
+    op, work = dict(H), certified._Work(10 ** 15)
+    for factor in formula.factors[:nesting]:
+        B = {(x, z): c for x, z, c, _ in factor}
+        nxt, _, _ = certified._commutator(B, op, certified._Work(10 ** 15), certified._weight(B))
+        op = certified._add(nxt, H)[0]
+    start = time.perf_counter()
+    for _ in range(2):
+        certified.patch_norm(op, windows, work)
+    return time.perf_counter() - start, work.done
+
+
 def mixture_costs(n_mixtures=200, elements=4, length=250):
     """(seconds per letter, seconds per mixture) of the mixtures' part of a check: the letters' 2x2 products, then the
     polar factor and delta of each mixture, measured on mixtures of `elements` random words of `length` letters."""
@@ -241,16 +264,26 @@ def main(argv=None):
             seconds, units = bound_seconds(task)
             # The mixtures' letters, at most one a byte of the largest file, each read twice (matrix, then delta).
             extra = 3 * per_letter * verify.MAX_CIRCUIT_BYTES if task.get("mixtures") else 0.0
-            fits = int(0.8 * (args.bound_budget - extra) * units / seconds)
+            rate = expansion_rate = units / seconds
+            patch = patch_rate(task)
+            if patch:
+                # The cap counts the windows' units with the expansion's: a cap's worth at the slower of the two rates.
+                rate = min(expansion_rate, patch[1] / patch[0])
+                seconds = max(seconds, task["max_work"] / rate)
+            fits = int(0.8 * (args.bound_budget - extra) * rate)
             bound_rows.append({"task": tid, "draft_work_cap": task["max_work"], "work_done": units,
                                "seconds_at_draft_cap": round(seconds + extra, 1),
                                **({"mixture_seconds_at_size_cap": round(extra, 1)} if task.get("mixtures") else {}),
-                               "work_units_per_second": round(units / seconds),
+                               "work_units_per_second": round(rate),
+                               **({"expansion_units_per_second": round(expansion_rate),
+                                   "patch_units_per_second": round(patch[1] / patch[0]),
+                                   "patch_seconds_measured": round(patch[0], 1)} if patch else {}),
                                "work_cap_within_budget": fits,
                                "draft_work_cap_fits": seconds + extra <= args.bound_budget})
             seconds += extra
-            print(f"{tid}: bound stopped at {units} units of work after {seconds:.1f} s | "
-                  f"{units / seconds:.0f} units/s | cap within {args.bound_budget:g} s, with 20% to spare: {fits} "
+            print(f"{tid}: bound stopped at {units} units of work | {rate:.0f} units/s"
+                  f"{f' (expansion {expansion_rate:.0f}, windows {patch[1] / patch[0]:.0f})' if patch else ''} | "
+                  f"{seconds:.1f} s at the cap | cap within {args.bound_budget:g} s, with 20% to spare: {fits} "
                   f"(draft {task['max_work']}: {'fits' if seconds <= args.bound_budget else 'DOES NOT FIT'})", flush=True)
             continue
         U = verify.target_unitary(task)

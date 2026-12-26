@@ -1,5 +1,5 @@
 {
- "version": "0.10.0",
+ "version": "0.11.0",
  "compatible_versions": [
   "0.1.0-draft",
   "0.1.0",
@@ -9,7 +9,8 @@
   "0.5.0",
   "0.6.0",
   "0.7.0",
-  "0.9.0"
+  "0.9.0",
+  "0.10.0"
  ],
  "status": "frozen",
  "gate_set": [
@@ -161,8 +162,12 @@
    "check": "bound",
    "max_ancillas": 0,
    "max_terms": 20000,
-   "max_work": 60000000,
-   "caps_status": "measured by calibrate_caps.py on the pinned ubuntu-24.04 runner (image 20261129.29, calibrate-caps run 51347543134): the bound reaches the work cap in about 42 s, against a budget of 300 s. The cap is kept well below what the time allows, because the memory the bound uses grows with the work too",
+   "max_work": 120000000,
+   "patch_windows": {
+    "shape": "chain",
+    "width": 8
+   },
+   "caps_status": "max_work set for the patch norm of suite 0.11.0, whose windows count towards it: measured by calibrate_caps.py on the pinned ubuntu-24.04 runner (image 20261129.29.1), calibrate-caps run 52012419307, taking the slowest of its three runs: 899,859 units/s for the expansion and 3,030,278 for the windows, so the cap of 120,000,000 takes about 133 s against a budget of 300 s, and the cap that fits with 20% to spare is 215,966,094. The cap is kept well below that, because the memory the expansion uses grows with the work too",
    "t": 0.4,
    "field_seed": [
     2018,
@@ -285,8 +290,12 @@
    "check": "bound",
    "max_ancillas": 0,
    "max_terms": 20000,
-   "max_work": 60000000,
-   "caps_status": "measured by calibrate_caps.py on the pinned ubuntu-24.04 runner (image 20261129.29, calibrate-caps run 51347543134): the bound reaches the work cap in about 42 s, against a budget of 300 s. The cap is kept well below what the time allows, because the memory the bound uses grows with the work too",
+   "max_work": 120000000,
+   "patch_windows": {
+    "shape": "chain",
+    "width": 8
+   },
+   "caps_status": "max_work set for the patch norm of suite 0.11.0, whose windows count towards it: measured by calibrate_caps.py on the pinned ubuntu-24.04 runner (image 20261129.29.1), calibrate-caps run 52012419307, taking the slowest of its three runs: 827,717 units/s for the expansion and 2,982,595 for the windows, so the cap of 120,000,000 takes about 145 s against a budget of 300 s, and the cap that fits with 20% to spare is 198,651,960. The cap is kept well below that, because the memory the expansion uses grows with the work too",
    "t": 0.97,
    "description": "50-site open Fermi-Hubbard chain (t_hop = 1, U = 2), on-site term U n_up n_down, Jordan-Wigner with the two spins of a site next to each other. Uncontrolled e^{-iHt}. Checked by a provable error bound, not by simulation.",
    "scenario": "The Hubbard chain at 100 qubits, at the evolution time of the 10-qubit family. An entry is a product formula with one Clifford+T word per rotation, and its error is certified by a commutator bound.",
@@ -302,8 +311,12 @@
    "check": "bound",
    "max_ancillas": 0,
    "max_terms": 20000,
-   "max_work": 60000000,
-   "caps_status": "not measured on this task's own terms: the cap of the two 0.2.0 tasks checked by a bound, which calibrate-caps run 51347543134 on the pinned ubuntu-24.04 runner (image 20261129.29) found the bound to reach in about 42 s, against a budget of 300 s",
+   "max_work": 120000000,
+   "patch_windows": {
+    "shape": "ring",
+    "width": 8
+   },
+   "caps_status": "max_work set for the patch norm of suite 0.11.0, whose windows count towards it: measured by calibrate_caps.py on the pinned ubuntu-24.04 runner (image 20261129.29.1), calibrate-caps run 52012419307, taking the slowest of its three runs: 853,429 units/s for the expansion and 3,013,798 for the windows, so the cap of 120,000,000 takes about 141 s against a budget of 300 s, and the cap that fits with 20% to spare is 204,822,920. The cap is kept well below that, because the memory the expansion uses grows with the work too",
    "t": 100,
    "field_seed": [
     2018,
@@ -592,8 +605,12 @@
    "check": "bound",
    "max_ancillas": 0,
    "max_terms": 20000,
-   "max_work": 60000000,
-   "caps_status": "the caps of lattice-evolution.heisenberg-chain-100q-t0.4-eps1e-3; measured with the mixtures' cost at the size cap of the formula file by calibrate_caps.py on the pinned ubuntu-24.04 runner, calibrate-caps runs 51946016201, 51950515949 and 51952775540: 44 to 78 s at the work cap, against a budget of 300 s",
+   "max_work": 120000000,
+   "patch_windows": {
+    "shape": "chain",
+    "width": 8
+   },
+   "caps_status": "max_work set for the patch norm of suite 0.11.0, whose windows count towards it: measured by calibrate_caps.py on the pinned ubuntu-24.04 runner (image 20261129.29.1), calibrate-caps run 52012419307, taking the slowest of its three runs: 880,710 units/s for the expansion and 3,100,418 for the windows, so the cap of 120,000,000 takes about 146 s against a budget of 300 s, and the cap that fits with 20% to spare is 204,809,454. The cap is kept well below that, because the memory the expansion uses grows with the work too; the mixtures' cost at the size cap of the formula file is included",
    "t": 0.4,
    "field_seed": [
     2018,
@@ -718,8 +735,12 @@
    "check": "bound",
    "max_ancillas": 0,
    "max_terms": 20000,
-   "max_work": 60000000,
-   "caps_status": "the caps of lattice-evolution.hubbard-chain-100q-t0.97-eps1e-3; measured with the mixtures' cost at the size cap of the formula file by calibrate_caps.py on the pinned ubuntu-24.04 runner, calibrate-caps runs 51946016201, 51950515949 and 51952775540: 44 to 78 s at the work cap, against a budget of 300 s",
+   "max_work": 120000000,
+   "patch_windows": {
+    "shape": "chain",
+    "width": 8
+   },
+   "caps_status": "max_work set for the patch norm of suite 0.11.0, whose windows count towards it: measured by calibrate_caps.py on the pinned ubuntu-24.04 runner (image 20261129.29.1), calibrate-caps run 52012419307, taking the slowest of its three runs: 831,343 units/s for the expansion and 3,031,243 for the windows, so the cap of 120,000,000 takes about 154 s against a budget of 300 s, and the cap that fits with 20% to spare is 193,329,135. The cap is kept well below that, because the memory the expansion uses grows with the work too; the mixtures' cost at the size cap of the formula file is included",
    "t": 0.97,
    "description": "Mixed-unitary variant of lattice-evolution.hubbard-chain-100q-t0.97-eps1e-3: the same Hamiltonian, time, epsilon and caps, and a run or a term may hold a mixture of Clifford+T words, one drawn afresh and independently on every use. The figures are for the averaged channel, checked within epsilon in half the diamond norm; one fixed draw has no guarantee. 50-site open Fermi-Hubbard chain (t_hop = 1, U = 2), on-site term U n_up n_down, Jordan-Wigner with the two spins of a site next to each other. Uncontrolled e^{-iHt}. Checked by a provable error bound, not by simulation.",
    "scenario": "Mixed-unitary synthesis (arXiv:2203.10064, Problem 3.11; the mixing lemma of arXiv:1612.01011 and arXiv:1612.02689) on the scenario of lattice-evolution.hubbard-chain-100q-t0.97-eps1e-3: The Hubbard chain at 100 qubits, at the evolution time of the 10-qubit family. An entry is a product formula with one Clifford+T word per rotation, and its error is certified by a commutator bound.",
@@ -737,8 +758,12 @@
    "check": "bound",
    "max_ancillas": 0,
    "max_terms": 20000,
-   "max_work": 60000000,
-   "caps_status": "the caps of lattice-evolution.heisenberg-ring-100q-t100-eps1e-3; measured with the mixtures' cost at the size cap of the formula file by calibrate_caps.py on the pinned ubuntu-24.04 runner, calibrate-caps runs 51946016201, 51950515949 and 51952775540: 44 to 78 s at the work cap, against a budget of 300 s",
+   "max_work": 120000000,
+   "patch_windows": {
+    "shape": "ring",
+    "width": 8
+   },
+   "caps_status": "max_work set for the patch norm of suite 0.11.0, whose windows count towards it: measured by calibrate_caps.py on the pinned ubuntu-24.04 runner (image 20261129.29.1), calibrate-caps run 52012419307, taking the slowest of its three runs: 846,563 units/s for the expansion and 3,119,364 for the windows, so the cap of 120,000,000 takes about 151 s against a budget of 300 s, and the cap that fits with 20% to spare is 196,868,415. The cap is kept well below that, because the memory the expansion uses grows with the work too; the mixtures' cost at the size cap of the formula file is included",
    "t": 100,
    "field_seed": [
     2018,
@@ -912,7 +937,7 @@
   }
  ],
  "dense_op_caps_status": "set at the v0.1 freeze from calibrate_caps.py on the pinned ubuntu-24.04 runner (image 20261129.29.1, calibrate-caps run 50767059930): with the 400000-gate cap, a worst-case circuit at full width verifies within 60 s; each cap is about 20% below the measured value and rounded down",
- "tasks_manifest_sha256": "ba77f4c47cf4aa1dd00c898d76a6dcd95a815518f63958bf016390de659a9ef3",
+ "tasks_manifest_sha256": "db4a91b6b49691dbe0559c55ad48dbb7b100d5218ea29b4285be17e9db051913",
  "baselines": [
   "baseline-beh2-stretched-10q-layered",
   "baseline-beh2-stretched-10q-layered-1-ancilla",
