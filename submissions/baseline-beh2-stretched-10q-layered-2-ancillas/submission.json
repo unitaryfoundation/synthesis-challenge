@@ -1,0 +1,41 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.7.0",
+ "track_id": "molecular-evolution",
+ "task_ids": [
+  "molecular-evolution.beh2-stretched-10q-uncontrolled-t0.48-eps1e-3@0.7.0"
+ ],
+ "submission_id": "baseline-beh2-stretched-10q-layered-2-ancillas",
+ "authors": [
+  "@mathysrennela"
+ ],
+ "baseline": true,
+ "method": {
+  "name": "two-rate second-order Trotter, diagonalised groups in parallel layers + gridsynth (Ross-Selinger), parities copied to ancillas",
+  "tags": [
+   "commuting-groups",
+   "multirate",
+   "parity-ancillas"
+  ]
+ },
+ "recipe": {
+  "script": "baselines/baselines.py",
+  "grouping": "layered",
+  "ancillas": 2,
+  "steps": 1,
+  "rotation_precision": 3.139872200643854e-05,
+  "pygridsynth": "2.0.0",
+  "max_error_over_epsilon": 0.98
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "sha256": "a5eb0b5177cb3f6d50e5f5f0cdad582153713248d7073c7a46e4bd8bbf3d1826"
+ },
+ "provenance": {
+  "source_repository": "https://github.com/unitaryfoundation/synthesis-challenge",
+  "source_revision": "5acb06a4b1b9f608c5f0081c23aa11326ad6515d"
+ },
+ "training_regime": "instance_specific"
+}

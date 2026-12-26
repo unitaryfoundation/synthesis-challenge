@@ -20,6 +20,7 @@ FAMILIES = {f["id"]: verify.load_family(SUITE, f["id"]) for f in SUITE["families
 LIH = "molecular-evolution.lih-8q-controlled-t0.63-eps1e-3"
 H2 = "molecular-evolution.h2-4q-uncontrolled-t1.5-eps1e-3"
 N2 = "molecular-evolution.n2-stretched-10q-uncontrolled-t0.64-eps1e-3"
+BEH2 = "molecular-evolution.beh2-stretched-10q-uncontrolled-t0.48-eps1e-3"
 HUBBARD_2X2 = "lattice-evolution.hubbard-2x2-8q-uncontrolled-t0.26-eps1e-3"
 HUBBARD_1X4 = "lattice-evolution.hubbard-1x4-8q-controlled-t0.28-eps1e-3"
 PICTURED = {i: t for i, t in TASKS.items() if t.get("model") in site_pictures.PICTURES}
@@ -78,8 +79,11 @@ def test_a_molecule_is_drawn_to_scale_from_the_pinned_geometry():
         molecule = _drawings(site_pictures.figure(task))[0]
         centres = _circles(molecule, "back")
         assert len(centres) == len(placed)
+        (left, _), (right, _) = centres[0], centres[-1]
+        scale = (right - left) / (placed[-1][1] - placed[0][1])  # one scale for the drawing, smaller only where it must fit
+        assert scale == pytest.approx(site_pictures.SCALE, rel=2e-3) or (scale < site_pictures.SCALE and len(placed) == 3), i
         for (xa, ya), (xb, yb), (_, a, _), (_, b, _) in zip(centres, centres[1:], placed, placed[1:]):
-            assert math.hypot(xb - xa, yb - ya) / site_pictures.SCALE == pytest.approx(b - a, abs=2e-3), i
+            assert math.hypot(xb - xa, yb - ya) / scale == pytest.approx(b - a, abs=2e-3), i
             assert f">{site_pictures._length(b - a)}</text>" in molecule, i
         assert "to scale" in _label(molecule)
     lih = site_pictures.figure(TASKS[LIH])
@@ -191,6 +195,20 @@ def test_the_orbital_names_of_stretched_n2_follow_the_pinned_symmetries():
     assert [r.kind for r in rows[1:]] == ["qubits"] * 5 + ["implied"] and "qubits 10 and 11" in pinned["tapering"]["removed"]
     assert "The sixth orbital needs no qubits" in site_problems.PROBLEMS[task["model"]].qubits
     assert "\u03c0y*: set by the others, no qubits." in _label(_drawings(site_pictures.figure(task))[1])
+
+
+def test_the_orbital_names_of_stretched_beh2_follow_the_pinned_symmetries():
+    """Orbitals are numbered within a symmetry, the frozen one included: Ag is a sigma g, B1u a sigma u, B3u and B2u a pi."""
+    task, pinned = TASKS[BEH2], _pinned_file(TASKS[BEH2])
+    letter, seen, names = {"Ag": "\u03c3_g", "B1u": "\u03c3_u", "B3u": "\u03c0_x", "B2u": "\u03c0_y"}, {"Ag": 1}, []
+    for irrep in pinned["active_orbital_irreps"]:
+        seen[irrep] = seen.get(irrep, 0) + 1
+        names.append(f"{seen[irrep]}{letter[irrep]}")
+    picture = site_pictures.PICTURES[task["model"]]
+    assert list(picture.active) == names and picture.dropped == f"{seen['B1u'] + 1}\u03c3_u"
+    rows = site_pictures.orbital_rows(task)
+    assert [r.kind for r in rows] == ["full"] + ["qubits"] * 5 + ["empty"] and "Be 1s frozen" in pinned["description"]
+    assert [(rows[a].name, rows[b].name) for a, b in site_pictures._ties(rows)] == [("1\u03c0_x", "1\u03c0_y")]
 
 
 def test_the_filled_qubits_are_the_start_of_the_pages_example():

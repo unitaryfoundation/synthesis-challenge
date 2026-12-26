@@ -255,6 +255,7 @@ def test_the_groupings_of_the_ring_and_the_ising_lattice():
 
 HUBBARD_GRID = "lattice-evolution.hubbard-10x5-100q-t0.97-eps1e-3"
 HONEYCOMB = "lattice-evolution.hubbard-honeycomb-100q-t0.97-eps1e-3"
+HEISENBERG_GRID = "lattice-evolution.heisenberg-6x6-36q-t0.4-eps1e-3"
 SCHWINGER = "lattice-evolution.schwinger-truncated-100q-t0.38-eps1e-3"
 
 
@@ -295,9 +296,24 @@ def test_the_groupings_of_the_honeycomb_lattice():
         baselines.split_terms([(p, c) for p, c in lattice["terms"] if set(p) != {"I"}], "honeycomb-colours")
 
 
+def test_the_grouping_of_the_heisenberg_lattice():
+    """XX, YY, and ZZ with the field, each in file order; the terms list the bonds in four colours of disjoint ones."""
+    lattice, _ = verify.load_task(HEISENBERG_GRID)
+    letters = baselines.split_terms(lattice["terms"], baselines.CERTIFIED_GROUPING[lattice["model"]])
+    assert [len(g) for g in letters] == [60, 60, 60 + 36]
+    assert [set("".join(p for p, _ in g)) - {"I"} for g in letters] == [{"X"}, {"Y"}, {"Z"}]
+    bonds = [tuple(q for q, ch in enumerate(p) if ch == "X") for p, _ in letters[0]]
+    assert len(set(bonds)) == 60 and all(b - a == 6 or (b - a == 1 and a % 6 < 5) for a, b in bonds)
+    start = 0
+    for size in (18, 12, 18, 12):  # between columns from an even and an odd one, then between rows
+        sites = [q for bond in bonds[start:start + size] for q in bond]
+        assert len(sites) == len(set(sites))
+        start += size
+
+
 def test_the_bound_is_expanded_to_order_four_only_where_six_does_not_fit():
-    """The 0.5.0 and 0.6.0 models take expansion order 4; every other task keeps 6, so its committed baselines rebuild."""
-    four = {"hubbard_grid", "schwinger_truncated", "hubbard_honeycomb"}
+    """The models of 0.5.0 to 0.7.0 take expansion order 4; every other task keeps 6, so its committed baselines rebuild."""
+    four = {"hubbard_grid", "schwinger_truncated", "hubbard_honeycomb", "heisenberg_grid"}
     for entry in verify.load_suite()["tasks"]:
         if entry.get("check") == "bound":
             task, _ = verify.load_task(entry["id"])

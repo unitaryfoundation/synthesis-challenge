@@ -45,12 +45,14 @@ MODEL_NAME = {
     "h4_chain_sto3g_jw": "H\u2084 chain",
     "lih_sto3g_fc_2e4o_jw": "LiH",
     "n2_stretched_sto3g_6e6o_jw_tapered": "Stretched N\u2082",
+    "beh2_stretched_sto3g_fc_4e5o_jw": "Stretched BeH\u2082",
     "hubbard_2x2_jw": "Hubbard 2x2",
     "hubbard_1x4_jw": "Hubbard 1x4",
     "heisenberg_10q_obc_disordered": "Heisenberg chain",
     "heisenberg_chain": "Heisenberg chain",
     "hubbard_chain": "Hubbard chain",
     "heisenberg_ring": "Heisenberg ring",
+    "heisenberg_grid": "Heisenberg lattice 6x6",
     "tfim_grid": "Ising lattice 10x10",
     "hubbard_grid": "Hubbard lattice 10x5",
     "hubbard_honeycomb": "Hubbard honeycomb",
@@ -1240,7 +1242,7 @@ def rules_page(board):
              f"Error is measured on {esc(suite.get('error_space', 'the full qubit space'))}. The verifier finds it by "
              "simulating the whole circuit.</p>")
     if bound:
-        P.append(f"<h3 id=checked-by-a-bound>Tasks checked by a bound</h3><p>{_task_links(bound)} are too large to simulate. "
+        P.append(f"<h3 id=checked-by-a-bound>Tasks checked by a bound</h3><p>{_task_links(bound)} are too large for the exact check. "
                  "An entry there is not a circuit but a product formula: the factors of one step, each a set of commuting "
                  "Pauli rotations, the number of steps, and one Clifford+T word per rotation. It uses no ancillas, and has "
                  "caps on the terms of a step and on the work the check may take. It is valid when the number of steps, times "

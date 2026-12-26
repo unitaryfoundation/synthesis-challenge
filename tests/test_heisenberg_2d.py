@@ -29,6 +29,15 @@ def test_the_instance_is_the_pinned_one():
     assert max(abs(c) for _, c in fields) <= 1
 
 
+def test_the_suites_task_is_the_piloted_one():
+    import verify
+    task, _ = verify.load_task("lattice-evolution.heisenberg-6x6-36q-t0.4-eps1e-3")
+    pilot = spike.task()
+    for key in ("model", "system_qubits", "t", "epsilon", "max_terms", "max_work"):
+        assert task[key] == pilot[key], key
+    assert [list(x) for x in task["terms"]] == [list(x) for x in pilot["terms"]]
+
+
 def test_terms_are_the_heisenberg_model_on_a_small_lattice():
     n, paulis = 4, {"X": np.array([[0, 1], [1, 0]]), "Y": np.array([[0, -1j], [1j, 0]]), "Z": np.diag([1, -1])}
 
