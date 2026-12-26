@@ -3213,6 +3213,46 @@
    "verify_seconds": 1.8667,
    "tune_seconds": 63.1
   },
+  "t1.4/10q/4/even-odd-diagonal/parallel-0": {
+   "order": [
+    "even",
+    "odd",
+    "diagonal"
+   ],
+   "steps": 3,
+   "precision": 1.3518503737104604e-05,
+   "ancillas": 0,
+   "t_count": 40144,
+   "t_depth": 8590,
+   "gates": 105041,
+   "error": 0.0008720596155952032,
+   "error_upper": 0.0008720607468355166,
+   "dense_ops": 1190,
+   "passed": true,
+   "verify_seconds": 10.736,
+   "tune_seconds": 163.6,
+   "search": "tune_suzuki"
+  },
+  "t1.4/10q/4/even-odd-diagonal/plain-0": {
+   "order": [
+    "even",
+    "odd",
+    "diagonal"
+   ],
+   "steps": 3,
+   "precision": 8.778668013270098e-06,
+   "ancillas": 0,
+   "t_count": 41624,
+   "t_depth": 9592,
+   "gates": 110287,
+   "error": 0.0009701824922256767,
+   "error_upper": 0.0009701836810037744,
+   "dense_ops": 1600,
+   "passed": true,
+   "verify_seconds": 7.5654,
+   "tune_seconds": 146.2,
+   "search": "tune_suzuki"
+  },
   "t1.4/10q/bm4/even-odd-diagonal/parallel-0": {
    "order": [
     "even",
@@ -3233,6 +3273,26 @@
    "tune_seconds": 142.1,
    "search": "tune_suzuki"
   },
+  "t1.4/10q/bm4/even-odd-diagonal/plain-0": {
+   "order": [
+    "even",
+    "odd",
+    "diagonal"
+   ],
+   "steps": 2,
+   "precision": 1.539298763826781e-05,
+   "ancillas": 0,
+   "t_count": 32436,
+   "t_depth": 7500,
+   "gates": 84816,
+   "error": 0.0009441619524818652,
+   "error_upper": 0.0009441628655026292,
+   "dense_ops": 1288,
+   "passed": true,
+   "verify_seconds": 9.2309,
+   "tune_seconds": 136.7,
+   "search": "tune_suzuki"
+  },
   "t1.4/10q/o4/even-odd-diagonal/parallel-0": {
    "order": [
     "even",
@@ -3251,6 +3311,26 @@
    "passed": true,
    "verify_seconds": 11.5478,
    "tune_seconds": 113.5,
+   "search": "tune_suzuki"
+  },
+  "t1.4/10q/o4/even-odd-diagonal/plain-0": {
+   "order": [
+    "even",
+    "odd",
+    "diagonal"
+   ],
+   "steps": 2,
+   "precision": 2.4478540846101342e-05,
+   "ancillas": 0,
+   "t_count": 25868,
+   "t_depth": 5980,
+   "gates": 68038,
+   "error": 0.0009690629738687275,
+   "error_upper": 0.0009690637066033319,
+   "dense_ops": 1080,
+   "passed": true,
+   "verify_seconds": 10.0837,
+   "tune_seconds": 162.4,
    "search": "tune_suzuki"
   },
   "t1.4/8q/4/even-odd-diagonal/parallel-0": {
