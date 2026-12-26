@@ -1,0 +1,68 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.9.0",
+ "track_id": "lattice-evolution",
+ "task_ids": [
+  "lattice-evolution.schwinger-truncated-100q-t0.38-eps1e-3-mixed@0.9.0"
+ ],
+ "submission_id": "baseline-schwinger-truncated-100q-bm4-certified-mixed",
+ "authors": [
+  "@mathysrennela"
+ ],
+ "baseline": true,
+ "method": {
+  "name": "fourth-order Blanes-Moan + gridsynth (Ross-Selinger), certified by a commutator bound; each rotation a mixture of gridsynth words, drawn afresh on every use",
+  "tags": [
+   "commuting-groups",
+   "higher-order-product",
+   "mixed-unitary"
+  ]
+ },
+ "recipe": {
+  "script": "baselines/baselines.py",
+  "mixed_from": "baseline-schwinger-truncated-100q-bm4-certified",
+  "source_recipe": {
+   "check": "bound",
+   "order": "bm4",
+   "grouping": "even-odd-diagonal",
+   "middle": 0,
+   "steps": 6,
+   "rotation_precision": 5.2649213827475005e-08,
+   "pygridsynth": "2.0.0",
+   "max_error_over_epsilon": 0.98
+  },
+  "generator": "baselines/mixed_words.py",
+  "generator_settings": {
+   "den": 1099511627776,
+   "eta_factors": [
+    2.0,
+    1.4,
+    1.0,
+    0.7
+   ],
+   "more_factors": [
+    0.5,
+    0.35
+   ],
+   "offsets": [
+    -1,
+    0,
+    1
+   ]
+  },
+  "pygridsynth": "2.0.0",
+  "scipy": "1.17.1",
+  "max_error_over_epsilon": 0.98,
+  "mixture_budget": "word_error + word_slack of the word it replaces"
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "sha256": "4f0b9fcd7fef76469e6fabaadf2270fc78467e8628cce5ce40a9cafade280337"
+ },
+ "provenance": {
+  "source_repository": "https://github.com/unitaryfoundation/synthesis-challenge",
+  "source_revision": "a8975200e28963e7a4d6ce06209c58bf16e2ca61"
+ }
+}
