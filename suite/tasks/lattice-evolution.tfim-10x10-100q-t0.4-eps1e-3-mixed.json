@@ -1,6 +1,6 @@
 {
  "id": "lattice-evolution.tfim-10x10-100q-t0.4-eps1e-3-mixed",
- "suite_version": "0.8.0",
+ "suite_version": "0.9.0",
  "track": "lattice-evolution",
  "role": "scored",
  "description": "Mixed-unitary variant of lattice-evolution.tfim-10x10-100q-t0.4-eps1e-3: the same Hamiltonian, time, epsilon and caps, and a run or a term may hold a mixture of Clifford+T words, one drawn afresh and independently on every use. The figures are for the averaged channel, checked within epsilon in half the diamond norm; one fixed draw has no guarantee. Transverse-field Ising model on an open 10 x 10 lattice, H = -J sum ZZ - g sum X with J = 1 and g = 3, site (r, c) on qubit 10r + c. The 180 ZZ couplings are listed in four colours of disjoint bonds, then the 100 X fields. Uncontrolled e^{-iHt}. Checked by a provable error bound, not by simulation. This is the problem class costed by Beverland et al. (arXiv:2211.07629), not their instance: the paper does not state J, g, t or the boundary, and its error budget is a failure probability that leaves out the Trotter error, so no figure here compares with theirs. Every rotation of a factor has one angle, so word reuse is trivial: the task ranks the formula, the step count and the precision.",

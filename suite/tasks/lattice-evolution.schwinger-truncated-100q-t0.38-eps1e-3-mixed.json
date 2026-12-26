@@ -1,6 +1,6 @@
 {
  "id": "lattice-evolution.schwinger-truncated-100q-t0.38-eps1e-3-mixed",
- "suite_version": "0.8.0",
+ "suite_version": "0.9.0",
  "track": "lattice-evolution",
  "role": "scored",
  "description": "Mixed-unitary variant of lattice-evolution.schwinger-truncated-100q-t0.38-eps1e-3: the same Hamiltonian, time, epsilon and caps, and a run or a term may hold a mixture of Clifford+T words, one drawn afresh and independently on every use. The figures are for the averaged channel, checked within epsilon in half the diamond norm; one fixed draw has no guarantee. Staggered Schwinger model on 50 spatial sites (100 qubits, open ends, m = 0.5, g = 0.3, no background field), Jordan-Wigner, with the CP-symmetric electric interaction of the zero-charge sector truncated beyond one spatial site (Farrell et al., arXiv:2401.08044, Eq. 6), identity dropped. The 540 terms are the 198 hops (1/4)(XX + YY), those from an even qubit then those from an odd one, then the 100 Z terms, then the 242 ZZ terms, of range at most 3, in colours of disjoint pairs. Uncontrolled e^{-iHt}. Checked by a provable error bound, not by simulation.",

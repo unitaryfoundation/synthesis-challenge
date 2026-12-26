@@ -1,5 +1,5 @@
 {
- "suite_version": "0.8.0",
+ "suite_version": "0.9.0",
  "tasks": {
   "molecular-evolution.h2-4q-uncontrolled-t1.5-eps1e-3": {
    "sha256": "f92fff0ac1f98ac5977e61c97326c73f247dda60f65e82baf2e62d47a9d9ec5f",
@@ -189,7 +189,7 @@
    "epsilon": 0.001
   },
   "molecular-evolution.h4-chain-8q-uncontrolled-t0.62-eps1e-3-mixed": {
-   "sha256": "d44eb7e5d45fbde7e7e6c44fa2068b8fcbfd1bbf9c95fef71069c98350cca222",
+   "sha256": "0b3063769d2e627b25c9a7689fe056053b6669e396d21810aa8f7a88034b5091",
    "track": "molecular-evolution",
    "role": "scored",
    "target_qubits": 8,
@@ -206,7 +206,7 @@
    "expm_vs_eigh_below": 1e-12
   },
   "lattice-evolution.heisenberg-chain-100q-t0.4-eps1e-3-mixed": {
-   "sha256": "486851ca5962aaa8ecfd4d341184f512f2c71e9b13492b1b4e5d3666267eec42",
+   "sha256": "ce1cb23ef8aa80eb0e2e77a8b7db5d58c67b44889340b0c6b97476d3310a10e7",
    "track": "lattice-evolution",
    "role": "scored",
    "target_qubits": 100,
@@ -221,7 +221,7 @@
    "epsilon": 0.001
   },
   "lattice-evolution.hubbard-chain-100q-t0.97-eps1e-3-mixed": {
-   "sha256": "036d1a3f4d264f5c3ade073de7eda1ed909e377f6335aa7416bf28d55a25cf21",
+   "sha256": "ca76e40a449e28b60fbe04247fedc272c942e29261a3ed73ff61d6b662c0df78",
    "track": "lattice-evolution",
    "role": "scored",
    "target_qubits": 100,
@@ -236,7 +236,7 @@
    "epsilon": 0.001
   },
   "lattice-evolution.heisenberg-ring-100q-t100-eps1e-3-mixed": {
-   "sha256": "72812d228fddb8c30ea3c70a0bf9d9dde050820a8a9b57c8a7d5f84c948e0fdb",
+   "sha256": "821b2f9d5caf090d1167e3994277403bb3e773773355718e6ef082f339754da6",
    "track": "lattice-evolution",
    "role": "scored",
    "target_qubits": 100,
@@ -251,7 +251,7 @@
    "epsilon": 0.001
   },
   "lattice-evolution.tfim-10x10-100q-t0.4-eps1e-3-mixed": {
-   "sha256": "39de96d1a9764798b5f338242c8c6eaa6a79075c0ae6cb2151a2d17ba79c815f",
+   "sha256": "c63318b319a5cb3f383a390500ef16fa387672645526f0d67762de58f1cec838",
    "track": "lattice-evolution",
    "role": "scored",
    "target_qubits": 100,
@@ -266,7 +266,7 @@
    "epsilon": 0.001
   },
   "lattice-evolution.hubbard-10x5-100q-t0.97-eps1e-3-mixed": {
-   "sha256": "26a66b7369623efeda3dc06dbae71994c21db83dbc9648d22b76952a02ed9150",
+   "sha256": "b8c4678483597968e42adc931503d03e9221a81c71415fb88e76acba5b93687a",
    "track": "lattice-evolution",
    "role": "scored",
    "target_qubits": 100,
@@ -281,7 +281,7 @@
    "epsilon": 0.001
   },
   "lattice-evolution.schwinger-truncated-100q-t0.38-eps1e-3-mixed": {
-   "sha256": "48e0e0f18ed17b5d952b6268599820fdae00feffbaceebc693513f4983fdb89b",
+   "sha256": "ef4198c56bd63cca871ef56b9205bac7e0fba9aae63d28c2db14ef8944d9a74e",
    "track": "lattice-evolution",
    "role": "scored",
    "target_qubits": 100,

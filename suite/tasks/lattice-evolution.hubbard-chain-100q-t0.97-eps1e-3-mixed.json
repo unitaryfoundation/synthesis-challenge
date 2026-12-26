@@ -1,6 +1,6 @@
 {
  "id": "lattice-evolution.hubbard-chain-100q-t0.97-eps1e-3-mixed",
- "suite_version": "0.8.0",
+ "suite_version": "0.9.0",
  "track": "lattice-evolution",
  "role": "scored",
  "description": "Mixed-unitary variant of lattice-evolution.hubbard-chain-100q-t0.97-eps1e-3: the same Hamiltonian, time, epsilon and caps, and a run or a term may hold a mixture of Clifford+T words, one drawn afresh and independently on every use. The figures are for the averaged channel, checked within epsilon in half the diamond norm; one fixed draw has no guarantee. 50-site open Fermi-Hubbard chain (t_hop = 1, U = 2), on-site term U n_up n_down, Jordan-Wigner with the two spins of a site next to each other. Uncontrolled e^{-iHt}. Checked by a provable error bound, not by simulation.",

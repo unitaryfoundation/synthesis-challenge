@@ -1,6 +1,6 @@
 {
  "id": "molecular-evolution.h4-chain-8q-uncontrolled-t0.62-eps1e-3-mixed",
- "suite_version": "0.8.0",
+ "suite_version": "0.9.0",
  "track": "molecular-evolution",
  "role": "scored",
  "description": "Mixed-unitary variant of molecular-evolution.h4-chain-8q-uncontrolled-t0.62-eps1e-3: the same Hamiltonian, time, epsilon and caps, and a run or a term may hold a mixture of Clifford+T words, one drawn afresh and independently on every use. The figures are for the averaged channel, checked within epsilon in half the diamond norm; one fixed draw has no guarantee. Linear H4 chain (spacing 1.0 A), STO-3G, all 4 orbitals active, Jordan-Wigner, uncontrolled e^{-iHt}.",

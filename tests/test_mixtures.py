@@ -354,3 +354,45 @@ def test_the_generator_meets_its_budget_with_a_mean_exact_mixture(synth):
         A = np.array(W).reshape(2, 2).conj().T @ verify.mixture_polar(m)  # the polar factor of the mean is W
         A = A / np.sqrt(np.linalg.det(A))
         assert min(np.linalg.norm(A - np.eye(2), 2), np.linalg.norm(A + np.eye(2), 2)) < 1e-12
+
+
+MIXED_BASELINES = sorted(d for d in (ROOT / "submissions").glob("*/") if (d / "submission.json").is_file()
+                         and "mixed_from" in json.loads((d / "submission.json").read_text()).get("recipe", {}))
+SAMPLE = 4  # rotations rebuilt per baseline: a whole rebuild takes minutes (baselines.py --rebuild does it)
+
+
+@pytest.mark.parametrize("d", MIXED_BASELINES, ids=lambda d: d.name)
+def test_a_mixed_baseline_keeps_its_source_formula_and_its_mixtures_rebuild(d, synth):
+    env = json.loads((d / "submission.json").read_text())
+    rec = env["recipe"]
+    task, _ = verify.load_task(env["task_ids"][0].partition("@")[0])
+    parent, _ = verify.load_task(task["mixed_variant_of"])
+    assert rec["mixed_from"] == baselines.MIXED_SOURCE[parent["id"]] and env["baseline"] is True
+    assert {k: rec[k] for k in ("pygridsynth", "scipy")} == baselines._versions()
+    assert "mixed-unitary" in env["method"]["tags"]
+    text = (d / "circuit.txt").read_text()
+    rng = np.random.default_rng(len(d.name))
+    if task.get("check") == "bound":
+        formula = certified.parse(text, "circuit.txt")["formula"]
+        source = baselines._certified_from_recipe(parent, rec["source_recipe"])
+        assert (formula.steps, formula.order) == (source.steps, source.order)
+        pairs = []
+        for f, g in zip(formula.factors, source.factors, strict=True):
+            for (x, z, c, w), (x2, z2, c2, w2) in zip(f, g, strict=True):
+                assert (x, z, c) == (x2, z2, c2)  # the formula is the source's, term for term
+                pairs.append((c, w, w2))
+        mixed = sorted({p for p in pairs if isinstance(p[1], mixtures.Mixture)}, key=lambda p: (p[0], p[2]))
+        assert mixed
+        for k in rng.choice(len(mixed), size=min(SAMPLE, len(mixed)), replace=False):
+            c, m, word = mixed[int(k)]
+            budget = certified.word_error(word, c) + certified.word_slack(word)
+            assert mixed_words.rotation_mixture(synth, 2.0 * c, budget) == m
+            assert certified.term_error(m, c) <= budget and m.max_t < mixtures.t_count(word)
+        return
+    held = {g[2] for g in verify.parse_circuit_text(text.encode())["gates"] if g[0] == "MIX"}
+    _, angles = baselines._slot_circuit(task, rec["source_recipe"])
+    assert len(held) <= len(angles)
+    names = sorted(angles)
+    for k in rng.choice(len(names), size=min(SAMPLE, len(names)), replace=False):
+        m = mixed_words.rotation_mixture(synth, angles[names[int(k)]], rec["rotation_budget"])
+        assert m in held

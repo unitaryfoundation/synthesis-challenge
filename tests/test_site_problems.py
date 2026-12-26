@@ -517,7 +517,7 @@ def commands(board, pages):
     for i, (tasks, _) in PAGES.items():
         page = pages[i]
         if tasks[0] in BOUND:
-            name = next(p.name for p in sorted((verify.ROOT / "submissions").glob("baseline-*-certified"))
+            name = next(p.name for p in sorted((verify.ROOT / "submissions").glob("baseline-*-certified*"))
                         if f'"{i}@' in (p / "submission.json").read_text())
             entry = {"id": name, "baseline": True, "envelope": {"authors": ["@a"]}, "level": "frontier", "task_id": i, "family_id": None,
                      "receipt": {"passed": True, "resources": {"t_count": 9, "t_depth": 9, "ancillas": 0}, "error": {

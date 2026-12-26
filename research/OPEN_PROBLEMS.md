@@ -13,7 +13,7 @@ Read on 2026-12-24 at `main` commit 439c8f9, suite 0.3.0. Entries merge every da
 
 `fieldnotes/2026-12-24-baseline-headroom.md` estimates the room left on every task, and `fieldnotes/2026-12-24-entry-diversity.md` drafted the list of absent methods that this page turns into items. Every arXiv id below was checked against its abstract page on 2026-12-24.
 
-**Not on this page:** methods the gate set or the caps rule out. Measurement, feed-forward, catalysis and mixed-unitary synthesis are outside the gate set, and qubitization or linear combinations of unitaries do not fit under the 12-qubit limit ([`README.md`](../README.md#scope)).
+**Not on this page:** methods the gate set or the caps rule out. Measurement, feed-forward and catalysis are outside the gate set, mixed-unitary synthesis is admitted only on the `-mixed` tasks, and qubitization or linear combinations of unitaries do not fit under the 12-qubit limit ([`README.md`](../README.md#scope)).
 
 ## On every task
 

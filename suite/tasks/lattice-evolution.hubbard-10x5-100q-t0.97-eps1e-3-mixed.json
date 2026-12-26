@@ -1,6 +1,6 @@
 {
  "id": "lattice-evolution.hubbard-10x5-100q-t0.97-eps1e-3-mixed",
- "suite_version": "0.8.0",
+ "suite_version": "0.9.0",
  "track": "lattice-evolution",
  "role": "scored",
  "description": "Mixed-unitary variant of lattice-evolution.hubbard-10x5-100q-t0.97-eps1e-3: the same Hamiltonian, time, epsilon and caps, and a run or a term may hold a mixture of Clifford+T words, one drawn afresh and independently on every use. The figures are for the averaged channel, checked within epsilon in half the diamond norm; one fixed draw has no guarantee. Fermi-Hubbard model on an open 10 x 5 lattice of sites (t_hop = 1, U = 4), on-site term U n_up n_down, Jordan-Wigner in row-major site order with the two spins of a site next to each other: site (r, c) = 5r + c is on qubits 2(5r + c), spin up, and 2(5r + c) + 1, spin down. The 340 hopping terms are listed in four colours of disjoint bonds (between columns from an even column, from an odd column, then between rows from an even row, from an odd row), then the identity and the 150 on-site terms. A hop between rows carries a Jordan-Wigner string of 9 Z. Uncontrolled e^{-iHt}. Checked by a provable error bound, not by simulation.",
