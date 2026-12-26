@@ -3253,6 +3253,46 @@
    "tune_seconds": 146.2,
    "search": "tune_suzuki"
   },
+  "t1.4/10q/4/pauli-type/parallel-0": {
+   "order": [
+    "xx",
+    "diagonal",
+    "yy"
+   ],
+   "steps": 2,
+   "precision": 1.547685980239307e-06,
+   "ancillas": 0,
+   "t_count": 42840,
+   "t_depth": 12288,
+   "gates": 110758,
+   "error": 0.0009746872349305174,
+   "error_upper": 0.0009746884276837355,
+   "dense_ops": 929,
+   "passed": true,
+   "verify_seconds": 8.6974,
+   "tune_seconds": 103.7,
+   "search": "tune_suzuki"
+  },
+  "t1.4/10q/4/pauli-type/plain-0": {
+   "order": [
+    "xx",
+    "diagonal",
+    "yy"
+   ],
+   "steps": 2,
+   "precision": 1.547685980239307e-06,
+   "ancillas": 0,
+   "t_count": 42840,
+   "t_depth": 9880,
+   "gates": 110758,
+   "error": 0.0009747013731607921,
+   "error_upper": 0.0009747025659155144,
+   "dense_ops": 929,
+   "passed": true,
+   "verify_seconds": 8.3257,
+   "tune_seconds": 101.7,
+   "search": "tune_suzuki"
+  },
   "t1.4/10q/bm4/even-odd-diagonal/parallel-0": {
    "order": [
     "even",
@@ -3293,6 +3333,26 @@
    "tune_seconds": 136.7,
    "search": "tune_suzuki"
   },
+  "t1.4/10q/bm4/even-odd-diagonal/share-1": {
+   "order": [
+    "even",
+    "odd",
+    "diagonal"
+   ],
+   "steps": 2,
+   "precision": 1.969581182595801e-05,
+   "ancillas": 1,
+   "t_count": 27652,
+   "t_depth": 9376,
+   "gates": 72953,
+   "error": 0.0008206009622309918,
+   "error_upper": 0.0008206017452640453,
+   "dense_ops": 1045,
+   "passed": true,
+   "verify_seconds": 11.3707,
+   "tune_seconds": 133.2,
+   "search": "steps given: [2]"
+  },
   "t1.4/10q/o4/even-odd-diagonal/parallel-0": {
    "order": [
     "even",
@@ -3332,6 +3392,26 @@
    "verify_seconds": 10.0837,
    "tune_seconds": 162.4,
    "search": "tune_suzuki"
+  },
+  "t1.4/10q/o4/even-odd-diagonal/share-1": {
+   "order": [
+    "even",
+    "odd",
+    "diagonal"
+   ],
+   "steps": 2,
+   "precision": 2.636121121274711e-05,
+   "ancillas": 1,
+   "t_count": 22564,
+   "t_depth": 7668,
+   "gates": 60002,
+   "error": 0.0009324494106165329,
+   "error_upper": 0.0009324500545802169,
+   "dense_ops": 875,
+   "passed": true,
+   "verify_seconds": 13.7853,
+   "tune_seconds": 143.7,
+   "search": "steps given: [2]"
   },
   "t1.4/8q/4/even-odd-diagonal/parallel-0": {
    "order": [
