@@ -255,7 +255,12 @@ def full_error(task, circuit):
                                                  reject_above=eps)["achieved_error"]
 
 
-def independent_sector_error(task, circuit):
+# The nested grids of the reference: the T1 rows of the fieldnote used (721, 2001, 2001, 2001), the T2 rows this
+# default, which takes fewer points.
+REFERENCE_LEVELS = (181, 201, 201, 201, 201, 201)
+
+
+def independent_sector_error(task, circuit, levels=REFERENCE_LEVELS):
     """epsilon_S another way, for C1(a): every column by verify.simulate_isometry, cut afterwards, and the phase
     minimised on the norm itself over nested grids, never through the Gram form."""
     n_tgt = task["target_qubits"]
@@ -270,9 +275,9 @@ def independent_sector_error(task, circuit):
 
     # Nested grids, each around the best point of the one before: the norm has kinks where singular values cross, with
     # slopes up to 1 in phi, so a bounded search can stop a few 1e-9 above the minimum (see the fieldnote). The last
-    # grid's spacing, 7e-11, bounds what is left.
+    # grid's spacing (7e-11 for the T1 levels, 1.1e-10 for the default) bounds what is left.
     phi, half = 0.0, math.pi
-    for points in (721, 2001, 2001, 2001):
+    for points in levels:
         grid = np.linspace(phi - half, phi + half, points)
         phi = float(min(grid, key=norm))
         half = 2 * (grid[1] - grid[0])
