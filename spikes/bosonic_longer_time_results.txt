@@ -178,3 +178,71 @@ P1: lattice-evolution.phi4-2x4-8q-uncontrolled-t0.081-eps1e-3  terms=83
     steps= 5: precision=1.070e-05 T=86450 T-depth=22894 err/eps=0.976 dense=2130 gates=224221 0.8s
     {"t_count": 50308, "t_depth": 13182, "ancillas": 0, "steps": 3, "precision": 1.972067949965294e-05, "error": 0.0009670510328076084, "passed": true, "dense_ops": 1290, "total_gates": 130182, "verify_seconds": 0.5361, "family": "split", "method": "split BM4 merged plain anc0", "seconds": 102}
   (exit 0, 103 s)
+CMD bosonic_phi4.py merged --limit 0.98 --min-steps 12 tune --name P1 --family split --formula S2 --time 0.081
+P1: lattice-evolution.phi4-2x4-8q-uncontrolled-t0.081-eps1e-3  terms=83
+  split S2 plain-qft plain anc0
+    steps= 1: no passing precision on the grid
+    steps= 2: no passing precision on the grid
+    steps= 3: no passing precision on the grid
+    steps= 4: no passing precision on the grid
+    steps= 5: no passing precision on the grid
+    steps= 6: no passing precision on the grid
+    steps= 7: no passing precision on the grid
+    steps= 8: no passing precision on the grid
+    steps= 9: no passing precision on the grid
+    steps=10: no passing precision on the grid
+    steps=11: no passing precision on the grid
+    steps=12: precision=8.660e-06 T=52518 T-depth=16756 err/eps=0.964 dense=1166 gates=134227 0.5s
+    steps=13: precision=8.242e-06 T=56740 T-depth=18064 err/eps=0.970 dense=1260 gates=145236 0.5s
+    steps=14: precision=1.104e-05 T=58418 T-depth=18610 err/eps=0.961 dense=1354 gates=148557 0.6s
+    {"t_count": 52518, "t_depth": 16756, "ancillas": 0, "steps": 12, "precision": 8.659643233600654e-06, "error": 0.0009639146089460353, "passed": true, "dense_ops": 1166, "total_gates": 134227, "verify_seconds": 0.4986, "family": "split", "method": "split S2 plain-qft plain anc0", "seconds": 63}
+  (exit 0, 63 s)
+CMD bosonic_phi4.py merged --limit 0.98 --min-steps 3 tune --name P1 --family split --formula O4 --time 0.081
+P1: lattice-evolution.phi4-2x4-8q-uncontrolled-t0.081-eps1e-3  terms=83
+  split O4 plain-qft plain anc0
+    steps= 1: no passing precision on the grid
+    steps= 2: no passing precision on the grid
+    steps= 3: precision=1.104e-05 T=62800 T-depth=20050 err/eps=0.793 dense=1448 gates=158776 0.5s
+    steps= 4: precision=1.075e-05 T=83208 T-depth=26604 err/eps=0.963 dense=1918 gates=210346 0.7s
+    steps= 5: precision=6.070e-06 T=111268 T-depth=35574 err/eps=0.922 dense=2388 gates=288324 0.9s
+    {"t_count": 62800, "t_depth": 20050, "ancillas": 0, "steps": 3, "precision": 1.1039991779173976e-05, "error": 0.0007933485632795634, "passed": true, "dense_ops": 1448, "total_gates": 158776, "verify_seconds": 0.5372, "family": "split", "method": "split O4 plain-qft plain anc0", "seconds": 102}
+  (exit 0, 103 s)
+CMD bosonic_phi4.py merged --limit 0.98 --min-steps 4 tune --name P1 --family split --formula S4 --time 0.081
+P1: lattice-evolution.phi4-2x4-8q-uncontrolled-t0.081-eps1e-3  terms=83
+  split S4 plain-qft plain anc0
+    steps= 1: no passing precision on the grid
+    steps= 2: no passing precision on the grid
+    steps= 3: no passing precision on the grid
+    steps= 4: precision=7.533e-06 T=87292 T-depth=27932 err/eps=0.938 dense=1918 gates=224313 0.7s
+    steps= 5: precision=5.856e-06 T=112064 T-depth=35890 err/eps=0.844 dense=2388 gates=288030 1.0s
+    steps= 6: precision=4.313e-06 T=135496 T-depth=43372 err/eps=0.782 dense=2858 gates=346953 0.9s
+    {"t_count": 87292, "t_depth": 27932, "ancillas": 0, "steps": 4, "precision": 7.532742556862294e-06, "error": 0.0009383475491588553, "passed": true, "dense_ops": 1918, "total_gates": 224313, "verify_seconds": 0.6629, "family": "split", "method": "split S4 plain-qft plain anc0", "seconds": 107}
+  (exit 0, 108 s)
+CMD bosonic_phi4.py merged --limit 0.98 --min-steps 3 tune --name P1 --family split --formula BM4 --time 0.081
+P1: lattice-evolution.phi4-2x4-8q-uncontrolled-t0.081-eps1e-3  terms=83
+  split BM4 plain-qft plain anc0
+    steps= 1: no passing precision on the grid
+    steps= 2: no passing precision on the grid
+    steps= 3: precision=1.023e-05 T=75092 T-depth=24026 err/eps=0.945 dense=1730 gates=190076 0.6s
+    steps= 4: precision=6.070e-06 T=106648 T-depth=34228 err/eps=0.928 dense=2294 gates=276239 0.7s
+    steps= 5: precision=5.856e-06 T=133900 T-depth=42856 err/eps=0.916 dense=2858 gates=344459 0.9s
+    {"t_count": 75092, "t_depth": 24026, "ancillas": 0, "steps": 3, "precision": 1.0227409023942739e-05, "error": 0.0009453982768968153, "passed": true, "dense_ops": 1730, "total_gates": 190076, "verify_seconds": 0.6352, "family": "split", "method": "split BM4 plain-qft plain anc0", "seconds": 108}
+  (exit 0, 108 s)
+CMD bosonic_phi4.py one --steps 12 --precision 1.2188141848422896e-05 --formula S2 --time 0.081 --merge
+  ONE P1 split S2 merged plain t=0.081 steps=12 precision=1.219e-05 ancillas=0 T=35012 Tdepth=9350 gates=90592 error=0.0009653824901698608 dense=870 passed=True None
+  (exit 0, 2 s)
+CMD bosonic_phi4.py one --steps 12 --precision 1.2188141848422896e-05 --formula S2 --time 0.081 --merge --layer hamming-weight --ancillas 1
+  ONE P1 split S2 merged hamming-weight t=0.081 steps=12 precision=1.219e-05 ancillas=1 T=34962 Tdepth=9352 gates=90477 error=0.0009663753704986553 dense=873 passed=True None
+  (exit 0, 2 s)
+CMD bosonic_phi4.py one --steps 12 --precision 1.2188141848422896e-05 --formula S2 --time 0.081 --merge --layer hamming-weight --ancillas 4
+  ONE P1 split S2 merged hamming-weight t=0.081 steps=12 precision=1.219e-05 ancillas=4 T=34962 Tdepth=9352 gates=90477 error=0.0009663753704517637 dense=873 passed=True None
+  (exit 0, 3 s)
+CMD bosonic_phi4.py split P1 --variant paired --formula S2 --time 0.081
+P1 split paired S2:
+  (exit 124, 590 s)
+CMD bosonic_phi4.py split P1 --variant paired --formula O4 --time 0.081
+P1 split paired O4:
+    steps=3: precision=2.468e-05 T=26606 D=17591 trotter/eps=0.408
+    steps=4: precision=1.668e-05 T=36020 D=23911 trotter/eps=0.072
+  RESULT P1 split paired O4 t=0.081 steps=3 precision=2.468e-05 ancillas=0 T=26606 Tdepth=17591 gates=76562 error=9.6599e-04 dense=1080 (reference cap 8000) passed=True (297 s)
+  (exit 0, 298 s)
