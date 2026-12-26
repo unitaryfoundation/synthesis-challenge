@@ -59,7 +59,7 @@
     "site/build.py": "e2be0a2124e341b6dc0b21984e6d49b8e93e4577d8166530475fc64634ccbf51",
     "site/confirmed_tags.json": "3cb029722c2083b7e154adc1d2d700aeaf2ac18eeaddb69b22b13e271a2110bf",
     "site/fonts-OFL.txt": "77d1c93f61683385f810f4ff6a12d4169c2c61a2c12d60d84ee9e23f8592ff0b",
-    "site/site_assets.py": "9db052fda39ab6af100977fdd5c9c3820e6acc4ac77a063743157d663bbc2634",
+    "site/site_assets.py": "ba9e6f2f6be569c07355722c0ccc0726de0b78fc066ec6c3eb4971a229f5ce02",
     "site/site_background.py": "39cfc018183777baa2cabd54e47fa4f9ecb0acdaaee4593fed552f15c26fc6b5",
     "site/site_charts.py": "2e15eac59d64b8bbf08eb89bfeca69f513dc056e6d5200cba0751f9e4670463e",
     "site/site_data.py": "c8cc5efdf7e0c61fbffa713dfb4e98996d604b558693c62b9a2d865ca2dad39d",
@@ -67,9 +67,10 @@
     "site/site_fonts.py": "afe9b55519f461ec698e9ca15818a56fc3c8c748fc7cc77348b1d9edf5d50216",
     "site/site_ledger.py": "391eacdfbd1b6ac7a26c6db373d009997a6cc5618e2421802dbaf27e6e2de539",
     "site/site_og_image.py": "b7e0a607d4c6207779876acb4f380ed54eaf497d3fdd0492068b11ad61956d08",
-    "site/site_pages.py": "9ff3ea96e5645e024565dc9c2cc7dbb99fae014af8aedd0bd09f43bff5db71c7",
-    "site/site_pictures.py": "89b6e73ac2a3c08c156369477b154c9e3f52178a773fcd24685b9f0280902e20",
-    "site/site_problems.py": "ef090d6b019cac97c7d024d9cab8484441d96171dfeefab1c69df4f9f67e1f3b",
+    "site/site_pages.py": "2c21d12621795a557c1136c0278af3d4635dbcc414d9983fc502ebb8443da88c",
+    "site/site_pictures.py": "17a64cac65e776e8adc0edd4cbe5f162137c8731b08f491a675ca5a22c688bed",
+    "site/site_problems.py": "d2d245b6cd9db5620653ae6260ea27b850a6fe77da63062c286e9ce0204523ad",
+    "site/site_purpose.py": "9db0f86fa34617530415ee44506057b9560a634cce1e5f994bde8c89a751137f",
     "site/site_refs.py": "faa19f9ff9144dbf0e042ed96c1a53b8afd5f0cbfc9a2e29725927ad7b0aca80",
     "site/site_render.py": "789267560929662f316cfa50839e85e7512d443d5133e1576486d90e49e78b45"
   }

@@ -646,11 +646,14 @@ def ask(tasks, family=False):
     return f"{each} a Clifford+T circuit for U = {target(task)} with t = {task['t']}. {goal}"
 
 
-def block(tasks, *, max_total_qubits, best="", related="", family=None, worked_entry=None, rel="../", picture=""):
+def block(tasks, *, max_total_qubits, best="", related="", family=None, worked_entry=None, rel="../", picture="",
+          purpose=()):
     """The "The problem" section. `best` and `related` are HTML from the board; `family` is given on a family's page.
 
-    `picture` is the drawing of site_pictures, shown above the facts.
+    `picture` is the drawing of site_pictures, shown above the facts, and `purpose` the rows of site_purpose: where the
+    model comes from and why this instance follow "Why it matters", and the reading list follows "Where it is hard".
     """
+    purpose = dict(purpose)
     task, problem = tasks[0], PROBLEMS.get(tasks[0].get("model", ""))
     bound = task.get("check") == "bound"
     rows = []
@@ -679,7 +682,9 @@ def block(tasks, *, max_total_qubits, best="", related="", family=None, worked_e
             " The figures here are certificates at a size that matters." if bound else
             " The instances are small, so their T-counts do not carry over to useful sizes." if family else
             " The instance is small, so its T-counts do not carry over to useful sizes.")))
+        rows.extend((name, purpose[name]) for name in ("Where it comes from", "Why this instance") if name in purpose)
         rows.append(("Where it is hard", problem.difficulty + (BOUND_DIFFICULTY if bound else "")))
+        rows.extend((name, purpose[name]) for name in ("Read more",) if name in purpose)
     if related:
         rows.append(("Not to confuse with", related))
     out = [f"<section class=problem><h2 id=problem>The problem</h2><p>{ask(tasks, bool(family))} <a href='#{'cost' if family else 'frontier'}'>"
