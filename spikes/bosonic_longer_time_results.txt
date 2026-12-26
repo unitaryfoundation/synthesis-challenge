@@ -78,3 +78,103 @@ P1 split fold BM4:
     steps=4: precision=1.697e-05 T=67108 D=28550 trotter/eps=0.036
   RESULT P1 split fold BM4 t=0.081 steps=3 precision=1.913e-05 ancillas=0 T=50344 Tdepth=21414 gates=129850 error=9.6365e-04 dense=1290 (reference cap 8000) passed=True (16 s)
   (exit 0, 17 s)
+CMD bosonic_phi4.py merged --limit 0.98 --min-steps 3 tune --name P1 --family pauli --formula O4 --time 0.081
+P1: lattice-evolution.phi4-2x4-8q-uncontrolled-t0.081-eps1e-3  terms=83
+  pauli kit O4 plain anc0
+    steps= 1: no passing precision on the grid
+    steps= 2: no passing precision on the grid
+    steps= 3: precision=1.328e-05 T=99724 T-depth=31150 err/eps=0.921 dense=2670 gates=259738 0.8s
+    steps= 4: precision=1.076e-05 T=135324 T-depth=42376 err/eps=0.940 dense=3550 gates=351574 1.2s
+    steps= 5: no passing precision on the grid
+    {"t_count": 99724, "t_depth": 31150, "ancillas": 0, "steps": 3, "precision": 1.3275377360255125e-05, "error": 0.0009205831543606103, "passed": true, "dense_ops": 2670, "total_gates": 259738, "verify_seconds": 0.7906, "family": "pauli", "method": "pauli kit O4 plain anc0", "seconds": 137}
+  (exit 0, 138 s)
+CMD bosonic_phi4.py merged --limit 0.98 --min-steps 3 tune --name P1 --family pauli --formula BM4 --time 0.081
+P1: lattice-evolution.phi4-2x4-8q-uncontrolled-t0.081-eps1e-3  terms=83
+  pauli kit BM4 plain anc0
+    steps= 1: no passing precision on the grid
+    steps= 2: no passing precision on the grid
+    steps= 3: precision=1.197e-05 T=120636 T-depth=37774 err/eps=0.906 dense=3198 gates=313401 1.2s
+    steps= 4: no passing precision on the grid
+    steps= 5: no passing precision on the grid
+    {"t_count": 120636, "t_depth": 37774, "ancillas": 0, "steps": 3, "precision": 1.19708503049573e-05, "error": 0.0009057120387825721, "passed": true, "dense_ops": 3198, "total_gates": 313401, "verify_seconds": 1.1933, "family": "pauli", "method": "pauli kit BM4 plain anc0", "seconds": 111}
+  (exit 0, 112 s)
+CMD bosonic_phi4.py merged --limit 0.98 --min-steps 12 tune --name P1 --family pauli --formula S2 --time 0.081
+P1: lattice-evolution.phi4-2x4-8q-uncontrolled-t0.081-eps1e-3  terms=83
+  pauli kit S2 plain anc0
+    steps= 1: no passing precision on the grid
+    steps= 2: no passing precision on the grid
+    steps= 3: no passing precision on the grid
+    steps= 4: no passing precision on the grid
+    steps= 5: no passing precision on the grid
+    steps= 6: no passing precision on the grid
+    steps= 7: no passing precision on the grid
+    steps= 8: no passing precision on the grid
+    steps= 9: no passing precision on the grid
+    steps=10: no passing precision on the grid
+    steps=11: no passing precision on the grid
+    steps=12: precision=5.909e-06 T=86914 T-depth=27318 err/eps=0.977 dense=2142 gates=225671 0.8s
+    steps=13: precision=5.233e-06 T=93560 T-depth=29160 err/eps=0.958 dense=2318 gates=239994 0.8s
+    steps=14: precision=5.003e-06 T=101494 T-depth=31912 err/eps=0.866 dense=2494 gates=262678 1.0s
+    {"t_count": 86914, "t_depth": 27318, "ancillas": 0, "steps": 12, "precision": 5.908597073055872e-06, "error": 0.00097738603059203, "passed": true, "dense_ops": 2142, "total_gates": 225671, "verify_seconds": 0.8481, "family": "pauli", "method": "pauli kit S2 plain anc0", "seconds": 101}
+  (exit 0, 101 s)
+CMD bosonic_phi4.py merged --limit 0.98 --min-steps 4 tune --name P1 --family pauli --formula S4 --time 0.081
+P1: lattice-evolution.phi4-2x4-8q-uncontrolled-t0.081-eps1e-3  terms=83
+  pauli kit S4 plain anc0
+    steps= 1: no passing precision on the grid
+    steps= 2: no passing precision on the grid
+    steps= 3: no passing precision on the grid
+    steps= 4: precision=6.208e-06 T=141202 T-depth=44218 err/eps=0.949 dense=3550 gates=367083 1.2s
+    steps= 5: no passing precision on the grid
+    steps= 6: no passing precision on the grid
+    {"t_count": 141202, "t_depth": 44218, "ancillas": 0, "steps": 4, "precision": 6.208243607191253e-06, "error": 0.0009488828715514304, "passed": true, "dense_ops": 3550, "total_gates": 367083, "verify_seconds": 1.2372, "family": "pauli", "method": "pauli kit S4 plain anc0", "seconds": 78}
+  (exit 0, 78 s)
+CMD bosonic_phi4.py merged --limit 0.98 --min-steps 12 tune --name P1 --family split --formula S2 --merge --time 0.081
+P1: lattice-evolution.phi4-2x4-8q-uncontrolled-t0.081-eps1e-3  terms=83
+  split S2 merged plain anc0
+    steps= 1: no passing precision on the grid
+    steps= 2: no passing precision on the grid
+    steps= 3: no passing precision on the grid
+    steps= 4: no passing precision on the grid
+    steps= 5: no passing precision on the grid
+    steps= 6: no passing precision on the grid
+    steps= 7: no passing precision on the grid
+    steps= 8: no passing precision on the grid
+    steps= 9: no passing precision on the grid
+    steps=10: no passing precision on the grid
+    steps=11: no passing precision on the grid
+    steps=12: precision=1.219e-05 T=35012 T-depth=9350 err/eps=0.965 dense=870 gates=90592 0.4s
+    steps=13: precision=8.817e-06 T=39228 T-depth=10370 err/eps=0.956 dense=940 gates=101538 0.4s
+    steps=14: precision=1.109e-05 T=40430 T-depth=10702 err/eps=0.939 dense=1010 gates=105445 0.5s
+    {"t_count": 35012, "t_depth": 9350, "ancillas": 0, "steps": 12, "precision": 1.2188141848422896e-05, "error": 0.0009653824901698608, "passed": true, "dense_ops": 870, "total_gates": 90592, "verify_seconds": 0.3863, "family": "split", "method": "split S2 merged plain anc0", "seconds": 51}
+  (exit 0, 52 s)
+CMD bosonic_phi4.py merged --limit 0.98 --min-steps 3 tune --name P1 --family split --formula O4 --merge --time 0.081
+P1: lattice-evolution.phi4-2x4-8q-uncontrolled-t0.081-eps1e-3  terms=83
+  split O4 merged plain anc0
+    steps= 1: no passing precision on the grid
+    steps= 2: no passing precision on the grid
+    steps= 3: precision=1.677e-05 T=42440 T-depth=11240 err/eps=0.957 dense=1080 gates=109692 0.5s
+    steps= 4: precision=1.762e-05 T=56030 T-depth=14784 err/eps=0.884 dense=1430 gates=144008 0.7s
+    steps= 5: precision=1.281e-05 T=71428 T-depth=18736 err/eps=0.935 dense=1780 gates=185216 0.7s
+    {"t_count": 42440, "t_depth": 11240, "ancillas": 0, "steps": 3, "precision": 1.6772947012552017e-05, "error": 0.0009572940198498857, "passed": true, "dense_ops": 1080, "total_gates": 109692, "verify_seconds": 0.4574, "family": "split", "method": "split O4 merged plain anc0", "seconds": 94}
+  (exit 0, 95 s)
+CMD bosonic_phi4.py merged --limit 0.98 --min-steps 4 tune --name P1 --family split --formula S4 --merge --time 0.081
+P1: lattice-evolution.phi4-2x4-8q-uncontrolled-t0.081-eps1e-3  terms=83
+  split S4 merged plain anc0
+    steps= 1: no passing precision on the grid
+    steps= 2: no passing precision on the grid
+    steps= 3: no passing precision on the grid
+    steps= 4: precision=1.492e-05 T=56736 T-depth=14834 err/eps=0.976 dense=1430 gates=146830 0.6s
+    steps= 5: precision=8.102e-06 T=74688 T-depth=19760 err/eps=0.795 dense=1780 gates=192712 0.7s
+    steps= 6: precision=7.499e-06 T=89350 T-depth=23532 err/eps=0.968 dense=2130 gates=231312 0.8s
+    {"t_count": 56736, "t_depth": 14834, "ancillas": 0, "steps": 4, "precision": 1.4922037429090972e-05, "error": 0.0009759226139854257, "passed": true, "dense_ops": 1430, "total_gates": 146830, "verify_seconds": 0.5742, "family": "split", "method": "split S4 merged plain anc0", "seconds": 87}
+  (exit 0, 88 s)
+CMD bosonic_phi4.py merged --limit 0.98 --min-steps 3 tune --name P1 --family split --formula BM4 --merge --time 0.081
+P1: lattice-evolution.phi4-2x4-8q-uncontrolled-t0.081-eps1e-3  terms=83
+  split BM4 merged plain anc0
+    steps= 1: no passing precision on the grid
+    steps= 2: no passing precision on the grid
+    steps= 3: precision=1.972e-05 T=50308 T-depth=13182 err/eps=0.967 dense=1290 gates=130182 0.5s
+    steps= 4: precision=1.928e-05 T=66568 T-depth=17538 err/eps=0.978 dense=1710 gates=172406 0.6s
+    steps= 5: precision=1.070e-05 T=86450 T-depth=22894 err/eps=0.976 dense=2130 gates=224221 0.8s
+    {"t_count": 50308, "t_depth": 13182, "ancillas": 0, "steps": 3, "precision": 1.972067949965294e-05, "error": 0.0009670510328076084, "passed": true, "dense_ops": 1290, "total_gates": 130182, "verify_seconds": 0.5361, "family": "split", "method": "split BM4 merged plain anc0", "seconds": 102}
+  (exit 0, 103 s)
