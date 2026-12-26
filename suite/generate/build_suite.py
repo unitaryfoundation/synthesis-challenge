@@ -230,6 +230,62 @@ def hubbard_grid(rows, cols, t_hop=1.0, U=2.0):
     return [(p, coeffs[p]) for p in order]
 
 
+def brick_wall_bonds(rows, cols):
+    """The bonds (a, b) of an open honeycomb lattice drawn as a brick wall, as three colours of disjoint bonds.
+
+    The grid of grid_bonds with every bond between columns, and a bond between (r, c) and (r + 1, c) only where r + c
+    is even, so that no site has more than three. The colours are the bonds between columns with r + c even, those
+    with r + c odd, and the bonds between rows: the x, y and z bonds of a Kitaev model on the same lattice.
+    """
+    x, y, z = [], [], []
+    for r in range(rows):
+        for c in range(cols):
+            q = r * cols + c
+            if c + 1 < cols:
+                (y if (r + c) % 2 else x).append((q, q + 1))
+            if r + 1 < rows and (r + c) % 2 == 0:
+                z.append((q, q + cols))
+    return [x, y, z]
+
+
+def hubbard_honeycomb(rows, cols, t_hop=1.0, U=2.0):
+    """Spinful Fermi-Hubbard on an open honeycomb lattice: the terms of fermi_hubbard_jw for brick_wall_bonds.
+
+    Sites, qubits and coefficients are those of hubbard_grid. The hops come first, colour by colour, and within a
+    colour in greedy layers of disjoint strings: the T-depth layout of verify/certified.py follows file order, and the
+    strings of the bonds between rows overlap, so listed bond by bond they would run one after another. Then the
+    identity, and for each site Z_up, Z_down and Z_up Z_down.
+    """
+    n_sites, n = rows * cols, 2 * rows * cols
+    colours = brick_wall_bonds(rows, cols)
+    coeffs = dict(fermi_hubbard_jw(n_sites, [b for colour in colours for b in colour], t_hop=t_hop, U=U))
+
+    def pauli(ops):
+        return "".join(ops.get(q, "I") for q in range(n))
+    order = []
+    for bonds in colours:
+        layers = []  # [the qubits in use, the strings]
+        for i, j in bonds:
+            for spin in (0, 1):
+                a, b = 2 * i + spin, 2 * j + spin
+                for op in ("X", "Y"):
+                    string, support = pauli({a: op, b: op, **{q: "Z" for q in range(a + 1, b)}}), set(range(a, b + 1))
+                    for layer in layers:
+                        if not layer[0] & support:
+                            layer[0] |= support
+                            layer[1].append(string)
+                            break
+                    else:
+                        layers.append([support, [string]])
+        order += [string for _, strings in layers for string in strings]
+    order.append("I" * n)
+    for i in range(n_sites):
+        order += [pauli({2 * i: "Z"}), pauli({2 * i + 1: "Z"}), pauli({2 * i: "Z", 2 * i + 1: "Z"})]
+    if sorted(order) != sorted(coeffs):
+        raise RuntimeError("hubbard_honeycomb: the reordered terms are not those of fermi_hubbard_jw")
+    return [(p, coeffs[p]) for p in order]
+
+
 # The truncated Schwinger model of Farrell, Illa, Ciavarella and Savage (arXiv:2401.08044v2, Phys. Rev. D 109, 114510):
 # m = 0.5 and g = 0.3 "throughout this work", and electric interactions truncated beyond lambda = 1 spatial sites.
 # Exact rationals, so that the terms are the same on every machine; spikes/schwinger_truncated.py checks this form
@@ -404,6 +460,15 @@ def _hubbard_10x5(task):
     return hubbard_grid(10, 5, t_hop=1.0, U=HUBBARD_GRID_U)
 
 
+HUBBARD_HONEYCOMB_U = 4.0  # as in the resource plots of arXiv:2501.10314, and as on the 10 x 5 lattice
+
+
+def _honeycomb_50(task):
+    if task["system_qubits"] != 100:
+        raise ValueError("hubbard_honeycomb is the 50-site lattice")
+    return hubbard_honeycomb(10, 5, t_hop=1.0, U=HUBBARD_HONEYCOMB_U)
+
+
 def _schwinger_50(task):
     if task["system_qubits"] != 100:
         raise ValueError("schwinger_truncated is the 50-site lattice")
@@ -416,6 +481,7 @@ BOUND_BUILDERS = {
     "heisenberg_ring": lambda task: heisenberg_ring(task["system_qubits"], J=1.0, fields=task["field"]),
     "tfim_grid": _tfim_10x10,
     "hubbard_grid": _hubbard_10x5,
+    "hubbard_honeycomb": _honeycomb_50,
     "schwinger_truncated": _schwinger_50,
 }
 

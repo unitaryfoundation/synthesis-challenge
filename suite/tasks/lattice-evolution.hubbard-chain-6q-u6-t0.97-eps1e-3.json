@@ -1,6 +1,6 @@
 {
  "id": "lattice-evolution.hubbard-chain-6q-u6-t0.97-eps1e-3",
- "suite_version": "0.6.0",
+ "suite_version": "0.7.0",
  "track": "lattice-evolution",
  "role": "family",
  "description": "Open Fermi-Hubbard chain (t_hop = 1), on-site term U n_up n_down with the member's own U, Jordan-Wigner with the two spins of a site next to each other. Uncontrolled e^{-iHt}. Member 6q-u6. U = 6.",

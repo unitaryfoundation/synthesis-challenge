@@ -280,11 +280,12 @@ def _lattice_terms(task):
     if grid := re.search(r"(\d+) &times; (\d+) grid", problem.symbols):  # rows x columns, as the page gives them
         rows, cols = int(grid[1]), int(grid[2])
         assert rows * cols == n // 2 and f"Site {cols}r + c is the site in row r and column c" in problem.qubits
-        bonds = []
+        bonds, honeycomb = [], "only where r + c is even" in problem.symbols
+        assert honeycomb == (task["model"] == "hubbard_honeycomb")
         for r in range(rows):
             for c in range(cols):
                 bonds += [(cols * r + c, cols * r + c + 1)] if c + 1 < cols else []
-                bonds += [(cols * r + c, cols * (r + 1) + c)] if r + 1 < rows else []
+                bonds += [(cols * r + c, cols * (r + 1) + c)] if r + 1 < rows and not (honeycomb and (r + c) % 2) else []
         # the page's rule, U / 4 = 1 times (I - Z_a - Z_b + Z_a Z_b), with the U of its formula
         assert U == 4 and ("the repulsion on a site with qubits a and b is I &minus; Z<sub>a</sub> &minus; Z<sub>b</sub> + "
                            "Z<sub>a</sub> Z<sub>b</sub>") in problem.pauli_rule

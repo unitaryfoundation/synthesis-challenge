@@ -54,6 +54,7 @@ MODEL_NAME = {
     "heisenberg_ring": "Heisenberg ring",
     "tfim_grid": "Ising lattice 10x10",
     "hubbard_grid": "Hubbard lattice 10x5",
+    "hubbard_honeycomb": "Hubbard honeycomb",
     "schwinger_truncated": "Schwinger model",
 }
 

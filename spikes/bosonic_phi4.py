@@ -497,17 +497,59 @@ def report(label, task, best, start):
 
 
 def merged(argv):
-    """spikes/bosonic_task.py with its headroom replaced: `merged --limit E <its own arguments>`."""
+    """spikes/bosonic_task.py with its headroom replaced: `merged --limit E [--min-steps N] <its own arguments>`.
+
+    With --min-steps the tuner does not search step counts below N. Use the fewest steps that pass with exact
+    rotations (`steps`): below them no precision passes, and the search there is only time.
+    """
     import bosonic_task
     assert argv[0] == "--limit"
     bosonic_task.HEADROOM = float(argv[1])
-    sys.argv = ["bosonic_task.py", *argv[2:]]
+    argv = argv[2:]
+    if argv[0] == "--min-steps":
+        least, argv = int(argv[1]), argv[2:]
+        quick, tune = bosonic_task.quick, bosonic_task.tune
+
+        def tune_from(task, U, build, **kwargs):
+            return tune(task, U, lambda steps, precision: build(steps, precision) if steps >= least else None, **kwargs)
+
+        bosonic_task.quick = lambda task, circ: None if circ is None else quick(task, circ)
+        bosonic_task.tune = tune_from
+    sys.argv = ["bosonic_task.py", *argv]
     bosonic_task.main()
+
+
+def merged_one(argv):
+    """One circuit of spikes/bosonic_task.py, not tuned, verified: `one --steps N --precision P --formula F --time T
+    [--merge] [--layer L] [--ancillas A]`, on P1."""
+    import bosonic_task as bt
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--steps", type=int, required=True)
+    parser.add_argument("--precision", type=float, required=True)
+    parser.add_argument("--formula", default="S2")
+    parser.add_argument("--time", type=float, required=True)
+    parser.add_argument("--merge", action="store_true")
+    parser.add_argument("--layer", default="plain", choices=sorted(bt.LAYERS))
+    parser.add_argument("--ancillas", type=int, default=0)
+    parser.add_argument("--name", default="P1")
+    a = parser.parse_args(argv)
+    task, _, _ = bt.make_task(a.name, t=a.time)
+    task["max_dense_ops"] = REFERENCE_CAP[task["target_qubits"]]
+    circ = bt.split_operator_circuit(task, a.name, baselines.GridSynth(), formula=a.formula, steps=a.steps,
+                                     precision=a.precision, merge=a.merge, layer=bt.LAYERS[a.layer], ancillas=a.ancillas)
+    res = bt.verify_receipt(task, bt.verify.target_unitary(task), circ)
+    r = res.get("resources", {})
+    print(f"  ONE {a.name} split {a.formula} {'merged' if a.merge else 'plain'} {a.layer} t={a.time:g} steps={a.steps} "
+          f"precision={a.precision:.3e} ancillas={r.get('ancillas')} T={r.get('t_count')} Tdepth={r.get('t_depth')} "
+          f"gates={r.get('total_gates')} error={res.get('error', {}).get('achieved_error')} dense={res.get('dense_ops')} "
+          f"passed={res['passed']} {res.get('reason', '')}")
 
 
 def main():
     if sys.argv[1:2] == ["merged"]:
         return merged(sys.argv[2:])
+    if sys.argv[1:2] == ["one"]:
+        return merged_one(sys.argv[2:])
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("command", choices=("census", "steps", "pauli", "split"))
     parser.add_argument("names", nargs="*", metavar="name")

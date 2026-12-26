@@ -254,6 +254,7 @@ def test_the_groupings_of_the_ring_and_the_ising_lattice():
 
 
 HUBBARD_GRID = "lattice-evolution.hubbard-10x5-100q-t0.97-eps1e-3"
+HONEYCOMB = "lattice-evolution.hubbard-honeycomb-100q-t0.97-eps1e-3"
 SCHWINGER = "lattice-evolution.schwinger-truncated-100q-t0.38-eps1e-3"
 
 
@@ -277,9 +278,26 @@ def test_the_groupings_of_the_hubbard_lattice_and_the_schwinger_model():
     assert {p.index("X") % 2 for p, _ in even if "X" in p} == {0} and {p.index("Y") % 2 for p, _ in odd if "Y" in p} == {1}
 
 
+def test_the_groupings_of_the_honeycomb_lattice():
+    """Three colours of disjoint bonds and the on-site terms, in the file's order; the square lattice is refused."""
+    honeycomb, _ = verify.load_task(HONEYCOMB)
+    terms = [(p, c) for p, c in honeycomb["terms"] if set(p) != {"I"}]
+    colours = baselines.split_terms(terms, baselines.CERTIFIED_GROUPING[honeycomb["model"]])
+    assert [len(g) for g in colours] == [80, 80, 92, 150]  # 20, 20 and 23 bonds of 4 hops, 50 sites of 3
+    assert [p for g in colours for p, _ in g] == [p for p, _ in terms]  # the file lists the hops colour by colour
+    for group in colours[:3]:  # the bonds of a colour share no site
+        sites = [q // 2 for p, _ in group if "X" in p for q in (p.index("X"), p.rindex("X")) if q % 2 == 0]
+        assert len(sites) == len(set(sites))
+    lattice, _ = verify.load_task(HUBBARD_GRID)
+    square = {p: c for p, c in lattice["terms"]}
+    assert all(square[p] == c for p, c in honeycomb["terms"]) and len(square) == len(honeycomb["terms"]) + 88
+    with pytest.raises(ValueError, match="brick wall"):
+        baselines.split_terms([(p, c) for p, c in lattice["terms"] if set(p) != {"I"}], "honeycomb-colours")
+
+
 def test_the_bound_is_expanded_to_order_four_only_where_six_does_not_fit():
-    """The two 0.5.0 models take expansion order 4; every other task keeps 6, so its committed baselines rebuild."""
-    four = {"hubbard_grid", "schwinger_truncated"}
+    """The 0.5.0 and 0.6.0 models take expansion order 4; every other task keeps 6, so its committed baselines rebuild."""
+    four = {"hubbard_grid", "schwinger_truncated", "hubbard_honeycomb"}
     for entry in verify.load_suite()["tasks"]:
         if entry.get("check") == "bound":
             task, _ = verify.load_task(entry["id"])
