@@ -9,6 +9,7 @@ local "origin" that serves refs/pull/<n>/head the way GitHub does.
 """
 
 import hashlib
+import json
 import os
 import random
 import subprocess
@@ -628,3 +629,130 @@ def test_read_capped_reads_at_most_the_cap(tmp_path):
     assert D.read_capped(str(tmp_path / "c"), 100) == b"x" * 100
     with pytest.raises(OSError, match="cap"):
         D.read_capped(str(tmp_path / "c"), 99)
+
+
+# --- an entry on a -mixed task that repeats an entry on its parent task ---
+
+PARENT, MIXED = "lattice-evolution.p-4q", "lattice-evolution.p-4q-mixed"
+ON_PARENT = ORDERED.replace(b"task t", b"task " + PARENT.encode())
+ON_MIXED = SWAPPED.replace(b"task t", b"task " + MIXED.encode())  # the same gates, two of them in another order
+A_MIXTURE = ON_MIXED.replace(b"3 X\n", b"3 {1:X,1:Z}\n")
+
+
+def _envelope(*logins):
+    return (json.dumps({"authors": [f"@{a}" for a in logins]}) + "\n").encode()
+
+
+@pytest.fixture
+def mixed_repo(tmp_path, monkeypatch):
+    """main holds alice's entry on the parent task; the pr branch adds bob's copy of it on the -mixed task."""
+    suite = tmp_path / "suite.json"
+    suite.write_text(json.dumps({"tasks": [{"id": PARENT}, {"id": MIXED, "mixtures": True,
+                                                                "mixed_variant_of": PARENT}]}))
+    monkeypatch.setattr(D, "SUITE_FILE", str(suite))
+    root = str(tmp_path / "repo")
+    os.makedirs(root)
+    _write(root, "submissions/alice-p/circuit.txt", ON_PARENT)
+    _write(root, "submissions/alice-p/submission.json", _envelope("Alice"))
+    _git(root, "init", "-q", "-b", "main")
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "-m", "base")
+    _git(root, "checkout", "-q", "-b", "pr")
+    _write(root, "submissions/bob-m/circuit.txt", ON_MIXED)
+    _write(root, "submissions/bob-m/submission.json", _envelope("bob"))
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "-m", "pr")
+    return root
+
+
+def _amend(root, circuit=None, envelope=None):
+    if circuit is not None:
+        _write(root, "submissions/bob-m/circuit.txt", circuit)
+    if envelope is not None:
+        _write(root, "submissions/bob-m/submission.json", envelope)
+    _git(root, "commit", "-q", "-am", "amend")
+
+
+def test_the_mixed_tasks_and_their_parents_come_from_the_suite():
+    parents = D.mixed_parents()
+    assert len(parents) == 7 and all(k == v + "-mixed" for k, v in parents.items())
+    assert D.as_parent(b"synthesis-formula 1\ntask " + next(iter(parents)).encode() + b"\nsteps 1\n", parents) == (
+        b"synthesis-formula 1\ntask " + parents[next(iter(parents))].encode() + b"\nsteps 1\n")
+    for data in (ON_PARENT, b"", b"synthesis-circuit 2\n", b"x\ntask \xff\n", b"x\ntask " + MIXED.encode()):
+        assert D.as_parent(data, {MIXED: PARENT}) is None, data
+    assert D.as_parent(ON_MIXED, {MIXED: PARENT}) == SWAPPED.replace(b"task t", b"task " + PARENT.encode())
+
+
+def test_a_copy_of_another_authors_parent_entry_is_refused(mixed_repo, monkeypatch, capsys):
+    _fake_github(monkeypatch, {}, {})
+    assert D.main(["--root", mixed_repo, *_ARGS]) == 1
+    out = capsys.readouterr().out
+    assert ("::error::submissions/bob-m/circuit.txt is the same circuit as submissions/alice-p/circuit.txt, on the "
+            "parent task on the board, by other authors") in out, out
+    assert "up to the order of two-qubit gates on disjoint qubits" in out
+    # A co-author does not make it the parent's authors' own.
+    _amend(mixed_repo, envelope=_envelope("alice", "bob"))
+    assert D.main(["--root", mixed_repo, *_ARGS]) == 1
+    capsys.readouterr()
+
+
+def test_the_same_authors_may_file_their_parent_entry_on_the_mixed_task(mixed_repo, monkeypatch, capsys):
+    _amend(mixed_repo, envelope=_envelope("alice"))
+    _fake_github(monkeypatch, {}, {})
+    assert D.main(["--root", mixed_repo, *_ARGS]) == 0
+    assert "no circuit of this PR matches" in capsys.readouterr().out
+
+
+def test_a_real_mixture_or_another_circuit_is_no_copy(mixed_repo, monkeypatch, capsys):
+    _fake_github(monkeypatch, {}, {})
+    for circuit in (A_MIXTURE, ON_MIXED.replace(b"HT", b"TH")):
+        _amend(mixed_repo, circuit=circuit)
+        assert D.main(["--root", mixed_repo, *_ARGS]) == 0
+        assert "no circuit of this PR matches" in capsys.readouterr().out
+
+
+def test_only_the_mixed_task_and_its_own_parent_are_compared(mixed_repo, monkeypatch, capsys):
+    _fake_github(monkeypatch, {}, {})
+    other = "lattice-evolution.q-4q-mixed"
+    monkeypatch.setattr(D, "mixed_parents", lambda: {MIXED: PARENT, other: "lattice-evolution.q-4q"})
+    _amend(mixed_repo, circuit=ON_MIXED.replace(MIXED.encode(), other.encode()))
+    assert D.main(["--root", mixed_repo, *_ARGS]) == 0
+    # And never the other way: an entry on the parent task is not compared with the -mixed task's.
+    monkeypatch.setattr(D, "mixed_parents", lambda: {})
+    _amend(mixed_repo, circuit=ON_MIXED)
+    assert D.main(["--root", mixed_repo, *_ARGS]) == 0
+    capsys.readouterr()
+
+
+def test_a_copy_of_a_parent_entry_in_an_open_pr_is_refused_when_later(mixed_repo, monkeypatch, capsys):
+    _git(mixed_repo, "rm", "-q", "-r", "submissions/alice-p")
+    _git(mixed_repo, "commit", "-q", "-m", "not on main")
+    _git(mixed_repo, "checkout", "-q", "main")
+    _git(mixed_repo, "rm", "-q", "-r", "submissions/alice-p")
+    _git(mixed_repo, "commit", "-q", "-m", "not on main")
+    _git(mixed_repo, "checkout", "-q", "pr")
+    theirs = {"submissions/carol-p/circuit.txt": ON_PARENT, "submissions/carol-p/submission.json": _envelope("carol")}
+    prs = {n: {"author": "carol", "title": "t"} for n in (10, 30)}
+    for number, code, level in ((10, 1, "error"), (30, 0, "warning")):
+        _fake_github(monkeypatch, prs, {number: theirs})
+        monkeypatch.setattr(D, "pr_circuits", lambda repo, n, number=number: (
+            ["submissions/carol-p/circuit.txt"] if n == number else []))
+        rc = D.main(["--root", mixed_repo, *_ARGS])
+        out = capsys.readouterr().out
+        assert rc == code and (f"::{level}::submissions/bob-m/circuit.txt is the same circuit as "
+                               f"submissions/carol-p/circuit.txt, on the parent task in open PR #{number}") in out, out
+    # Carol's own copy, from her open PR, is hers to file.
+    _amend(mixed_repo, envelope=_envelope("carol"))
+    _fake_github(monkeypatch, prs, {10: theirs})
+    monkeypatch.setattr(D, "pr_circuits", lambda repo, n: ["submissions/carol-p/circuit.txt"] if n == 10 else [])
+    assert D.main(["--root", mixed_repo, *_ARGS]) == 0
+    capsys.readouterr()
+
+
+def test_authors_are_read_leniently_and_compared_as_logins():
+    assert D.authors(_envelope("Alice", "bob")) == {"alice", "bob"}
+    for bad in (b"", b"[]", b"{}", b'{"authors": 3}', b"\xff"):
+        assert D.authors(bad) == frozenset(), bad
+    assert D.same_authors(frozenset({"alice"}), frozenset({"alice", "bob"}))
+    assert not D.same_authors(frozenset({"alice", "carol"}), frozenset({"alice", "bob"}))
+    assert not D.same_authors(frozenset(), frozenset())

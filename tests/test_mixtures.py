@@ -6,6 +6,7 @@ import json
 import math
 import pathlib
 
+import mpmath
 import numpy as np
 import pytest
 
@@ -160,6 +161,59 @@ def test_delta_on_exact_cases():
     assert mixtures.delta(W, m) < 1e-15
     # delta is at least the distance of a lone word, as a mixture of one.
     assert mixtures.delta(one, mixtures.parse("{1:-,1:T}")) >= 0.5 * certified.word_error("T", 0.0)
+
+
+# --- the spectral norm of a 2x2 matrix ---
+
+def _exact_norm(m):
+    """The largest singular value at 60 digits, from the entries as the doubles they are."""
+    with mpmath.workdps(60):
+        A = mpmath.matrix([[mpmath.mpc(m[0]), mpmath.mpc(m[1])], [mpmath.mpc(m[2]), mpmath.mpc(m[3])]])
+        return max(mpmath.svd_c(A, compute_uv=False))
+
+
+def _relative_error(m):
+    exact = _exact_norm(m)
+    with mpmath.workdps(60):
+        return abs(float((mpmath.mpf(mixtures.norm(*m)) - exact) / exact)) if exact else mixtures.norm(*m)
+
+
+def _close_pair(rng, sigma, gap):
+    """sigma times a unitary, its singular values pulled apart by about `gap` relative."""
+    th, ph = rng.uniform(0, 2 * math.pi, size=2)
+    e = complex(math.cos(ph), math.sin(ph))
+    m = [complex(math.cos(th)), -math.sin(th) * e.conjugate(), math.sin(th) * e, complex(math.cos(th))]
+    m = [sigma * x for x in m]
+    m[0] *= 1 + gap
+    return [x + sigma * gap * complex(*rng.normal(size=2)) for x in m]
+
+
+def test_norm_is_exact_to_a_few_ulps_when_the_singular_values_nearly_coincide():
+    """The closed form through the determinant lost about half the digits here: 1.3e-11 at sigma = 1e-3, a relative
+    gap of 2.6e-8, which no allowance in U covers. norm promises 16 U relative for any entries."""
+    rng = np.random.default_rng(376)
+    worst = 0.0
+    for _ in range(400):
+        m = _close_pair(rng, float(10 ** rng.uniform(-6, 0)), float(10 ** rng.uniform(-13, -2)))
+        worst = max(worst, _relative_error(m))
+    assert worst <= 16 * mixtures.U
+    # The case the review found, and exactly equal singular values (W times a real quaternion, the callers' case).
+    m = _close_pair(np.random.default_rng(0), 1e-3, 2.6e-8)
+    assert _relative_error(m) <= 16 * mixtures.U
+    c, s = math.cos(0.3), math.sin(0.3)
+    assert _relative_error([1e-3 * complex(c, 0.1), 1e-3 * s, -1e-3 * s, 1e-3 * complex(c, -0.1)]) <= 16 * mixtures.U
+
+
+def test_norm_is_exact_to_a_few_ulps_on_random_and_special_matrices():
+    rng = np.random.default_rng(3766)
+    for _ in range(400):
+        scale = float(10 ** rng.uniform(-8, 1))
+        m = [complex(*(scale * rng.normal(size=2))) for _ in range(4)]
+        assert _relative_error(m) <= 16 * mixtures.U, m
+    for m in ([0j, 0j, 0j, 0j], [1 + 0j, 0j, 0j, 0j], [0j, 2j, 0j, 0j], [1 + 0j, 1 + 0j, 1 + 0j, 1 + 0j],
+              [1 + 0j, 0j, 0j, 1e-300 + 0j], list(mixtures.matrix("HTHtSHT"))):
+        assert _relative_error(m) <= 16 * mixtures.U, m
+        assert abs(mixtures.norm(*m) - float(np.linalg.norm(np.array(m).reshape(2, 2), 2))) <= 1e-15 * (1 + abs(m[0]))
 
 
 # --- the certificate of a circuit with mixtures ---
