@@ -145,3 +145,20 @@ def test_the_purpose_rows_hold_no_figure_of_the_board(board):
     for i, task in TASKS.items():
         rows = site_purpose.rows([task], families=site_pages._family_titles(board))
         assert rows and not re.search(r"T-count of \d|entries/", "".join(h for _, h in rows)), i
+
+
+def test_the_coupling_is_set_against_the_width_of_the_band(pages):
+    """1D, square and honeycomb lattices have bands 4, 8 and 6 hops wide; a family at several couplings names each."""
+    for i, page in pages.items():
+        family = FAMILIES.get(i)
+        tasks = [m["task"] for m in family["members"]] if family else [TASKS[i]]
+        why = _text(_fact(page, "Why this instance"))
+        k = site_purpose.kind(tasks[0]["model"])
+        band = {"hubbard-chain": 4, "hubbard-grid": 8, "hubbard-honeycomb": 6}.get(k)
+        assert (f"a band {band} times the hop wide" in why) == bool(band), i
+        if band:
+            us = site_purpose.repulsions(tasks)
+            assert us and all(f"U = {u:g} is" in why for u in us), i
+            assert all(f"U = {u:g}" in " ".join(t["description"] for t in tasks) for u in us), i
+        several = len(site_purpose.repulsions(tasks)) > 1
+        assert ("couplings at a size, and the worst of them counting" in why) == bool(family and several), i

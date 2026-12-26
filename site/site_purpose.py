@@ -18,6 +18,7 @@ import math
 import re
 import urllib.parse
 
+import site_pictures
 import site_problems
 from site_refs import REFS
 from site_render import safe_url
@@ -31,6 +32,7 @@ class Background:
 
     source: str  # where the model comes from and what it stands for, with citations
     time: str = ""  # why t has its value, where neither the spectral rule nor a family's shared time says it
+    band: int = 0  # width of the band of the hopping alone, in units of the hop, for a lattice of fermions without ends
 
 
 _MOLECULAR = ("A molecule's electrons are described in a small set of orbitals, here those of the minimal STO-3G basis "
@@ -70,13 +72,13 @@ BACKGROUND = {
         _HUBBARD + " On a ring, a Fourier transform for fermions [[ferris2014fourier]] diagonalises all of the hopping at once. "
         "With split-operator steps it gave the lowest costs in [[kivlichan2020improved|Kivlichan et al.]], as [[campbell2022early|Campbell]] sums up."),
     "hubbard-chain": Background(
-        _HUBBARD + " The chain is its simplest geometry, and its band is 4 hops wide, so U = 2 is weak coupling."),
+        _HUBBARD + " The chain is its simplest geometry.", band=4),
     "hubbard-grid": Background(
         _HUBBARD + " In two dimensions it is hard for classical methods: a benchmark of many of them on the square lattice "
-        "[[leblanc2015solutions]] mapped where they agree and where their errors lie."),
+        "[[leblanc2015solutions]] mapped where they agree and where their errors lie.", band=8),
     "hubbard-honeycomb": Background(
         _HUBBARD + " The honeycomb is the lattice of graphene [[castroneto2009electronic]], and "
-        "[[baysmidt2025fault|Bay-Smidt et al.]] cost fault-tolerant simulations of Hubbard models on it."),
+        "[[baysmidt2025fault|Bay-Smidt et al.]] cost fault-tolerant simulations of Hubbard models on it.", band=6),
     "hubbard": Background(_HUBBARD),
     "heisenberg-chain": Background(_HEISENBERG),
     "heisenberg-ring": Background(
@@ -218,6 +220,29 @@ def epsilon_text(tasks):
     return out
 
 
+NUMBER = ("no", "one", "two", "three", "four", "five", "six")
+
+
+def repulsions(tasks):
+    """The values of U over the tasks, read from their Pauli terms, for a Hubbard model; else []."""
+    if not (tasks[0].get("model") or "").startswith("hubbard"):
+        return []
+    return sorted({u for t in tasks if (u := site_pictures.hubbard_strengths(t)[1]) is not None})
+
+
+def coupling_text(tasks, background):
+    """Where U lies against the width of the band of the hopping, on a lattice whose band the text states."""
+    couplings = repulsions(tasks)
+    if not (background and background.band and couplings):
+        return ""
+    def where(u):
+        return "below" if u < background.band else "equal to" if u == background.band else "above"
+    parts = [f"U = {u:g} is {where(u)} it" for u in couplings]
+    return (f"On an endless lattice of this kind, the hopping alone spreads an electron's energy over a band "
+            f"{background.band} times the hop wide: "
+            + site_problems._and(parts) + ".")
+
+
 def variant_text(tasks, family):
     """What this variant tests beyond its model."""
     task, out = tasks[0], []
@@ -234,6 +259,10 @@ def variant_text(tasks, family):
                       for s in {m["size"] for m in family["members"]}):
         out.append("Several random fields at a size, and the worst of them counting, keep a method from being tuned to one "
                    "lucky field.")
+    couplings = repulsions(tasks)
+    if family and len(couplings) > 1:
+        out.append(f"{NUMBER[len(couplings)].capitalize()} couplings at a size, and the worst of them counting, keep a method "
+                   "from being tuned to one coupling.")
     if task.get("check") == "bound":
         out.append("With no ancillas and the T-depth set by a fixed layout of the rotations, what is ranked is the product "
                    "formula, its number of steps and the precision of its words.")
@@ -254,7 +283,7 @@ def rows(tasks, *, family=None, families=(), rel=""):
     if background is None:
         return []
     why = " ".join(x for x in (size_text(tasks, family), time_text(tasks, family, families, background),
-                               epsilon_text(tasks), variant_text(tasks, family)) if x)
+                               epsilon_text(tasks), coupling_text(tasks, background), variant_text(tasks, family)) if x)
     keys = list(dict.fromkeys(cited(background.source) + cited(why)))
     out = [("Where it comes from", render(background.source, rel)), ("Why this instance", render(why, rel))]
     out.append(("Read more", "<ul class=reading>" + "".join(
