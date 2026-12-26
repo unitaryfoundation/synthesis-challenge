@@ -28,17 +28,11 @@ def test_the_second_construction_is_the_papers_pauli_form_for_even_sizes(L):
     assert st.without_identity(fam.block_truncated(L, 1)) == st.electric_eq6(L)
 
 
-def test_the_second_construction_does_not_use_the_builders_odd_branch():
-    """It drops whole products of staggered charges; a truncation by staggered distance would differ."""
+def test_the_quadratic_form_of_eq2_is_symmetric_and_decouples_the_two_halves():
     form = fam.eq2_form(5)
     assert all(form[j][k] == form[k][j] for j, k in itertools.product(range(10), repeat=2))
-    assert all(form[j][k] == 0 for j in range(5) for k in range(5, 10))  # the two halves are decoupled
-    by_distance = {}
-    for (j, k) in itertools.product(range(10), repeat=2):
-        if abs(j - k) <= 3:
-            by_distance[(j, k)] = form[j][k]
-    kept = sum(1 for j, k in itertools.product(range(10), repeat=2) if abs(j // 2 - k // 2) <= 1 and form[j][k])
-    assert kept != sum(1 for v in by_distance.values() if v)
+    assert all(form[j][k] == 0 for j in range(5) for k in range(5, 10))
+    assert form[0][0] == 4 + fam.F(1, 2) and form[9][9] == 4 + fam.F(1, 2)  # an end charge sets the field on every link
 
 
 def test_a_wrong_limit_in_the_odd_form_is_noticed():

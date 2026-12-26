@@ -443,7 +443,7 @@ def two_rate(sizes, times, formulas, log=print):
     for t, size, formula in itertools.product(times, sizes, formulas):
         task = family_task(size, t)
         even, odd, diagonal = groups_of(task, "even-odd-diagonal")
-        groups = [even, odd, [x for x in diagonal if x[0].count("Z") == 1], [x for x in diagonal if x[0].count("Z") == 2]]
+        groups = [even, odd, *([x for x in diagonal if x[0].count("Z") == weight] for weight in (1, 2))]
         plain_steps, plain_error = least_steps(task, [even, odd, diagonal], formula)
         plain = rotations([even, odd, diagonal], t, formula, plain_steps)
         for steps in range(1, 65):
@@ -536,10 +536,11 @@ def schwinger_levers(size, t=T_SHARED, rows=None):
     if s4 and pauli:
         out["M2"] = min(s4, pauli) / max(s4, pauli)
     out["M3"] = words(groups_of(family_task(size, t), eod), t)[0]
-    for formula, tag in ((4, ""), ("bm4", " (BM4)")):
+    for formula, tag in ((4, ""), ("bm4", " (BM4)"), ("o4", " (O4)")):
         base, shared = get(formula, eod, "parallel", 0), [get(formula, eod, "share", a) for a in (1, 2)]
-        if base and all(shared):
-            out["M4-T" + tag] = min(shared) / base
+        if base and any(shared):  # the better of the ancilla baselines that exist within the caps
+            out["M4-T" + tag] = min(x for x in shared if x) / base
+        if base and shared[1]:
             out["M4-D" + tag] = get(formula, eod, "share", 2, "t_depth") / get(formula, eod, "parallel", 0, "t_depth")
     return out
 
