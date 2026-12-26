@@ -249,6 +249,10 @@ Read from the Hamiltonian and the rows above; only the last point is an estimate
 - **The ZZ terms are small and many.** At 10 qubits they are 16 of the 44 terms and 80 of the 270 rotations of a Suzuki 4 step, and carry 8% of lambda_1 (5% at 8 qubits). Neither chain has terms of two scales.
 - **An estimate, outside the criteria (`two-rate`):** applying the ZZ terms once a step, in second order, around a fourth-order formula for the rest. With exact rotations, at t = 0.38 one step still passes, with 172 rotations in place of 208 at 8 qubits (17% fewer) and a formula error of 0.66 epsilon; at 6 qubits 118 in place of 136; at 10 qubits it needs 2 steps and 428 rotations against 270, and loses. At t = 1.4 it needs 6 steps and 972 rotations at 8 qubits, against 408 for O4. So this pays only where the fourth-order formula is far more accurate than it needs to be, which is the degenerate case.
 
+## Since these measurements: suite 0.5.0
+
+Suite 0.5.0 was merged while this pilot ran. It adds `lattice-evolution.schwinger-truncated-100q-t0.38-eps1e-3`, the task this note calls the 100-qubit proposal, and its time is now frozen. `README.md` and `TRACKS.md` say that it is the spectral rule on the 10-qubit member and that the size families do not follow that rule, so nothing there is wrong. What this note adds is the scale: 0.38 is about a third of where the chains sit. The 100-qubit task is not degenerate for that: its committed Suzuki 4 baseline takes 9 steps under the bound. No figure above depends on the suite version.
+
 ## What was not run or not verified
 
 - **Not built:** a Suzuki 4 baseline with 2 ancillas at 10 qubits at t = 1.4 (over the dense-op cap, above), and any second-order baseline at t = 1.4.
