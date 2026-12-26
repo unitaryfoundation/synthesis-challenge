@@ -75,7 +75,7 @@ Run on a shared laptop on 2026-12-25 and 2026-12-26, at most two processes at a 
 | paper, 2 sites of 5 qubits | 10 | 215 (55, 160) | 9.95 | 26,431 | 0.00012 | 2.46 | 2.06 |
 | issue, 2 sites of 5 qubits | 10 | 215 (55, 160) | 6.87 | 345.4 | 0.0091 | 2.91 | 1.09 |
 
-With the paper's parameters the quartic term at the edge of the register, (32 / 24) phi_max^4, is 3,167 a site at 4 qubits. It sets the spread, and the kinetic term, at most 5.0 a site, is a thousandth of it. The spectral rule's time is therefore about 1/3,800 of pi over the lowest gap. At 3 qubits a site the paper's grid no longer resolves the model: the gap is 0.46 where 4 and 5 qubits give 1.83 and 2.06.
+With the paper's parameters the quartic term at the edge of the register, (32 / 24) phi_max^4, is 3,168 a site at 4 qubits. It sets the spread, and the kinetic term, at most 5.0 a site, is under a five-hundredth of it. The spectral rule's time is therefore about 1/3,600 of pi over the lowest gap. At 3 qubits a site the paper's grid no longer resolves the model: the gap is 0.46 where 4 and 5 qubits give 1.83 and 2.06.
 
 ### C3, the time
 
@@ -98,7 +98,7 @@ With the paper's parameters the quartic term at the edge of the register, (32 / 
 - **C3 fails on the instance as fixed, at both times.** The tuned Pauli-gadget formula with the lowest T-count uses 1 step in all four cases (tables below). The time fixed in advance turned out to be a poor fallback: 3 times the 8-qubit time is 0.0014, which is the 9-qubit instance's own time to within 8%, and on the 8-qubit instance the error of one step only rises to 0.83 epsilon.
 - **The degeneracy is a matter of coupling, not of bosons.** With lambda = 1 the same rule gives 3 to 4 steps at 8 and 9 qubits. The risk the issue names is real and its size depends on how far the edge of the register lies above the states of interest.
 - **It grows with the register.** At 5 qubits a site the issue's digitization is down to 2 steps and the paper's needs a hundredth of epsilon.
-- **Split and Pauli-gadget formulas need the same steps.** The kinetic strings of a site do not all commute, but at these times that error is invisible next to the commutator of potential and kinetic term: the two columns agree to three digits.
+- **Split and Pauli-gadget formulas need the same steps.** The kinetic strings of a site do not all commute, but at these times that error is invisible next to the commutator of potential and kinetic term: the two columns agree to within 0.003 epsilon.
 
 ### Tuned circuits on the instance as fixed (C1, C2, C4)
 
@@ -149,7 +149,7 @@ Not judged by the rule above: the criteria were fixed for the paper's parameters
 
 - **2 sites of 4 qubits meet all four thresholds,** C1 by a narrow margin: 32.2% against 30%, with the plain circuit's error the smaller of the two. The margin that matters comes with folding: 56.6% fewer T gates than the best Pauli-gadget formula, and 54.4% fewer when both sides pair their equal rotations.
 - **3 sites of 3 qubits fail C1.** With 8 kinetic strings a site there is little for a transform to replace.
-- **Formula choice is ranked too, by whole steps.** Second order at 4 and 3 steps beats the fourth-order O4 and BM4 at 1 step by 20% to 37% without pairing. On 3x3 the three-step circuit sits at 0.93 epsilon before synthesis, so its words need a precision of 1e-5: the rounding the issue warns of is still visible at 3 steps.
+- **Formula choice is ranked too, by whole steps.** Second order at 4 and 3 steps beats the fourth-order O4 and BM4 at 1 step by 20% to 39% without pairing (lean against lean). On 3x3 the three-step circuit sits at 0.93 epsilon before synthesis, so its words need a precision of 1e-5: the rounding the issue warns of is still visible at 3 steps.
 - **T-depth is a second axis here.** Layering the sites (lean) gives the lowest T-depth, 4,106, and pairing the lowest T-count at a T-depth of 4,819, so the two would both sit on a frontier.
 
 ### Outside the verdict: the paper's parameters at ten times the spectral time
@@ -165,13 +165,22 @@ t = 0.0048 on 2 sites of 4 qubits, a time chosen after the two fixed in advance 
 | split S2, plain, error held to the Pauli formula's (C1) | 3 / 14,296 / 5,089 / 9.18 / 324 |
 | split S2, fold | 3 / 8,892 / 3,786 / 9.78 / 240 |
 | split S2, paired | 3 / 5,584 / 3,615 / 9.74 / 240 |
-| Pauli S2 paired, v-first | PAULI_PAIRED_0048 |
+| Pauli S2 paired, v-first | 3 / 10,568 / 8,068 / 9.65 / 576 |
 
-The same picture as the issue's digitization: 3 steps, the plain circuit 31.3% below the best Pauli-gadget formula once its error is held to that formula's (`--limit 0.9448`), folding 37.4% below plain, pairing 37.2% below that.
+The same picture as the issue's digitization: 3 steps, the plain circuit 31.3% below the best Pauli-gadget formula once its error is held to that formula's (`--limit 0.9448`), folding 37.4% below plain, pairing 37.2% below that. With both sides paired the split circuit has 47.2% fewer T gates than the Pauli-gadget formula.
 
 ### Ten qubits: 2 sites of 5 qubits
 
-TEN_QUBITS
+The issue's digitization at its spectral time, t = 0.0091. Only these three circuits were tuned at ten qubits, each in 80 to 180 seconds, and the dense ops are compared with the 5,800 of the ten-qubit families. Columns as above.
+
+| method | issue 2x5, t = 0.0091 |
+|---|---|
+| Pauli S2, v-first | 2 / 40,088 / 17,252 / 9.45 / 989 |
+| split S2, plain | 2 / 18,312 / 5,436 / 9.12 / 401 |
+| split S2, fold | 2 / 12,220 / 4,286 / 9.68 / 293 |
+
+- **The transform wins without help at 5 qubits a site:** the plain circuit has 54.3% fewer T gates than this Pauli-gadget formula, and the folded one 69.5% fewer. The other Pauli-gadget formulas were not tuned; by their rotation counts with exact rotations (1,065 for S2 v-last at 3 steps, 1,755 and 1,850 for S4 at 1 step, against 773) none should come close.
+- **The time is degenerate again:** 2 steps. With the paper's parameters one step has an error of 0.009 epsilon at the rule's t = 0.00012.
 
 ## What the pilot shows about the two method families
 
@@ -195,7 +204,7 @@ TEN_QUBITS
 ## Improvements this suggests
 
 - **Fix the instance on physical grounds, then the time.** The paper's lambda = 32 with a grid chosen for lambda = 0 puts most of the register where the quartic term is in the thousands. A second pilot should take either a weaker coupling from a source, or the paper's coupling with a smaller phi_max chosen for it (the paper says such a scan is possible and cites Klco and Savage for it), and state why before measuring.
-- **A time rule for bosonic registers.** The full-space spectral rule measures the truncation, not the model. Two candidates, both new conventions that a maintainer has to accept: a fixed multiple of the rule, as the chain families use (10 times gives 3 to 4 second-order steps here), or the rule on the low-energy states the digitization is meant to resolve. For scale, pi over the lowest gap is about 1.7 on the paper's 2x4 instance, some 3,600 times its spectral time; second-order step counts grow as t^1.5, so that time is far beyond the 400,000-gate cap.
+- **A time rule for bosonic registers.** The full-space spectral rule measures the truncation, not the model. Two candidates, both new conventions that a maintainer has to accept: a fixed multiple of the rule, as the chain families use (10 times gives 3 to 4 second-order steps here), or the rule on the low-energy states the digitization is meant to resolve. For scale, pi over the lowest gap is about 1.7 on the paper's 2x4 instance, some 3,600 times its spectral time. Second order already takes 8 steps at 30 times the rule, so by extrapolation, not by measurement, that time is far beyond the 400,000-gate cap.
 - **Keep 8 qubits as 2 sites of 4, drop 3 sites of 3.** At 3 qubits a site the transform has almost nothing to replace and the paper's grid does not resolve the model.
 - **State in the task text that the plain transform is not the baseline to beat.** If the task is promoted, seed it with the folded circuit (`split --variant fold`) and the paired one, so that the first entries start from 11,798 and 7,342 T and not from a circuit a compiler pass halves.
 - **Ancillas for the diagonal phase.** 8 qubits leave 4 ancillas. Hamming-weight phasing of the link's equal angles, or an adder that turns the link's 16 rotations into fewer, is the test of the diagonal-phase family that this pilot did not make.
