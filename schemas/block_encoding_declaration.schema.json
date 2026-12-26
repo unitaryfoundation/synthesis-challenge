@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/unitaryfoundation/synthesis-challenge/schemas/block_encoding_declaration.schema.json",
+  "title": "Block-encoding declaration",
+  "description": "What an entry on a block-encoding task declares, on the declare line of its circuit.txt (verify/block_encoding.py). alpha and shift enter the exact check, so a wrong value fails it; family and parameters are descriptive and never enter a verdict or a ranked figure. Numeric ranges the schema keywords cannot say (a family of at most 64 characters, alpha > 0, three coefficients in f, a square real symmetric one_body of the task's orbitals) are checked by verify/block_encoding.py.",
+  "type": "object",
+  "required": ["alpha", "family", "parameters"],
+  "additionalProperties": false,
+  "properties": {
+    "alpha": {
+      "description": "The normalisation: the block <0|U|0> is meant to equal (H + shift) / alpha. A ranked figure is alpha times the T gates of one use.",
+      "type": "number"
+    },
+    "family": {
+      "description": "The kind of encoding, a label for the board only, such as pauli-strings, double-factorization, reflected-double-factorization or tensor-hypercontraction: lowercase words joined by hyphens. It never selects a builder; a recipe names its builder in its layout.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "parameters": {
+      "description": "The family's parameters as the entrant reports them (coin bits, angle bits, factors kept, lookup block sizes and the like). Self-reported, shown on the board, never checked or ranked.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "number"
+      }
+    },
+    "shift": {
+      "description": "The electron-number shift: the block encodes H + f(N) + O (N - N0), with f(N) = f[0] + f[1] N + f[2] N^2, N the electron-number operator, N0 the task's electrons, and O = sum_pq one_body[p][q] E_pq + constant, E_pq summed over spin. f_at_electrons is f(N0), the constant the block adds on the sector of N0 electrons.",
+      "type": "object",
+      "required": ["f", "f_at_electrons"],
+      "additionalProperties": false,
+      "properties": {
+        "f": {
+          "type": "array",
+          "minItems": 3,
+          "items": {"type": "number"}
+        },
+        "f_at_electrons": {"type": "number"},
+        "o": {
+          "type": "object",
+          "required": ["one_body", "constant"],
+          "additionalProperties": false,
+          "properties": {
+            "one_body": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "array",
+                "minItems": 1,
+                "items": {"type": "number"}
+              }
+            },
+            "constant": {"type": "number"}
+          }
+        }
+      }
+    }
+  }
+}
