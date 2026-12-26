@@ -5,6 +5,7 @@
     python spikes/bosonic_phi4.py pauli <name> --order 2|4 [--time T] [--grouping v-first|v-last] [--paired]
     python spikes/bosonic_phi4.py split <name> --variant plain|fold|lean|paired [--formula S2] [--time T]
                                                 [--limit E] [--out gates.json]
+    python spikes/bosonic_phi4.py merged --limit E tune --name P1 ...  spikes/bosonic_task.py with an error limit of E epsilon
 
 A name is a key of MODELS: `phi4-2x4` and `phi4-3x3` follow the digitization of Hariprakash et al.
 (arXiv:2312.11637, Section IV) with the parameters of its numerical study, m = 1 and lambda = 32; `issue-2x4` and
@@ -495,7 +496,18 @@ def report(label, task, best, start):
     return circuit
 
 
+def merged(argv):
+    """spikes/bosonic_task.py with its headroom replaced: `merged --limit E <its own arguments>`."""
+    import bosonic_task
+    assert argv[0] == "--limit"
+    bosonic_task.HEADROOM = float(argv[1])
+    sys.argv = ["bosonic_task.py", *argv[2:]]
+    bosonic_task.main()
+
+
 def main():
+    if sys.argv[1:2] == ["merged"]:
+        return merged(sys.argv[2:])
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("command", choices=("census", "steps", "pauli", "split"))
     parser.add_argument("names", nargs="*", metavar="name")
