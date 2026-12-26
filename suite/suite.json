@@ -1,5 +1,5 @@
 {
- "version": "0.10.0",
+ "version": "0.11.0",
  "compatible_versions": [
   "0.1.0-draft",
   "0.1.0",
@@ -9,7 +9,8 @@
   "0.5.0",
   "0.6.0",
   "0.7.0",
-  "0.9.0"
+  "0.9.0",
+  "0.10.0"
  ],
  "status": "frozen",
  "gate_set": [
@@ -162,6 +163,10 @@
    "max_ancillas": 0,
    "max_terms": 20000,
    "max_work": 60000000,
+   "patch_windows": {
+    "shape": "chain",
+    "width": 8
+   },
    "caps_status": "measured by calibrate_caps.py on the pinned ubuntu-24.04 runner (image 20261129.29, calibrate-caps run 51347543134): the bound reaches the work cap in about 42 s, against a budget of 300 s. The cap is kept well below what the time allows, because the memory the bound uses grows with the work too",
    "t": 0.4,
    "field_seed": [
@@ -286,6 +291,10 @@
    "max_ancillas": 0,
    "max_terms": 20000,
    "max_work": 60000000,
+   "patch_windows": {
+    "shape": "chain",
+    "width": 8
+   },
    "caps_status": "measured by calibrate_caps.py on the pinned ubuntu-24.04 runner (image 20261129.29, calibrate-caps run 51347543134): the bound reaches the work cap in about 42 s, against a budget of 300 s. The cap is kept well below what the time allows, because the memory the bound uses grows with the work too",
    "t": 0.97,
    "description": "50-site open Fermi-Hubbard chain (t_hop = 1, U = 2), on-site term U n_up n_down, Jordan-Wigner with the two spins of a site next to each other. Uncontrolled e^{-iHt}. Checked by a provable error bound, not by simulation.",
@@ -303,6 +312,10 @@
    "max_ancillas": 0,
    "max_terms": 20000,
    "max_work": 60000000,
+   "patch_windows": {
+    "shape": "ring",
+    "width": 8
+   },
    "caps_status": "not measured on this task's own terms: the cap of the two 0.2.0 tasks checked by a bound, which calibrate-caps run 51347543134 on the pinned ubuntu-24.04 runner (image 20261129.29) found the bound to reach in about 42 s, against a budget of 300 s",
    "t": 100,
    "field_seed": [
@@ -593,6 +606,10 @@
    "max_ancillas": 0,
    "max_terms": 20000,
    "max_work": 60000000,
+   "patch_windows": {
+    "shape": "chain",
+    "width": 8
+   },
    "caps_status": "the caps of lattice-evolution.heisenberg-chain-100q-t0.4-eps1e-3; measured with the mixtures' cost at the size cap of the formula file by calibrate_caps.py on the pinned ubuntu-24.04 runner, calibrate-caps runs 51946016201, 51950515949 and 51952775540: 44 to 78 s at the work cap, against a budget of 300 s",
    "t": 0.4,
    "field_seed": [
@@ -719,6 +736,10 @@
    "max_ancillas": 0,
    "max_terms": 20000,
    "max_work": 60000000,
+   "patch_windows": {
+    "shape": "chain",
+    "width": 8
+   },
    "caps_status": "the caps of lattice-evolution.hubbard-chain-100q-t0.97-eps1e-3; measured with the mixtures' cost at the size cap of the formula file by calibrate_caps.py on the pinned ubuntu-24.04 runner, calibrate-caps runs 51946016201, 51950515949 and 51952775540: 44 to 78 s at the work cap, against a budget of 300 s",
    "t": 0.97,
    "description": "Mixed-unitary variant of lattice-evolution.hubbard-chain-100q-t0.97-eps1e-3: the same Hamiltonian, time, epsilon and caps, and a run or a term may hold a mixture of Clifford+T words, one drawn afresh and independently on every use. The figures are for the averaged channel, checked within epsilon in half the diamond norm; one fixed draw has no guarantee. 50-site open Fermi-Hubbard chain (t_hop = 1, U = 2), on-site term U n_up n_down, Jordan-Wigner with the two spins of a site next to each other. Uncontrolled e^{-iHt}. Checked by a provable error bound, not by simulation.",
@@ -738,6 +759,10 @@
    "max_ancillas": 0,
    "max_terms": 20000,
    "max_work": 60000000,
+   "patch_windows": {
+    "shape": "ring",
+    "width": 8
+   },
    "caps_status": "the caps of lattice-evolution.heisenberg-ring-100q-t100-eps1e-3; measured with the mixtures' cost at the size cap of the formula file by calibrate_caps.py on the pinned ubuntu-24.04 runner, calibrate-caps runs 51946016201, 51950515949 and 51952775540: 44 to 78 s at the work cap, against a budget of 300 s",
    "t": 100,
    "field_seed": [

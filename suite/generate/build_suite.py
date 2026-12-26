@@ -43,6 +43,7 @@ HERE = pathlib.Path(__file__).parent.resolve()
 SUITE = HERE.parent
 sys.path.insert(0, str(SUITE.parent / "verify"))
 from hamiltonian import PAULI, hamiltonian_matrix, pauli_matrix  # noqa: E402,F401
+import certified  # noqa: E402
 
 # The task files are hashed, so they must rebuild byte for byte on any machine.
 # Values computed from an eigendecomposition differ across LAPACK builds in the
@@ -635,7 +636,7 @@ def mixed_fields(task, suite):
     if parent is None or parent.get("mixtures") or task["id"] != parent["id"] + "-mixed":
         raise RuntimeError(f"{task['id']}: a task with mixtures is a variant of a task without, and its id is that "
                            "task's id with -mixed added")
-    same = ("track", "model", "system_qubits", "controlled", "t", "check", "max_ancillas", "field")
+    same = ("track", "model", "system_qubits", "controlled", "t", "check", "max_ancillas", "field", "patch_windows")
     if any(task.get(k) != parent.get(k) for k in same) or task.get("gate_set", "clifford+t") != "clifford+t":
         raise RuntimeError(f"{task['id']}: differs from {parent['id']} in more than its mixtures and caps")
     return {"mixtures": True, "mixed_variant_of": parent["id"]}
@@ -650,11 +651,15 @@ def write_bound_task(task, suite, out_dir, manifest):
     if f"-t{t:g}-" not in tid:
         raise RuntimeError(f"{tid}: the task id does not carry t = {t:g}")
     terms = BOUND_BUILDERS[task["model"]](task)
+    # The windows of the patch norm (verify/certified.py), refused here if malformed, as the verifier would.
+    certified.patch_windows({"id": tid, "target_qubits": n, **({"patch_windows": task["patch_windows"]}
+                                                               if "patch_windows" in task else {})})
     bundle = {
         "id": tid, "suite_version": task["suite_version"], "track": task["track"], "role": task["role"],
         "description": task["description"], "scenario": task.get("scenario"), "model": task["model"],
         "hamiltonian_source": None, "system_qubits": n, "controlled": False, "target_qubits": n,
         "check": "bound", "max_ancillas": 0, "max_terms": task["max_terms"], "max_work": task["max_work"],
+        **({"patch_windows": task["patch_windows"]} if "patch_windows" in task else {}),
         **mixed_fields(task, suite),
         "t": t, "epsilon": suite["epsilon"],
         "lambda1_t": round(sum(abs(c) for p, c in terms if set(p) != {"I"}) * t, DERIVED_DECIMALS),

@@ -28,6 +28,7 @@ ROW_FIELDS = {
 BOUND_FIELDS = {
     "seconds_at_draft_cap": max, "mixture_seconds_at_size_cap": max, "work_units_per_second": min,
     "work_cap_within_budget": min, "draft_work_cap_fits": all,
+    "expansion_units_per_second": min, "patch_units_per_second": min, "patch_seconds_measured": max,
 }
 
 
