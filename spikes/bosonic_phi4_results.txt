@@ -380,3 +380,29 @@ phi4-2x5 t=0.00012 split S2: steps=1 error/eps=0.009 rotations plain=214 fold=15
 phi4-2x5 t=0.00012 split S4: steps=1 error/eps=0.000 rotations plain=850 fold=550 lean=550
 phi4-2x5 t=0.00012 split O4: steps=1 error/eps=0.000 rotations plain=850 fold=550 lean=550
 phi4-2x5 t=0.00012 split BM4: steps=1 error/eps=0.000 rotations plain=1009 fold=649 lean=649
+
+# More outside the two fixed times: the equal-error retune and the paired Pauli formula at t = 0.0048, and three tuned circuits at ten qubits, 2026-12-26.
+CMD split phi4-2x4 --variant plain --formula S2 --time 0.0048 --limit 0.9448
+    steps=3: precision=2.688e-05 T=14296 D=5089 trotter/eps=0.789
+    steps=4: precision=2.788e-05 T=18390 D=6534 trotter/eps=0.364
+  RESULT phi4-2x4 split plain S2 t=0.0048 steps=3 precision=2.688e-05 ancillas=0 T=14296 Tdepth=5089 gates=36376 error=9.1822e-04 dense=324 (reference cap 8000) passed=True (13 s)
+CMD pauli phi4-2x4 --order 4 --grouping v-first --time 0.0048
+    steps=2: precision=3.805e-06 T=75560 D=31078 trotter/eps=0.960
+    steps=3: precision=5.438e-06 T=112576 D=46646 trotter/eps=0.085
+  RESULT phi4-2x4 pauli v-first S4 t=0.0048 steps=2 precision=3.805e-06 ancillas=0 T=75560 Tdepth=31078 gates=194420 error=9.6472e-04 dense=1790 (reference cap 8000) passed=True (40 s)
+CMD pauli phi4-2x4 --order 2 --grouping v-first --paired --time 0.0048
+    steps=3: precision=4.308e-05 T=10568 D=8068 trotter/eps=0.789
+    steps=4: precision=2.953e-05 T=14272 D=10946 trotter/eps=0.364
+  RESULT phi4-2x4 pauli v-first S2 paired t=0.0048 steps=3 precision=4.308e-05 ancillas=0 T=10568 Tdepth=8068 gates=30952 error=9.6540e-04 dense=576 (reference cap 8000) passed=True (319 s)
+CMD split issue-2x5 --variant fold --formula S2
+    steps=2: precision=3.246e-05 T=12220 D=4286 trotter/eps=0.823
+    steps=3: precision=3.059e-05 T=16956 D=5924 trotter/eps=0.365
+  RESULT issue-2x5 split fold S2 t=0.0091 steps=2 precision=3.246e-05 ancillas=0 T=12220 Tdepth=4286 gates=31642 error=9.6783e-04 dense=293 (reference cap 5800) passed=True (79 s)
+CMD split issue-2x5 --variant plain --formula S2
+    steps=2: precision=2.556e-05 T=18312 D=5436 trotter/eps=0.823
+    steps=3: precision=2.365e-05 T=26532 D=7745 trotter/eps=0.365
+  RESULT issue-2x5 split plain S2 t=0.0091 steps=2 precision=2.556e-05 ancillas=0 T=18312 Tdepth=5436 gates=46799 error=9.1165e-04 dense=401 (reference cap 5800) passed=True (87 s)
+CMD pauli issue-2x5 --order 2 --grouping v-first
+    steps=2: precision=1.553e-05 T=40088 D=17252 trotter/eps=0.826
+    steps=3: precision=1.207e-05 T=60088 D=26052 trotter/eps=0.366
+  RESULT issue-2x5 pauli v-first S2 t=0.0091 steps=2 precision=1.553e-05 ancillas=0 T=40088 Tdepth=17252 gates=104269 error=9.4484e-04 dense=989 (reference cap 5800) passed=True (183 s)
