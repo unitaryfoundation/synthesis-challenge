@@ -190,11 +190,12 @@ def time_text(tasks, family, families, background):
                 "from the identity and no two eigenvalues wrap onto each other.")
     if background and background.time:
         return background.time.format(t=t)
-    same = [(f, title) for f, title in families if f["t"] == t]
+    # A family's time is its own field, or else that of its members.
+    same = [(f, title) for f, title in families if f.get("t", (f.get("members") or [{}])[0].get("task", {}).get("t")) == t]
     if same:
-        f, title = next(((f, title) for f, title in same if kind(f["model"]) == kind(task.get("model"))), same[0])
+        f, title = next(((f, title) for f, title in same if kind(f.get("model")) == kind(task.get("model"))), same[0])
         return (f"t = {t} is the time of the family \u201c{title}\u201d"
-                + (", so this task carries that model to a size the family cannot reach." if f["model"] == task.get("model")
+                + (", so this task carries that model to a size the family cannot reach." if f.get("model") == task.get("model")
                    else "."))
     return f"t = {t}."
 
@@ -217,7 +218,7 @@ def epsilon_text(tasks):
     return out
 
 
-def tests_text(tasks, family):
+def variant_text(tasks, family):
     """What this variant tests beyond its model."""
     task, out = tasks[0], []
     if task.get("mixtures"):
@@ -253,7 +254,7 @@ def rows(tasks, *, family=None, families=(), rel=""):
     if background is None:
         return []
     why = " ".join(x for x in (size_text(tasks, family), time_text(tasks, family, families, background),
-                               epsilon_text(tasks), tests_text(tasks, family)) if x)
+                               epsilon_text(tasks), variant_text(tasks, family)) if x)
     keys = list(dict.fromkeys(cited(background.source) + cited(why)))
     out = [("Where it comes from", render(background.source, rel)), ("Why this instance", render(why, rel))]
     out.append(("Read more", "<ul class=reading>" + "".join(
