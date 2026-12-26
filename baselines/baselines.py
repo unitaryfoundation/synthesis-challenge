@@ -586,9 +586,12 @@ def split_terms(terms, grouping):
     disjoint bonds (between columns c and c + 1 for even c, for odd c, then
     between rows r and r + 1 for even r, for odd r), then the on-site terms.
     Its width is the shortest distance in sites of a hop between rows.
+    "honeycomb-colours": the hops of a Hubbard model on a brick wall, with the
+    same qubits, in its three colours (between columns c and c + 1 of row r for
+    even r + c, for odd r + c, then between rows), then the on-site terms.
     """
     hop_sites = [(s[0] // 2, s[-1] // 2) for s in ([q for q, ch in enumerate(p) if ch != "I"] for p, _ in terms)
-                 if s and s[0] // 2 != s[-1] // 2] if grouping == "hopping-colours" else []
+                 if s and s[0] // 2 != s[-1] // 2] if grouping in ("hopping-colours", "honeycomb-colours") else []
     width = min((j - i for i, j in hop_sites if j - i > 1), default=None)
 
     def key(p):
@@ -617,6 +620,13 @@ def split_terms(terms, grouping):
             if j - i != width:
                 raise ValueError(f"hopping-colours grouping needs nearest-neighbour hops on a grid, not {p}")
             return 2 + (i // width) % 2
+        if grouping == "honeycomb-colours":
+            i, j = support[0] // 2, support[-1] // 2
+            if i == j:
+                return 3
+            if width is None or j - i not in (1, width) or (j - i == width and sum(divmod(i, width)) % 2):
+                raise ValueError(f"honeycomb-colours grouping needs the hops of a brick wall, not {p}")
+            return 2 if j - i == width else sum(divmod(i, width)) % 2
         raise ValueError(f"unknown grouping {grouping!r}")
     groups = [[t for t in terms if key(t[0]) == k] for k in range(5)]
     groups = [g for g in groups if g]
@@ -1335,13 +1345,15 @@ def run_layered(task_id, groupings, source_revision, out=SUBMISSIONS):
 # --- tasks checked by a bound ---
 
 CERTIFIED_GROUPING = {"heisenberg_chain": "even-odd", "hubbard_chain": "even-odd-hopping", "heisenberg_ring": "even-odd-ring",
-                      "tfim_grid": "pauli-type", "hubbard_grid": "hopping-colours", "schwinger_truncated": "even-odd-diagonal"}
+                      "tfim_grid": "pauli-type", "hubbard_grid": "hopping-colours", "schwinger_truncated": "even-odd-diagonal",
+                      "hubbard_honeycomb": "honeycomb-colours"}
 CERTIFIED_EXPANSION = 6  # the order the bound is expanded to; one above the formula's own order is the least useful
 # Models whose bound fits the work cap only at a lower expansion order. At the formula's own order 4 the rows X_1 to X_3
 # vanish and the whole bound is in the remainder pieces: looser, but much cheaper. See
-# fieldnotes/2026-12-24-patch-norm-bound-pilot.md and fieldnotes/2026-12-25-schwinger-truncated-100q-pilot.md.
+# fieldnotes/2026-12-24-patch-norm-bound-pilot.md, fieldnotes/2026-12-25-schwinger-truncated-100q-pilot.md and
+# fieldnotes/2026-12-25-honeycomb-hubbard-100q-pilot.md.
 # Every other model keeps CERTIFIED_EXPANSION.
-CERTIFIED_EXPANSION_BY_MODEL = {"hubbard_grid": 4, "schwinger_truncated": 4}
+CERTIFIED_EXPANSION_BY_MODEL = {"hubbard_grid": 4, "schwinger_truncated": 4, "hubbard_honeycomb": 4}
 
 
 def certified_expansion(task):

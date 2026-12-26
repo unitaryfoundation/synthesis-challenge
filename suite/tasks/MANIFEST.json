@@ -188,6 +188,19 @@
    "t": 0.38,
    "epsilon": 0.001
   },
+  "lattice-evolution.hubbard-honeycomb-100q-t0.97-eps1e-3": {
+   "sha256": "f17c9e608185f3471bdcecdd140971092d0f94de41749bd9e6d86afcc814376a",
+   "track": "lattice-evolution",
+   "role": "scored",
+   "target_qubits": 100,
+   "max_ancillas": 0,
+   "check": "bound",
+   "max_terms": 20000,
+   "max_work": 60000000,
+   "num_terms": 403,
+   "t": 0.97,
+   "epsilon": 0.001
+  },
   "molecular-evolution.h4-chain-8q-uncontrolled-t0.62-eps1e-3-mixed": {
    "sha256": "0b3063769d2e627b25c9a7689fe056053b6669e396d21810aa8f7a88034b5091",
    "track": "molecular-evolution",
