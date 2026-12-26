@@ -38,8 +38,16 @@ _BEVERLAND = ("<a href='{rel}references.html#beverland2022assessing'>Beverland e
               "transverse-field Ising model of 100 spins with a fourth-order formula. This is not their instance: they do "
               "not state J, g, t or the boundaries, and their error budget is a probability of failure that leaves out the "
               "Trotter error, so their counts do not compare with these.")
+_CAMPBELL = ("<a href='{rel}references.html#campbell2022early'>Campbell</a> costs 2D Hubbard lattices for phase estimation "
+             "and places the hard regime at 4 &lt; U/&tau; &lt; 12, where &tau; is the hopping; here U/&tau; = 4, at its lower "
+             "edge. His counts are for estimating an energy, with another measure of error, so they do not compare with these.")
+_FARRELL = ("The Hamiltonian is that of <a href='{rel}references.html#farrell2024quantum'>Farrell et al.</a>, with their m = 0.5, "
+            "g = 0.3 and the electric interaction truncated beyond one spatial site (their Eq. 6). They run it on 112 qubits, "
+            "here 100, with a second-order formula for t = 1 to 14; here t = {t}, by the spectral rule on the 10-qubit member. "
+            "Their truncation was derived for states of zero total charge, but the bound here certifies the operator on every "
+            "state. They give no fault-tolerant count, so no figure of theirs compares.")
 SOURCE_NOTE = {"heisenberg_10q_obc_disordered": _CHILDS, "heisenberg_chain": _CHILDS, "heisenberg_ring": _CHILDS_RING,
-               "tfim_grid": _BEVERLAND}
+               "tfim_grid": _BEVERLAND, "hubbard_grid": _CAMPBELL, "schwinger_truncated": _FARRELL}
 
 
 def follows_spectral_rule(task):
@@ -149,6 +157,8 @@ BOUND_MODEL_NAME = {
     "hubbard_chain": "Hubbard chain, as for its family",
     "heisenberg_ring": "Heisenberg ring, the t = n of Childs et al.",
     "tfim_grid": "Ising lattice, as for the Heisenberg chain",
+    "hubbard_grid": "Hubbard lattice, as for the Hubbard chain",
+    "schwinger_truncated": "Schwinger model, by the spectral rule on its 10-qubit member",
 }
 
 
@@ -175,9 +185,9 @@ class Problem:
     bonds: tuple = ()  # the bonds between sites, where they are not a chain
 
 
-def _hubbard_formula(where):
+def _hubbard_formula(where, U=2):
     return (f"H = &minus; &Sigma;<sub>{where}</sub> &Sigma;<sub>s = {UP}, {DOWN}</sub> (c{_DAGGER}<sub>i,s</sub> c<sub>j,s</sub> + "
-            f"c{_DAGGER}<sub>j,s</sub> c<sub>i,s</sub>) + 2 &Sigma;<sub>i</sub> n<sub>i,{UP}</sub> n<sub>i,{DOWN}</sub>")
+            f"c{_DAGGER}<sub>j,s</sub> c<sub>i,s</sub>) + {U} &Sigma;<sub>i</sub> n<sub>i,{UP}</sub> n<sub>i,{DOWN}</sub>")
 
 
 def _bond_list(bonds):
@@ -194,6 +204,14 @@ _HUBBARD_RULE = ("A hop between qubits a &lt; b is "
 _HUBBARD_QUBITS = ("Qubit 2i is \u201ca spin-up electron on site i\u201d and qubit 2i + 1 \u201ca spin-down electron on site i\u201d. "
                    "|1&#10217; means it is there.")
 _HUBBARD_KINDS = (lambda p: "X" in p or "Y" in p, "for hopping", "for the repulsion")
+_HUBBARD_GRID_SYMBOLS = (_HUBBARD_OPERATORS + " &#10216;i,j&#10217; runs over the pairs of neighbouring sites of a 10 &times; 5 "
+                         "grid with open edges, each pair once with i &lt; j.")
+_HUBBARD_GRID_RULE = ("A hop between qubits a &lt; b is "
+                      "&minus;&frac12; (X<sub>a</sub> Z&hellip;Z X<sub>b</sub> + Y<sub>a</sub> Z&hellip;Z Y<sub>b</sub>), with a Z on "
+                      "every qubit between them, and the repulsion on a site with qubits a and b is I &minus; Z<sub>a</sub> "
+                      "&minus; Z<sub>b</sub> + Z<sub>a</sub> Z<sub>b</sub>.")
+_HUBBARD_GRID_QUBITS = ("Site 5r + c is the site in row r and column c. Qubit 2i is \u201ca spin-up electron on site i\u201d and "
+                        "qubit 2i + 1 \u201ca spin-down electron on site i\u201d. |1&#10217; means it is there.")
 _HUBBARD_WHY = ("The Hubbard model is the simplest description of electrons that move and repel each other. In two dimensions, "
                 "at sizes no classical method handles reliably, it is a leading candidate for a useful quantum simulation.")
 
@@ -214,6 +232,16 @@ _TFIM = "H = &minus;&Sigma;<sub>&#10216;a,b&#10217;</sub> Z<sub>a</sub> Z<sub>b<
 _TFIM_SYMBOLS = ("&#10216;a,b&#10217; runs over the pairs of neighbouring sites of a 10 &times; 10 grid with open edges, each "
                  "pair once. The coupling is J = 1 and the field g = 3, near the critical value of the 2D model.")
 _TFIM_QUBITS = "Qubit 10r + c is the spin in row r and column c: |0&#10217; is up and |1&#10217; is down along Z."
+
+_SCHWINGER = ("H = (m/2) &Sigma;<sub>j</sub> (&minus;1)<sup>j</sup> Z<sub>j</sub> + &frac14; &Sigma;<sub>j = 0 .. n&minus;2</sub> "
+              "(X<sub>j</sub> X<sub>j+1</sub> + Y<sub>j</sub> Y<sub>j+1</sub>) + H<sub>E</sub>")
+_SCHWINGER_SYMBOLS = ("The mass is m = 0.5 and the coupling g = 0.3. H<sub>E</sub> is the energy of the electric field that the "
+                      "charges Q<sub>j</sub> = &minus;&frac12; (Z<sub>j</sub> + (&minus;1)<sup>j</sup>) set up, times g<sup>2</sup>/2, "
+                      "rewritten for states of zero total charge and with the interaction between spatial sites more than one "
+                      "apart dropped. What is left is a sum of Z<sub>j</sub> and Z<sub>j</sub> Z<sub>k</sub> terms with |j &minus; "
+                      "k| &le; 3, whose sizes grow towards the two ends. The identity is dropped.")
+_SCHWINGER_QUBITS = ("Qubit j is staggered site j, and spatial site k is the pair of qubits 2k and 2k + 1. An even qubit holds "
+                     "charge &minus;1 in |0&#10217; and none in |1&#10217;; an odd qubit none in |0&#10217; and +1 in |1&#10217;.")
 
 _MOLECULE = "H = &Sigma;<sub>k</sub> c<sub>k</sub> P<sub>k</sub>"
 _MOLECULE_SYMBOLS = ("Each P<sub>k</sub> is a string of Pauli matrices, and the numbers c<sub>k</sub>, in hartree, come from a "
@@ -372,6 +400,29 @@ PROBLEMS = {
                    "not commute. All rotations of a group have the same angle, so one word serves a whole group: what is "
                    "left to choose is the formula, the number of steps and the precision of the words.",
         kinds=(lambda p: "Z" in p, "coupling neighbours", "for the field")),
+    "hubbard_grid": Problem(
+        lead="Simulate electrons that hop on a 10 by 5 grid of sites and repel each other when two share a site.",
+        formula=_hubbard_formula("&#10216;i,j&#10217;", U=4), symbols=_HUBBARD_GRID_SYMBOLS, pauli_rule=_HUBBARD_GRID_RULE,
+        qubits=_HUBBARD_GRID_QUBITS,
+        why=_HUBBARD_WHY + " This is the board's first Hubbard lattice that is truly two-dimensional, with a repulsion twice "
+                           "that of its other Hubbard tasks.",
+        difficulty="Hops that share a site do not commute, and the hopping does not commute with the repulsion. The bonds fall "
+                   "into four colours of disjoint ones, so a step has five groups. A hop between rows has a Jordan-Wigner "
+                   "string over the nine qubits between its ends, so the hops of one colour overlap on qubits although they "
+                   "commute, and the layout runs them one after another. The bound fits the work cap only when it is "
+                   "expanded to the formula's own order, 4.",
+        kinds=_HUBBARD_KINDS),
+    "schwinger_truncated": Problem(
+        lead="Simulate electrons, positrons and the electric field between them on a line of {n} staggered sites.",
+        formula=_SCHWINGER, symbols=_SCHWINGER_SYMBOLS, qubits=_SCHWINGER_QUBITS,
+        why="The Schwinger model, quantum electrodynamics in one dimension, is the standard test bed for simulating gauge "
+            "theories: like the strong force, it confines charges and creates pairs of particles. This truncated form was "
+            "run on 112 qubits of a quantum computer, and at this size it is out of reach of exact classical simulation.",
+        difficulty="Neighbouring hops do not commute, and the electric energy does not commute with the hops. The hops from "
+                   "an even qubit, those from an odd one, and every Z and ZZ term make three groups. The electric terms "
+                   "reach three qubits apart and change size along the line, so a step has many different angles. The bound "
+                   "fits the work cap only when it is expanded to the formula's own order, 4.",
+        kinds=(lambda p: "X" in p or "Y" in p, "for hopping", "for the mass and the electric field")),
 }
 
 BOUND_DIFFICULTY = (" Here the bound counts, not the true error, so a good entry is one whose error can be proven small. The "
@@ -519,8 +570,11 @@ def ask(tasks, family=False):
     return f"{each} a Clifford+T circuit for U = {target(task)} with t = {task['t']}. {goal}"
 
 
-def block(tasks, *, max_total_qubits, best="", related="", family=None, worked_entry=None, rel="../"):
-    """The "The problem" section. `best` and `related` are HTML from the board; `family` is given on a family's page."""
+def block(tasks, *, max_total_qubits, best="", related="", family=None, worked_entry=None, rel="../", picture=""):
+    """The "The problem" section. `best` and `related` are HTML from the board; `family` is given on a family's page.
+
+    `picture` is the drawing of site_pictures, shown above the facts.
+    """
     task, problem = tasks[0], PROBLEMS.get(tasks[0].get("model", ""))
     bound = task.get("check") == "bound"
     rows = []
@@ -553,7 +607,7 @@ def block(tasks, *, max_total_qubits, best="", related="", family=None, worked_e
     if related:
         rows.append(("Not to confuse with", related))
     out = [f"<section class=problem><h2 id=problem>The problem</h2><p>{ask(tasks, bool(family))} <a href='#{'cost' if family else 'frontier'}'>"
-           f"Go straight to the {'costs' if family else 'frontier'}</a>.</p><dl class=facts>"
+           f"Go straight to the {'costs' if family else 'frontier'}</a>.</p>{picture}<dl class=facts>"
            + "".join(f"<dt>{name}</dt><dd>{text}</dd>" for name, text in rows) + "</dl>"]
     in_a_clone = ""
     if command := first_command(tasks, family, worked_entry):

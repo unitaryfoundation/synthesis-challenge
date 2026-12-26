@@ -10,6 +10,7 @@ import sys
 import pytest
 
 import baselines
+import frontier
 import verify
 from test_verifier import SMOKE
 
@@ -1099,6 +1100,59 @@ def test_history_replays_like_the_board_on_the_committed_entries(monkeypatch, ca
                 want = {a: e["id"] for a, e in site_data.cheapest_reference(pool, axes).items()}
                 assert {a: p["submission_id"] for a, p in s[key].items()} == want
     assert seen == set(figures)
+
+
+# The suite's baselines when issue 273 was decided. A baseline added later is left out of the comparison below,
+# so that test keeps checking the one change that decision made, whatever baselines come after it.
+BASELINES_AT_273 = frozenset("baseline-" + s for s in (
+    "h2-4q-commuting-groups", "h2-4q-parity-ancillas", "h4-chain-8q-multirate", "heisenberg-10q-commuting-groups",
+    "heisenberg-chain-100q-bm4-certified", "heisenberg-chain-100q-suzuki4-certified",
+    "heisenberg-chain-bm4-bond-blocks", "heisenberg-chain-bm4-even-odd-1-ancilla",
+    "heisenberg-chain-bm4-even-odd-2-ancillas", "heisenberg-chain-o4-bond-blocks",
+    "heisenberg-chain-suzuki4-bond-blocks", "heisenberg-chain-suzuki4-even-odd-1-ancilla",
+    "heisenberg-chain-suzuki4-even-odd-2-ancillas", "heisenberg-chain-suzuki4-even-odd-parallel",
+    "heisenberg-chain-suzuki4-pauli-type", "hubbard-1x4-8q-ancilla-fanout", "hubbard-1x4-8q-commuting-groups",
+    "hubbard-1x4-8q-term-ordered", "hubbard-2x2-8q-commuting-groups", "hubbard-2x2-8q-term-ordered",
+    "hubbard-chain-100q-bm4-certified", "hubbard-chain-100q-suzuki4-certified",
+    "hubbard-chain-bm4-even-odd-hopping-1-ancilla", "hubbard-chain-bm4-even-odd-hopping-2-ancillas",
+    "hubbard-chain-bm4-even-odd-hopping-parallel", "hubbard-chain-suzuki4-even-odd-hopping-1-ancilla",
+    "hubbard-chain-suzuki4-even-odd-hopping-2-ancillas", "hubbard-chain-suzuki4-even-odd-hopping-parallel",
+    "lih-8q-ancilla-fanout", "lih-8q-commuting-groups", "n2-stretched-10q-layered", "n2-stretched-10q-layered-1-ancilla",
+    "n2-stretched-10q-layered-pairs", "n2-stretched-10q-layered-pairs-1-ancilla"))
+
+
+def test_baselines_in_merge_order_change_one_level_on_the_committed_entries():
+    """Issue 273: replaying with baselines in merge order changes exactly one committed entry's level.
+
+    Every committed entry is replayed both ways: with each baseline joining at its merge place, as the board does,
+    and with every baseline there from the start, as before. Only heisenberg-chain-o4-paired-rotations, merged
+    (PR 214) seven minutes before baseline-heisenberg-chain-o4-bond-blocks (PR 209), differs: it is a significant
+    record against the BM4 baseline, where the O4 one had made it a record.
+    """
+    suite = verify.load_suite()
+    order, _ = synth._site_data()._git_submission_history(ROOT)
+    if not order:
+        pytest.skip("needs main's git history")
+    targets = {t["id"]: t["role"] for t in suite["tasks"]} | {f["id"]: f["role"] for f in suite["families"]}
+    changed, compared = {}, 0
+    for target, entries in synth._by_target(ROOT, suite, list(targets)).items():
+        entries = [{**e, "task_role": targets[target]} for e in entries
+                   if not e["baseline"] or e["submission_id"] in BASELINES_AT_273]
+        start, merged = frontier.merge_sequence(entries, order)
+        now, _ = frontier.replay(start, merged, suite["significance_bar"])
+        before, _ = frontier.replay(sorted((e for e in entries if e["baseline"]), key=lambda e: e["submission_id"]),
+                                    [e for e in merged if not e["baseline"]], suite["significance_bar"])
+        assert now.keys() == before.keys()
+        compared += len(now)
+        changed |= {sid: (before[sid], now[sid]) for sid in now if before[sid] != now[sid]}
+    assert compared == len([d for d in synth._committed_dirs(ROOT) if d.name not in suite["baselines"]])
+    assert set(changed) == {"heisenberg-chain-o4-paired-rotations"}
+    old, new = changed["heisenberg-chain-o4-paired-rotations"]
+    # It was a record when this was decided; a later entry that beats it would make it valid, both ways alike.
+    assert old["level"] != "significant_record" and old["board_advancing"] and old["significance_witness"] is None
+    assert new["level"] == "significant_record" and new["board_advancing"]
+    assert new["significance_witness"] == "baseline-heisenberg-chain-bm4-bond-blocks"
+    assert order.index("heisenberg-chain-o4-paired-rotations") < order.index("baseline-heisenberg-chain-o4-bond-blocks")
 
 
 def test_history_text_unknown_ids_and_a_what_if_replay(capsys):

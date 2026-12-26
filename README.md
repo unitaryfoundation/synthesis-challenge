@@ -7,15 +7,15 @@ Find cheaper fault-tolerant circuits for Hamiltonian evolution. A submission is 
 Can a certified circuit for the [Heisenberg ring of 100 spins](https://unitaryfoundation.github.io/synthesis-challenge/tasks/lattice-evolution.heisenberg-ring-100q-t100-eps1e-3.html) take fewer T gates than Childs, Maslov, Nam, Ross and Su could only estimate? The task, `lattice-evolution.heisenberg-ring-100q-t100-eps1e-3`, is the instance they costed ([arXiv:1711.10980](https://arxiv.org/abs/1711.10980), PNAS 2018) at n = 100, t = n and ε = 10⁻³.
 
 - **The figure to beat:** their best product formula takes 970,090,617 T (about 9.7 × 10⁸) by an empirical error estimate, and their fourth-order formula 1,352,640,988 T (about 1.35 × 10⁹).
-- **Where the board stands:** as of 2026-12-25, the best entry is the certified fourth-order baseline, [`submissions/baseline-heisenberg-ring-100q-suzuki4-certified/`](submissions/baseline-heisenberg-ring-100q-suzuki4-certified/), at 3,464,707,648 T in 10,996 steps. That is 3.57 times the first figure and 2.56 times the second. The board's home page computes this margin from the entries each time it is built, and `uv run --frozen python cli/synth.py frontier lattice-evolution.heisenberg-ring-100q-t100-eps1e-3` prints the current figures.
+- **Where the board stands:** as of 2026-12-25, the best entry is the certified fourth-order baseline, [`submissions/baseline-heisenberg-ring-100q-suzuki4-11216-steps-certified/`](submissions/baseline-heisenberg-ring-100q-suzuki4-11216-steps-certified/), at 3,333,350,336 T in 11,216 steps. That is 3.44 times the first figure and 2.46 times the second. The board's home page computes this margin from the entries each time it is built, and `uv run --frozen python cli/synth.py frontier lattice-evolution.heisenberg-ring-100q-t100-eps1e-3` prints the current figures.
 - **The caveat:** their empirical counts are not certified. They extrapolate the error seen in simulations of small rings, and they average over random fields, where this task pins one field. An entry here comes with a proven bound on its worst-case error, for that one instance.
-- **Not the target:** their proven count for the fourth-order formula, 1,010,829,937,718 T, is already 292 times the baseline's. Most of that gap comes from the tighter bound used here, not from better compilation.
+- **Not the target:** their proven count for the fourth-order formula, 1,010,829,937,718 T, is already 303 times the baseline's. Most of that gap comes from the tighter bound used here, not from better compilation.
 
 The task's row in [`TRACKS.md`](TRACKS.md) describes it in full. This is a headline, not a ranking: every task keeps its own frontier, and the ring is ranked like any other.
 
 **[The board](https://unitaryfoundation.github.io/synthesis-challenge/)** · **[Submit a circuit](SUBMIT.md)** · **[Guide for AI agents](AGENTS.md)** · [Contributing](CONTRIBUTING.md) · [Tracks](TRACKS.md) · [FAQ](FAQ.md)
 
-This README states the rules; the verifier in `verify/` is their binding implementation. The suite is at `0.4.0`, which adds two 100-qubit tasks checked by a bound, a 2D transverse-field Ising lattice and the Heisenberg ring of Childs et al. at t = 100, and leaves every earlier task and family unchanged. Tasks and open families never change once they are frozen or open: a later change is a new id and a suite version bump.
+This README states the rules; the verifier in `verify/` is their binding implementation. The suite is at `0.5.0`, which adds two 100-qubit tasks checked by a bound, a 2D Fermi–Hubbard lattice of 10 × 5 sites and the truncated Schwinger model of Farrell et al., and leaves every earlier task and family unchanged. Tasks and open families never change once they are frozen or open: a later change is a new id and a suite version bump.
 
 ## Start here
 
@@ -36,7 +36,7 @@ The commands need [uv](https://docs.astral.sh/uv/) and, once per clone, `uv sync
 
 Two tracks group the tasks. Tracks are never ranked or summed; each task, and each family, has its own frontier. [`TRACKS.md`](TRACKS.md) says what each one tests.
 
-The single tasks. Those at 100 qubits are [checked by a bound](#tasks-at-application-size): the Heisenberg and Hubbard chains were added in 0.2.0, and the Heisenberg ring and the Ising lattice in 0.4.0. Stretched N₂ was added in 0.3.0:
+The single tasks. Those at 100 qubits are [checked by a bound](#tasks-at-application-size): the Heisenberg and Hubbard chains were added in 0.2.0, the Heisenberg ring and the Ising lattice in 0.4.0, and the Hubbard lattice and the Schwinger model in 0.5.0. Stretched N₂ was added in 0.3.0:
 
 | Track | Task | Target qubits | Ancilla cap | t | Role |
 | --- | --- | ---: | ---: | ---: | --- |
@@ -51,6 +51,8 @@ The single tasks. Those at 100 qubits are [checked by a bound](#tasks-at-applica
 | `lattice-evolution` | Fermi–Hubbard chain, 50 sites | 100 | 0 | 0.97 | scored, by a bound |
 | `lattice-evolution` | Heisenberg ring with a disordered Z field, 100 sites, as costed by Childs et al. | 100 | 0 | 100 | scored, by a bound |
 | `lattice-evolution` | transverse-field Ising model, open 10×10 lattice | 100 | 0 | 0.4 | scored, by a bound |
+| `lattice-evolution` | Fermi–Hubbard model, open 10×5 lattice, U = 4 | 100 | 0 | 0.97 | scored, by a bound |
+| `lattice-evolution` | Schwinger model, 50 spatial sites, electric interaction truncated (Farrell et al.) | 100 | 0 | 0.38 | scored, by a bound |
 
 The time of each v0.1 task, and of stretched N₂, is t = π / (λ_max − λ_min) of its Hamiltonian, rounded to two significant figures, so its eigenphases span half the unit circle. With ε = 10⁻³, ε/t is about 1.6 mHa on all three scored molecular tasks, which is chemical accuracy. Every v0.1 task except LiH needs several Trotter steps; the LiH (2e, 4o) Hamiltonian is close to diagonal, so its grouped baselines pass in one step.
 
@@ -61,7 +63,7 @@ Two open size families, added in 0.2.0. An entry holds one circuit for every mem
 | `lattice-evolution` | `lattice-evolution.heisenberg-chain-t0.4-eps1e-3` | 4, 6, 8, 10 | 8, 10 (three fields each) | 2 | 0.4 | scored |
 | `lattice-evolution` | `lattice-evolution.hubbard-chain-t0.97-eps1e-3` | 4, 6, 8, 10 | 8, 10 | 2 | 0.97 | scored |
 
-All members of a family share its time t, which does not follow the rule above. The 100-qubit chains use the same times, and so does the Ising lattice; the Heisenberg ring uses the t = n = 100 of the paper it follows. The 4- and 6-qubit members are verified and shown, but never count. [`SUBMIT.md`](SUBMIT.md#family-entries) says how to file a family entry.
+All members of a family share its time t, which does not follow the rule above. The 100-qubit chains use the same times, the Ising lattice that of the Heisenberg chain and the Hubbard lattice that of the Hubbard chain; the Heisenberg ring uses the t = n = 100 of the paper it follows, and the Schwinger model the spectral rule on its own 10-qubit member. The 4- and 6-qubit members are verified and shown, but never count. [`SUBMIT.md`](SUBMIT.md#family-entries) says how to file a family entry.
 
 The task files are under [`suite/tasks/`](suite/tasks/), pinned by SHA-256 in `suite/tasks/MANIFEST.json`.
 
@@ -73,9 +75,9 @@ The task files are under [`suite/tasks/`](suite/tasks/), pinned by SHA-256 in `s
   - Swapping neighbouring gates on disjoint qubits never changes it.
   - Moving a gate past a commuting one that shares a qubit with it can. `CNOT 0 1`, `T 0`, `T 1` has T-depth 1, and `T 0`, `CNOT 0 1`, `T 1` has T-depth 2, for the same unitary.
   - The verifier does not search for a better order. A reordering of the second kind is a different circuit to the duplicate check, so you can file it, and it is ranked like any other entry.
-- **Record:** the entry is on the task's Pareto frontier: no other entry is at least as good on all of T-count, T-depth and ancillas and better on one. Entries that tie are co-records, and a record loses that status when a later entry beats it.
-- **Board-advancing:** the entry was a record when it merged and did not merely tie an earlier entry, so it moved the Pareto frontier. The flag stays after the entry is beaten.
-- **Significant record:** the entry was board-advancing when it merged, and against some point of its significance frontier that uses no more ancillas than it does, it cuts T-count by at least 5% while T-depth rises by at most 5%, or cuts T-depth by at least 5% while T-count rises by at most 5%. Its significance frontier is the baselines plus the significant records merged before it. Using fewer ancillas is never significant on its own; it shows as a record in a smaller ancilla cell. Significant records are settled on `main` in merge order, and only on scored tasks: the H₂ smoke task has valid entries and records but no significant records. A significant record keeps its level after it is beaten.
+- **Record:** the entry is on the task's Pareto frontier: no other entry is at least as good on all of T-count, T-depth and ancillas and better on one. Entries that tie are co-records, and a record loses that status when a later entry or baseline beats it.
+- **Board-advancing:** the entry was a record when it merged and did not merely tie an earlier entry or baseline, so it moved the Pareto frontier. The flag stays after the entry is beaten.
+- **Significant record:** the entry was board-advancing when it merged, and against some point of its significance frontier that uses no more ancillas than it does, it cuts T-count by at least 5% while T-depth rises by at most 5%, or cuts T-depth by at least 5% while T-count rises by at most 5%. Its significance frontier is the baselines and the significant records merged before it. Using fewer ancillas is never significant on its own; it shows as a record in a smaller ancilla cell. Significant records are settled on `main` in merge order, and only on scored tasks: the H₂ smoke task has valid entries and records but no significant records. A significant record keeps its level after it is beaten. Baselines join in merge order like entries, so whether an entry is a significant record, and whether it was board-advancing, is final when it merges: a baseline merged later joins the comparison only for the entries merged after it, and never re-judges an earlier one.
 - **Verified badges:** chips computed strictly from the verifier's receipt (never from self-reported fields): `error-headroom` (the receipt's `numerical_upper_bound`, the error plus numerical margin that pass/fail compares with ε, is at most 0.98 ε), `zero-ancilla` (0 ancillas), and `clean-ancilla` (ancillas uncomputed with verified leakage at most 10⁻¹²). A family entry earns a badge only when all its circuits do, scored or not; it earns `clean-ancilla` when at least one circuit uses ancillas and every one that does is clean.
 
 ## Tasks at application size
@@ -86,7 +88,8 @@ The 100-qubit tasks are too large for any simulation, so they are checked by a p
 - **What is ranked:** the formula and the synthesis. Tuning against the exact error is impossible here, so a lead cannot come from fitting one small instance.
 - **What does not fit:** anything that is not an explicit product formula, such as a circuit rewritten as a whole by an optimiser, and rotations shared through ancillas. Molecular Hamiltonians do not fit either: this bound is far too loose for them, and at their sizes qubitization is the method of choice.
 - **Caps:** an entry has a cap on the terms of a step and on the work its bound may take, measured on the pinned runner.
-- **Published figures:** the Heisenberg ring is the instance that Childs et al. ([arXiv:1711.10980](https://arxiv.org/abs/1711.10980)) costed at n = 100 and t = n, with a provable fourth-order count of 1,010,829,937,718 T. Its baseline is far below that mainly because the bound here is tighter, and their empirical counts are below the baseline; the task's description in `suite/suite.json` says so. The Ising lattice is the problem class of Beverland et al. ([arXiv:2211.07629](https://arxiv.org/abs/2211.07629)), not their instance, so no figure of theirs compares.
+- **Published figures:** the Heisenberg ring is the instance that Childs et al. ([arXiv:1711.10980](https://arxiv.org/abs/1711.10980)) costed at n = 100 and t = n, with a provable fourth-order count of 1,010,829,937,718 T. Its baseline is far below that mainly because the bound here is tighter, and their empirical counts are below the baseline; the task's description in `suite/suite.json` says so. The Ising lattice is the problem class of Beverland et al. ([arXiv:2211.07629](https://arxiv.org/abs/2211.07629)), not their instance, so no figure of theirs compares. The Schwinger model is the Hamiltonian that Farrell et al. ([arXiv:2401.08044](https://arxiv.org/abs/2401.08044)) ran on 112 qubits, at 100; they give no fault-tolerant count.
+- **Expansion order:** the bound may be expanded to any order up to 8, and an expansion to a higher order is usually tighter but takes more work. On the Hubbard lattice and the Schwinger model only the formula's own order, 4, fits the work cap for a fourth-order formula, and their baselines use it; the other baselines use 6.
 
 ## Scope
 
@@ -119,7 +122,7 @@ The baselines under `submissions/baseline-*` are examples of both files, tuned a
 
 - **The v0.1 single tasks:** second-order Trotter with gridsynth rotations.
 - **Stretched N₂,** `submissions/baseline-n2-stretched-10q-layered*`: a two-rate second-order Trotter formula with diagonalised groups in parallel layers. The ones named `-pairs` pair equal rotations by parity, and the ones named `-1-ancilla` copy parities to an ancilla.
-- **The 100-qubit tasks,** `submissions/baseline-*-100q-*-certified`: fourth-order product formulas, Suzuki's and, on the two chains, Blanes and Moan's, with gridsynth words, certified by the commutator bound.
+- **The 100-qubit tasks,** `submissions/baseline-*-100q-*-certified`: fourth-order product formulas, Suzuki's and, on the two chains and the Schwinger model, Blanes and Moan's, with gridsynth words, certified by the commutator bound. On the Hubbard lattice Blanes and Moan's formula takes more work than the cap allows, at expansion order 4.
 - **The families:** `submissions/baseline-*-chain-suzuki4-*` are fourth-order Suzuki formulas with one circuit per member. The ones named `-parallel`, `-1-ancilla` and `-2-ancillas` run rotations in parallel, and share them through ancillas. The ones named `-bond-blocks` put the exchange and the field of each Heisenberg bond into one parity-controlled gate, whose words are searched for rather than built from rotations. Those named `-bm4-` or `-o4-` instead of `-suzuki4-` use an optimised fourth-order formula, of Blanes and Moan or of Ostmeyer, which has a smaller error for the same number of rotations.
 
 ### Clifford+Rz circuits

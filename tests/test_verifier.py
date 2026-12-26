@@ -739,6 +739,61 @@ def test_find_keeps_its_level_when_later_beaten():
     assert levels["bad"]["level"] == "invalid"
 
 
+def baseline(sid, t, d, a, passed=True):
+    return {**entry(sid, t, d, a, passed), "baseline": True}
+
+
+def test_a_baseline_merged_after_an_entry_never_re_judges_it():
+    """Issue 273: baselines join the replay in merge order, so an entry's level is final when it merges."""
+    base = [entry("base", 1000, 1000, 0)]
+    strong = baseline("strong", 800, 800, 0)  # dominates `base` and every entry merged before it
+    early = [entry("sig", 940, 1000, 0),      # clears the bar against `base`, never against `strong`
+             entry("adv", 1000, 990, 0),      # sub-bar, but moves the frontier as it stood when it merged
+             entry("bad", 1, 1, 0, passed=False)]
+    after = [entry("judged", 780, 800, 0), entry("after", 600, 805, 0)]
+    levels, ff = frontier.replay(base, early + [strong] + after, BAR)
+    alone, _ = frontier.replay(base, early, BAR)
+    # Merged before `strong`, each entry keeps what it was given without it; only "record", read off the final
+    # board, follows the later baseline, which beats them.
+    for sid in ("sig", "adv", "bad"):
+        assert {**levels[sid], "level": None} == {**alone[sid], "level": None}, sid
+    assert levels["sig"]["level"] == "significant_record" and levels["sig"]["significance_witness"] == "base"
+    assert levels["adv"]["level"] == "valid" and levels["adv"]["board_advancing"]
+    assert levels["bad"]["level"] == "invalid"
+    # The baseline gets no level, and the entries merged after it are measured against it.
+    assert "strong" not in levels
+    assert levels["judged"]["level"] == "record" and levels["judged"]["board_advancing"]  # 2.5% under `strong`
+    assert levels["after"]["level"] == "significant_record" and levels["after"]["significance_witness"] == "strong"
+    assert [e["submission_id"] for e in ff] == ["strong", "after"]
+    # Had `strong` been there from the start, as before issue 273, it would have re-judged `sig` and `adv`.
+    old, _ = frontier.replay(base + [strong], early + after, BAR)
+    assert old["sig"]["level"] == "valid" and not old["adv"]["board_advancing"]
+
+
+def test_a_later_baseline_counts_for_board_advancing_from_its_merge_on():
+    levels, ff = frontier.replay([entry("base", 1000, 1000, 0)],
+                                 [baseline("late", 900, 900, 0), entry("x", 950, 950, 0)], BAR)
+    assert levels["x"]["level"] == "valid" and not levels["x"]["board_advancing"]
+    # A baseline that fails is no witness and no comparison, wherever it merged.
+    levels, ff = frontier.replay([entry("base", 1000, 1000, 0)],
+                                 [baseline("broken", 1, 1, 0, passed=False), entry("x", 950, 950, 0)], BAR)
+    assert levels["x"]["level"] == "significant_record" and [e["submission_id"] for e in ff] == ["x"]
+
+
+def test_merge_sequence_puts_baselines_in_merge_order_and_unplaced_ones_first():
+    entries = [entry("e2", 1, 1, 0), baseline("b-late", 1, 1, 0), entry("e1", 1, 1, 0), baseline("b-z", 1, 1, 0),
+               baseline("b-first", 1, 1, 0), entry("unplaced", 1, 1, 0), baseline("b-a", 1, 1, 0)]
+    start, merged = frontier.merge_sequence(entries, ["b-first", "e1", "b-late", "e2"])
+    # b-a and b-z have no merge place (outside git): they count from the start, by id.
+    assert [e["submission_id"] for e in start] == ["b-a", "b-z"]
+    # Every other entry in merge order; one the history lacks goes last, as on the board.
+    assert [e["submission_id"] for e in merged] == ["b-first", "e1", "b-late", "e2", "unplaced"]
+    # With no history at all (a test tree), every baseline counts from the start, as before issue 273.
+    start, merged = frontier.merge_sequence(entries, [])
+    assert [e["submission_id"] for e in start] == ["b-a", "b-first", "b-late", "b-z"]
+    assert [e["submission_id"] for e in merged] == ["e1", "e2", "unplaced"]
+
+
 def test_advances_by_names_every_cleared_axis():
     ff = [entry("base", 1000, 1000, 2)]
     v = frontier.significance_verdict(entry("x", 1000, 900, 2), ff, BAR)
@@ -996,7 +1051,7 @@ def test_baseline_submissions_verify_and_fit_their_caps(baseline_receipts):
         assert r["artifact_sha256"] == env["artifact"]["sha256"]
         task, _ = verify.load_task(r["task_id"])
         if task["id"] in BOUND:
-            assert d.name == baselines.certified_baseline_id(task, env["recipe"]["order"])
+            assert d.name == baselines.certified_baseline_id(task, env["recipe"]["order"], env["recipe"]["steps"])
             assert r["error"]["achieved_error"] <= baselines.MAX_ERROR_OVER_EPSILON * task["epsilon"], d.name
             continue
         assert r["dense_ops"] <= verify.dense_op_cap(task, r["resources"]["ancillas"]), d.name
