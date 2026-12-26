@@ -68,15 +68,6 @@ The baselines of the v0.1 tasks are second-order Trotter circuits with gridsynth
 
 `cli/synth.py frontier <family id>` prints the current figures at every size. [`SUBMIT.md`](SUBMIT.md#family-entries) has the format of a family entry.
 
-## Proposed tasks
-
-These tasks and families are not on the board: each was proposed by a pilot whose verdict was go, and none is in `suite/suite.json` yet, so nobody can enter one. Each has an issue labelled [`task-proposal`](https://github.com/unitaryfoundation/synthesis-challenge/labels/task-proposal). A row leaves this table when the suite change lands, and the task joins the tables above, or when the maintainer declines the proposal, with the reason on its issue.
-
-| Proposal | Issue | Pilot fieldnote | Status |
-| --- | --- | --- | --- |
-| Spinless t-V fermions on an open 3 × 3 grid, 9 qubits: Jordan-Wigner strings across a 2D lattice, the simulated sibling of the 10 × 5 Hubbard task | [#362](https://github.com/unitaryfoundation/synthesis-challenge/issues/362) | [`fieldnotes/2026-12-23-v03-hamiltonian-candidates.md`](fieldnotes/2026-12-23-v03-hamiltonian-candidates.md) | Open. Needs a reference instance, caps calibrated at 9 qubits and baselines. |
-| Truncated Schwinger family at 6, 8 and 10 qubits, the simulated sibling of the 100-qubit Schwinger task | [#363](https://github.com/unitaryfoundation/synthesis-challenge/issues/363) | [`fieldnotes/2026-12-25-schwinger-truncated-100q-pilot.md`](fieldnotes/2026-12-25-schwinger-truncated-100q-pilot.md) | Held. [The admission test](fieldnotes/2026-12-25-task-admission-test.md) would admit it once a contributor from the field asks for it. |
-
 Each entry's note under [`notes/`](notes/) gives the details, and [`fieldnotes/`](fieldnotes/) records what did not work.
 
 The task files under [`suite/tasks/`](suite/tasks/) are binding, and `suite/tasks/MANIFEST.json` pins them by SHA-256. [`CONTRIBUTING.md`](CONTRIBUTING.md#adding-a-task) says how a task is added.
