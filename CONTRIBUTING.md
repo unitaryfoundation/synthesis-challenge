@@ -26,6 +26,8 @@ make test
 
 ## Adding a task
 
+A new task or family usually starts as a pilot in `fieldnotes/`. When a pilot's verdict is go and it proposes one, open an issue labelled `task-proposal` at once, name it by number in the note, and add a row for it under "Proposed tasks" in [`TRACKS.md`](TRACKS.md#proposed-tasks). The pull request that lands the suite change removes the row, and so does a decision to decline the proposal, with the reason on the issue.
+
 A frozen task is never edited. Replacing one means adding a new task under a new id. Keep the old task in `suite/suite.json` and under `suite/tasks/` for as long as any merged entry names it: entries are immutable, and the verifier refuses one whose task it does not know. To add a task:
 
 1. **Define it in `suite/suite.json`.** Give it its track, model, qubits, whether it is controlled, its caps and its time `t`.
