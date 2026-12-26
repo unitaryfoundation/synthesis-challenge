@@ -464,8 +464,12 @@ FAMILY_BUILDERS = {
     "heisenberg_chain": lambda m: heisenberg_1d(m["size"], J=1.0, fields=m["field"]),
     "hubbard_chain": lambda m: fermi_hubbard_jw(m["size"] // 2, [(i, i + 1) for i in range(m["size"] // 2 - 1)],
                                                 t_hop=1.0, U=2.0),
+    # The same chain with the member's own on-site repulsion U, committed in suite.json: several couplings per size.
+    "hubbard_chain_couplings": lambda m: fermi_hubbard_jw(m["size"] // 2, [(i, i + 1) for i in range(m["size"] // 2 - 1)],
+                                                          t_hop=1.0, U=float(m["U"])),
 }
-FAMILY_SECTORS = {"heisenberg_chain": lambda n: None, "hubbard_chain": lambda n: (n // 2, (n // 2) % 2)}  # half filling
+FAMILY_SECTORS = {"heisenberg_chain": lambda n: None, "hubbard_chain": lambda n: (n // 2, (n // 2) % 2),  # half filling
+                  "hubbard_chain_couplings": lambda n: (n // 2, (n // 2) % 2)}
 
 
 # The Hamiltonian of a task checked by a bound, from its entry in suite.json: one of the family models at its size,
@@ -521,9 +525,10 @@ BOUND_BUILDERS = {
 def family_tasks(family):
     """A family's members as task entries, each at the family's own t."""
     for m in family["members"]:
+        coupling = f" U = {m['U']:g}." if "U" in m else ""  # a member with a coupling of its own says which
         yield {"id": m["task_id"], "track": family["track"], "role": "family", "model": family["model"],
                "system_qubits": m["size"], "controlled": False, "t": family["t"],
-               "description": f"{family['member_description']} Member {m['label']}.", "scenario": family["scenario"],
+               "description": f"{family['member_description']} Member {m['label']}.{coupling}", "scenario": family["scenario"],
                "suite_version": family["suite_version"],
                **({"gate_set": family["gate_set"]} if "gate_set" in family else {}),
                **{k: m[k] for k in ("max_ancillas", "max_gates", "max_dense_ops")}, "member": m}

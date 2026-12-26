@@ -165,7 +165,7 @@ uv run --frozen python cli/synth.py check-rz <task id> --gates rotations.json
 
 ### Family entries
 
-Two families are open: the Heisenberg chain and the Hubbard chain, listed under `families` in `suite/suite.json`. A family whose status is `draft` takes no entries yet. A family is one model at several sizes, listed under `families`, and an entry for it holds one circuit for every member:
+Three families are open: the Heisenberg chain, the Hubbard chain and the Hubbard chain at three couplings, listed under `families` in `suite/suite.json`. A family whose status is `draft` takes no entries yet. A family is one model at several sizes, listed under `families`, and an entry for it holds one circuit for every member:
 
 - **Files:** `submission.json` and one `circuit.<member>.txt` per member, such as `circuit.8q.txt`, each in the format of section 2 and naming that member's task. A missing or extra file is refused.
 - **Envelope:** `family_id` names the family, `task_ids` lists every member's task in the order of `suite/suite.json`, and `artifact` has kind `synthesis-circuit-family` with the SHA-256 of each circuit file.
@@ -290,4 +290,4 @@ Entries are judged in merge order alone, against the baselines and the significa
 
 Once the checks pass, a comment on the pull request gives your entry's verified figures and whether it would move the frontier as of that run. That is provisional: an entry merged before yours can change it. Maintainers merge a pull request directly once its checks pass; there is no merge queue. If something has merged on your task since your checks ran, a maintainer may run them again first, and the duplicate check then refuses a circuit that is already on `main`. Before you ask for a merge, pull `main` and run `cli/synth.py frontier <task id>` again: if a merged entry now matches or beats yours, it adds nothing.
 
-The suite is at `0.7.0`, so a new submission names `0.7.0` in `challenge_version` and in the `@` suffix of each entry in `task_ids`, for a v0.1 task as for a family. Entries merged earlier, which name `0.6.0`, `0.5.0`, `0.4.0`, `0.3.0`, `0.2.0`, `0.1.0` or `0.1.0-draft`, stay valid.
+The suite is at `0.10.0`, so a new submission names `0.10.0` in `challenge_version` and in the `@` suffix of each entry in `task_ids`, for a v0.1 task as for a family. Entries merged earlier, which name `0.9.0`, `0.7.0`, `0.6.0`, `0.5.0`, `0.4.0`, `0.3.0`, `0.2.0`, `0.1.0` or `0.1.0-draft`, stay valid.
