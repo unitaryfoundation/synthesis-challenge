@@ -260,7 +260,10 @@ def _circuit_text(task, gates, qasm_qubits):
     if gate_set == verify.CLIFFORD_T and any(isinstance(g, list) and g[:1] == ["RZ"] for g in gates):
         sys.exit(f"{task['id']} takes Clifford+T gates only: synthesize the RZ gates first "
                  "(`check-rz` measures the error of the circuit before that)")
-    n_qubits = 1 + max(q for g in gates for q in (g[1:2] if g[0] == "RZ" else g[1:])) if gates else task["target_qubits"]
+    if not task.get("mixtures") and any(isinstance(g, list) and g[:1] == ["MIX"] for g in gates):
+        sys.exit(f"{task['id']} does not admit mixtures: only the tasks with \"mixtures\": true take a MIX gate")
+    n_qubits = (1 + max(q for g in gates for q in (g[1:2] if g[0] in ("RZ", "MIX") else g[1:])) if gates
+                else task["target_qubits"])
     return verify.dumps_circuit(task["id"], max(n_qubits, qasm_qubits, task["target_qubits"]), gates, gate_set)
 
 
@@ -1535,7 +1538,8 @@ def main(argv=None):
     p.add_argument("task_id", help="a task id, or a family id with --member")
     p.add_argument("id")
     src = p.add_mutually_exclusive_group(required=True)
-    src.add_argument("--gates", help="JSON file: a list of gates such as [\"H\", 0] or [\"CNOT\", 0, 1]")
+    src.add_argument("--gates", help="JSON file: a list of gates such as [\"H\", 0] or [\"CNOT\", 0, 1], and on a task "
+                     "with mixtures [\"MIX\", 0, [[count, word], ...]]")
     src.add_argument("--qasm", help="OpenQASM 2.0 file using the Clifford+T gate set")
     src.add_argument("--formula", help="for a task checked by a bound: JSON with steps, order and factors, each a "
                                        "list of [Pauli string such as \"X3Y4\", coefficient, word]")

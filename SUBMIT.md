@@ -202,6 +202,28 @@ Z0 -0.0481 THTSHT
 
 `baselines/baselines.py` has a worked example in `certified_formula` and `tune_certified`.
 
+### Entries with mixtures
+
+Only the tasks whose id ends in `-mixed`, with `"mixtures": true` in their task file, take a mixture. The verifier refuses one anywhere else. A *mixture* is one token that lists Clifford+T words with integer counts. Each time the circuit runs, word j is drawn with probability nⱼ / N, where N is the sum of the counts, afresh and independently of every other draw.
+
+```text
+synthesis-circuit 2
+task molecular-evolution.h4-chain-8q-uncontrolled-t0.62-eps1e-3-mixed
+qubits 8
+3 H{2:HTHtS,1:ZHTHTZ,1:sHTHtSS}H
+```
+
+- **The token:** `{n1:word1,n2:word2,...}`, with 2 to 64 elements. A word is over the letters of section 2, applied left to right, or `-` for the empty word. A count is a positive integer without leading zeros, and the counts sum to at most 2⁵³.
+- **One spelling:** the words are distinct and in ASCII order, so `-` comes first and capitals before lowercase. The counts have no common factor. `synth.py new` writes the token from a gate list: `["MIX", 3, [[2, "HTHtS"], [1, "sHTHtSS"], [1, "ZHTHTZ"]]]`, in any order and with any common factor.
+- **In a circuit:** a mixture is a single-qubit operation, so it sits in a run, between letters or alone, as in `3 H{...}H` above.
+- **In a formula:** the token takes the place of a term's word, and each element approximates the term's e^{−icZ}: `Z0 -0.0481 {1:THTSHT,1:sTHTSHTS}`.
+- **The check:** a circuit passes when d(Ŵ) + Σ δₖ plus the numerical margin is at most ε. Ŵ is your circuit with each mixture replaced by the polar factor of its mean, and δₖ bounds half the diamond distance from mixture k's channel to that factor. A formula passes when `steps` × (the bound on the step + each term's error) ≤ ε, a term's error being its δ against its rotation when it holds a mixture. [The README](README.md#mixed-unitary-tasks) states the guarantee.
+- **What is ranked:** the most any draw can have. A mixture counts as its element with the most T gates, on both T-count and T-depth.
+- **Caps:** every letter of every element counts towards the gate cap, and a run that holds a mixture is a dense op.
+- **Tag:** `mixed-unitary`.
+
+The cheapest mixtures make the mean exact: the elements' errors cancel on average, and δ is then about half the mean square error of the elements. `baselines/mixed_words.py` builds such mixtures from gridsynth words.
+
 ## 4. Check it locally
 
 ```sh

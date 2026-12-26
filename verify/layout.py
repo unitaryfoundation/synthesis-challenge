@@ -22,7 +22,8 @@ _MEMBER_FILE_RE = re.compile(r"circuit\.(" + LABEL_RE.pattern + r")\.txt")
 CIRCUIT_MAGIC = "synthesis-circuit 2"
 MAX_CIRCUIT_BYTES = 8 * 1024 * 1024  # a circuit at the 400k gate cap takes about 4.5 MB
 INDEX = r"(0|[1-9][0-9]{0,2})"
-RUN_RE = re.compile(INDEX + r" ([HSsXYZTt]+)")
+# A run may hold mixtures, {count:word,...}, which only the tasks with "mixtures": true accept (verify/mixtures.py).
+RUN_RE = re.compile(INDEX + r" ((?:[HSsXYZTt]|\{[0-9:,HSsXYZTt-]{1,1000000}\})+)")
 GATE_2Q_RE = re.compile(r"(CNOT|CZ) " + INDEX + " " + INDEX)
 
 
