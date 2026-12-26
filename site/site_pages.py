@@ -12,6 +12,7 @@ import pathlib
 import re
 from fractions import Fraction
 
+import site_pictures
 import site_problems
 from datetime import datetime
 
@@ -51,6 +52,8 @@ MODEL_NAME = {
     "hubbard_chain": "Hubbard chain",
     "heisenberg_ring": "Heisenberg ring",
     "tfim_grid": "Ising lattice 10x10",
+    "hubbard_grid": "Hubbard lattice 10x5",
+    "schwinger_truncated": "Schwinger model",
 }
 
 
@@ -544,7 +547,7 @@ def home_page(board):
             task = tb["task"]
             n_sig = sum(1 for e in tb["submissions"] if e["level"] == "significant_record")
             role = "smoke test, not ranked" if task["role"] != "scored" else "scored"
-            P.append("<div class=taskcard>"
+            P.append("<div class=taskcard>" + site_pictures.thumbnail(task) +
                      f"<h3><a href='{task_href(tid)}'>{esc(task_title(task))}</a></h3>"
                      f"<p class=taskid><code>{esc(tid)}</code></p>"
                      f"<p>{problem_lead([task]) or prose(task['description'])}</p>"
@@ -875,7 +878,8 @@ def task_page(board, tid):
     worked = cheapest_reference({"baselines": tb["baselines"], "submissions": []}, axes)
     P.append(site_problems.block([task], max_total_qubits=suite["max_total_qubits"], best=best_so_far(tb, axes, rel),
                                  related=related_boards(board, tid, rel),
-                                 worked_entry=worked[axes[0]]["id"] if worked else None, rel=rel))
+                                 worked_entry=worked[axes[0]]["id"] if worked else None, rel=rel,
+                                 picture=site_pictures.figure(task)))
     energy = site_problems.lowest_energy(task)
     P.append("<details class=more><summary>Qubit order, scenario, every Pauli term and the task file</summary><dl class=facts>"
              + f"<dt>Qubit order</dt><dd>{site_problems.qubit_order(task)}</dd>" + _pauli_rule_fact(task)
@@ -1265,8 +1269,8 @@ def rules_page(board):
     P.append(f"<h2 id=significant-record>Significant record</h2><p>Board-advancing at merge, and against a point of its significance "
              f"frontier that uses no more ancillas than it does, it cuts T-count by at least {bar} while T-depth "
              f"rises by at most {bar}, or cuts T-depth by at least {bar} while T-count rises by at most {bar}. "
-             "The significance frontier is the baselines plus the significant records merged before the entry, "
-             "judged in merge order. Using fewer ancillas alone is not significant. "
+             "The significance frontier is the baselines and the significant records merged before the entry, "
+             "judged in merge order, so a baseline merged later never re-judges it. Using fewer ancillas alone is not significant. "
              f"The bar is {esc(suite.get('significance_bar_status', ''))}.</p>")
     if board["families"]:
         P.append("<h2>Families</h2><p>A family entry has one circuit per member and is valid only if all are. Its "

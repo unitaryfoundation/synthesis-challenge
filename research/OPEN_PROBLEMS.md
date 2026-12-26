@@ -96,7 +96,7 @@ Open:
 
 Also open, without a paper: a cheaper basis change. 864 of the frontier's T gates go to the synthesised Givens rotations of its sine transform (`notes/hubbard-1x4-8q-dst-splitting-mitm.md`).
 
-Closed or measured: `fieldnotes/2026-12-21-hubbard-rate-classes-by-magnitude.md`, `fieldnotes/2026-12-24-baseline-headroom.md` (at most about 9% left from words), `fieldnotes/2026-12-25-ncf-and-controlled-halving-pilots.md` (the halved controlled S2 of arXiv:2511.13855: 9,492 T, `general`).
+Closed or measured: `fieldnotes/2026-12-21-hubbard-rate-classes-by-magnitude.md`, `fieldnotes/2026-12-24-baseline-headroom.md` (at most about 9% left from words), `fieldnotes/2026-12-25-ncf-and-controlled-halving-pilots.md` (the halved controlled formula of arXiv:2511.13855: 9,492 T in S2 and 5,854 T in O4 at one step, both `general`).
 
 ## Heisenberg chain, 10 qubits
 

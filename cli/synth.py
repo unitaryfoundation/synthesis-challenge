@@ -431,8 +431,8 @@ def significance_points(task_id, entries):
     """
     task, _ = verify.load_task(task_id)
     entries = [{**e, "task_role": task["role"]} for e in entries]
-    merged = _merge_sorted(entries, _site_data()._git_added_order(ROOT))
-    _, points = frontier.replay([e for e in entries if e["baseline"]], merged, verify.load_suite()["significance_bar"])
+    start, merged = frontier.merge_sequence(entries, _site_data()._git_added_order(ROOT))
+    _, points = frontier.replay(start, merged, verify.load_suite()["significance_bar"])
     return frontier.board_order(points)
 
 
@@ -527,21 +527,22 @@ def merge_indexes(root, suite, order):
     return {e["submission_id"]: i for i, e in enumerate(_merge_sorted(ids, order))}
 
 
-def history(target_id, entries, merge_index, suite, *, root=ROOT, without=()):
+def history(target_id, entries, merge_index, order, suite, *, root=ROOT, without=()):
     """Every entry of one task or family with its level, replayed in merge order by the board's `frontier.replay`.
 
-    `entries` are the target's committed entries, from `_by_target`, and `merge_index` comes from `merge_indexes`.
-    As on the board (site/site_data.py, load_board), the baselines go in by id, the other entries in merge order,
-    and a baseline is a record when it is on the final frontier. The baselines in `without` are left out: a
-    what-if replay for testing a rule, never an input to the board.
+    `entries` are the target's committed entries, from `_by_target`, `order` is main's first-parent order of
+    submission ids, and `merge_index` comes from `merge_indexes`. As on the board (site/site_data.py, load_board),
+    `frontier.merge_sequence` puts every entry in merge order, baselines included, so a baseline judges only the
+    entries merged after it; a baseline is a record when it is on the final frontier. The rows list the baselines
+    by id, then the other entries in merge order. The baselines in `without` are left out: a what-if replay for
+    testing a rule, never an input to the board.
     """
     family = next((f for f in suite.get("families", []) if f["id"] == target_id), None)
     role = family["role"] if family else verify.load_task(target_id)[0]["role"]
-    entries = [{**e, "task_role": role} for e in entries]
-    bases = sorted((e for e in entries if e["baseline"] and e["submission_id"] not in without),
-                   key=lambda e: e["submission_id"])
+    entries = [{**e, "task_role": role} for e in entries if e["submission_id"] not in without]
+    bases = sorted((e for e in entries if e["baseline"]), key=lambda e: e["submission_id"])
     subs = sorted((e for e in entries if not e["baseline"]), key=lambda e: merge_index[e["submission_id"]])
-    levels, sig_frontier = frontier.replay(bases, subs, suite["significance_bar"])
+    levels, sig_frontier = frontier.replay(*frontier.merge_sequence(entries, order), suite["significance_bar"])
     final = frontier.pareto_frontier(bases + subs)
     on_frontier = {e["submission_id"] for e in final}
     regime = {e["submission_id"]: _training_regime(root, e["submission_id"]) for e in bases + subs}
@@ -618,7 +619,7 @@ def cmd_history(args):
     order, _ = _site_data()._git_submission_history(root, rev)
     index = merge_indexes(root, suite, order)
     by_target = _by_target(root, suite, wanted)
-    result = [history(t, by_target[t], index, suite, root=root, without=without) for t in wanted]
+    result = [history(t, by_target[t], index, order, suite, root=root, without=without) for t in wanted]
     note = LOCAL_NOTE + ("; --without gives a what-if replay, which the board never uses" if without else "")
     if args.json:
         print(json.dumps({"significance_bar": suite["significance_bar"], "note": note, "warnings": warnings,
