@@ -188,6 +188,28 @@ def grid_bonds(rows, cols):
     return [b for colour in colours for b in colour]
 
 
+def heisenberg_grid(rows, cols, J=1.0, fields=None):
+    """Heisenberg model with a site-dependent Z field on an open rows x cols lattice, in the Pauli couplings of heisenberg_1d.
+
+    H = J sum_<ab> (X_a X_b + Y_a Y_b + Z_a Z_b) + sum_a h_a Z_a. The bonds come first, in the colours of grid_bonds, each
+    as XX, YY and ZZ, then the field in qubit order.
+    """
+    n = rows * cols
+    if len(fields) != n:
+        raise ValueError("one field value per site")
+    terms = []
+    for a, b in grid_bonds(rows, cols):
+        for op in ("X", "Y", "Z"):
+            chars = ["I"] * n
+            chars[a] = chars[b] = op
+            terms.append(("".join(chars), J))
+    for q in range(n):
+        chars = ["I"] * n
+        chars[q] = "Z"
+        terms.append(("".join(chars), fields[q]))
+    return terms
+
+
 def tfim_grid(rows, cols, J=1.0, g=3.0):
     """Transverse-field Ising model on an open rows x cols lattice: H = -J sum_<ab> Z_a Z_b - g sum_a X_a.
 
@@ -470,6 +492,12 @@ def _honeycomb_50(task):
     return hubbard_honeycomb(10, 5, t_hop=1.0, U=HUBBARD_HONEYCOMB_U)
 
 
+def _heisenberg_6x6(task):
+    if task["system_qubits"] != 36:
+        raise ValueError("heisenberg_grid is the 6 x 6 lattice")
+    return heisenberg_grid(6, 6, J=1.0, fields=task["field"])
+
+
 def _schwinger_50(task):
     if task["system_qubits"] != 100:
         raise ValueError("schwinger_truncated is the 50-site lattice")
@@ -480,6 +508,7 @@ BOUND_BUILDERS = {
     "heisenberg_chain": lambda task: heisenberg_1d(task["system_qubits"], J=1.0, fields=task["field"]),
     "hubbard_chain": lambda task: FAMILY_BUILDERS["hubbard_chain"]({"size": task["system_qubits"]}),
     "heisenberg_ring": lambda task: heisenberg_ring(task["system_qubits"], J=1.0, fields=task["field"]),
+    "heisenberg_grid": _heisenberg_6x6,
     "tfim_grid": _tfim_10x10,
     "hubbard_grid": _hubbard_10x5,
     "hubbard_honeycomb": _honeycomb_50,
@@ -498,7 +527,8 @@ def family_tasks(family):
                **{k: m[k] for k in ("max_ancillas", "max_gates", "max_dense_ops")}, "member": m}
 
 
-MOLECULAR_MODELS = {"h4_chain_sto3g_jw", "lih_sto3g_fc_2e4o_jw", "n2_stretched_sto3g_6e6o_jw_tapered"}
+MOLECULAR_MODELS = {"h4_chain_sto3g_jw", "lih_sto3g_fc_2e4o_jw", "n2_stretched_sto3g_6e6o_jw_tapered",
+                    "beh2_stretched_sto3g_fc_4e5o_jw"}
 
 BUILDERS = {
     "h2_sto3g_jw": lambda: h2_sto3g_jw(),
@@ -515,6 +545,7 @@ GROUND_SECTOR = {
     "h4_chain_sto3g_jw": (4, 0),
     "lih_sto3g_fc_2e4o_jw": (2, 0),
     "n2_stretched_sto3g_6e6o_jw_tapered": (6, 0),
+    "beh2_stretched_sto3g_fc_4e5o_jw": (4, 0),
     "hubbard_2x2_jw": (4, 0),  # half filling
     "hubbard_1x4_jw": (4, 0),  # half filling
     "heisenberg_10q_obc_disordered": None,

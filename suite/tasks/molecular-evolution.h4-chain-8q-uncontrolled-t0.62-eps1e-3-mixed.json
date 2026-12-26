@@ -16,7 +16,7 @@
  "target_qubits": 8,
  "max_ancillas": 4,
  "max_gates": 400000,
- "max_dense_ops": 6000,
+ "max_dense_ops": 5480,
  "mixtures": true,
  "mixed_variant_of": "molecular-evolution.h4-chain-8q-uncontrolled-t0.62-eps1e-3",
  "t": 0.62,

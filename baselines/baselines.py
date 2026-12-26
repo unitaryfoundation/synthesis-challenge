@@ -1273,6 +1273,12 @@ LAYERED_METHOD = {LAYERED: "two-rate second-order Trotter, diagonalised groups i
                   PAIRED: "two-rate second-order Trotter, diagonalised groups with equal rotations paired by parity"}
 
 
+# The two-rate rule's order of the groups, threshold and rate were chosen on LiH, H4 and stretched BeH2
+# (fieldnotes/2026-12-24-v03-stretched-n2-task.md), this BeH2 task's own Hamiltonian among them. So its layered baselines
+# use the task's own error for more than the steps and one precision, and are not "general".
+LAYERED_RULE_CHOSEN_ON = {"beh2_stretched_sto3g_fc_4e5o_jw"}
+
+
 def layered_baseline_id(task, grouping, ancillas):
     return f"baseline-{task_slug(task['id'])}-{grouping}" + {0: "", 1: "-1-ancilla"}.get(ancillas, f"-{ancillas}-ancillas")
 
@@ -1293,9 +1299,9 @@ def layered_submission(task, suite, recipe, circuit, *, source_repository, sourc
         "artifact": {"kind": "synthesis-circuit", "path": verify.CIRCUIT_FILE,
                      "sha256": verify.sha256_bytes(text.encode("ascii"))},
         "provenance": {"source_repository": source_repository, "source_revision": source_revision},
-        # Only the steps and one precision depend on the task's error; the rest is a rule on the terms, and its
-        # constants were chosen on other molecules (fieldnotes/2026-12-24-v03-stretched-n2-task.md).
-        "training_regime": "general",
+        # Only the steps and one precision depend on the task's error; the rest is a rule on the terms, whose
+        # constants were chosen on other molecules, unless the task is listed above.
+        "training_regime": "instance_specific" if task["model"] in LAYERED_RULE_CHOSEN_ON else "general",
     }
     return sid, {verify.CIRCUIT_FILE: text, verify.ENVELOPE_FILE: json.dumps(env, indent=1, ensure_ascii=False) + "\n"}
 
@@ -1346,14 +1352,14 @@ def run_layered(task_id, groupings, source_revision, out=SUBMISSIONS):
 
 CERTIFIED_GROUPING = {"heisenberg_chain": "even-odd", "hubbard_chain": "even-odd-hopping", "heisenberg_ring": "even-odd-ring",
                       "tfim_grid": "pauli-type", "hubbard_grid": "hopping-colours", "schwinger_truncated": "even-odd-diagonal",
-                      "hubbard_honeycomb": "honeycomb-colours"}
+                      "hubbard_honeycomb": "honeycomb-colours", "heisenberg_grid": "pauli-type"}
 CERTIFIED_EXPANSION = 6  # the order the bound is expanded to; one above the formula's own order is the least useful
 # Models whose bound fits the work cap only at a lower expansion order. At the formula's own order 4 the rows X_1 to X_3
 # vanish and the whole bound is in the remainder pieces: looser, but much cheaper. See
-# fieldnotes/2026-12-24-patch-norm-bound-pilot.md, fieldnotes/2026-12-25-schwinger-truncated-100q-pilot.md and
-# fieldnotes/2026-12-25-honeycomb-hubbard-100q-pilot.md.
+# fieldnotes/2026-12-24-patch-norm-bound-pilot.md, fieldnotes/2026-12-25-schwinger-truncated-100q-pilot.md,
+# fieldnotes/2026-12-25-honeycomb-hubbard-100q-pilot.md and fieldnotes/2026-12-26-heisenberg-6x6-pilot.md.
 # Every other model keeps CERTIFIED_EXPANSION.
-CERTIFIED_EXPANSION_BY_MODEL = {"hubbard_grid": 4, "schwinger_truncated": 4, "hubbard_honeycomb": 4}
+CERTIFIED_EXPANSION_BY_MODEL = {"hubbard_grid": 4, "schwinger_truncated": 4, "hubbard_honeycomb": 4, "heisenberg_grid": 4}
 
 
 def certified_expansion(task):

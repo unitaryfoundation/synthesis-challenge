@@ -1003,9 +1003,10 @@ def test_new_entries_must_declare_a_training_regime():
 
 @needs_baselines
 def test_baselines_need_no_training_regime():
-    d = BASELINE_DIRS[0]
+    # Some baselines declare one, so take the first that does not.
+    d = next(d for d in BASELINE_DIRS if "training_regime" not in json.loads((d / "submission.json").read_text()))
     raw, env = (d / "circuit.txt").read_bytes(), json.loads((d / "submission.json").read_text())
-    assert env["baseline"] is True and "training_regime" not in env
+    assert env["baseline"] is True
     # As at the next freeze, when the baselines are filed again under the current version.
     version = verify.load_suite()["version"]
     env["challenge_version"], env["task_ids"] = version, [f"{env['task_ids'][0].split('@')[0]}@{version}"]

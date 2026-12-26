@@ -50,9 +50,13 @@ _FARRELL = ("The Hamiltonian is that of <a href='{rel}references.html#farrell202
             "here 100, with a second-order formula for t = 1 to 14; here t = {t}, by the spectral rule on the 10-qubit member. "
             "Their truncation was derived for states of zero total charge, but the bound here certifies the operator on every "
             "state. They give no fault-tolerant count, so no figure of theirs compares.")
+_DECKER = ("The model is of the class that <a href='{rel}references.html#decker2022many'>Decker et al.</a> study, and not their "
+           "instance: they look at eigenstates, not at dynamics, and find localization only at a much stronger field than the one "
+           "here. <a href='{rel}references.html#yoshioka2024hunting'>Yoshioka et al.</a> cost a relative on 6 &times; 6 sites, with "
+           "a second kind of coupling and no field, for estimating a ground-state energy, so their counts do not compare with these.")
 SOURCE_NOTE = {"heisenberg_10q_obc_disordered": _CHILDS, "heisenberg_chain": _CHILDS, "heisenberg_ring": _CHILDS_RING,
                "tfim_grid": _BEVERLAND, "hubbard_grid": _CAMPBELL, "schwinger_truncated": _FARRELL,
-               "hubbard_honeycomb": _BAY_SMIDT}
+               "hubbard_honeycomb": _BAY_SMIDT, "heisenberg_grid": _DECKER}
 
 
 def follows_spectral_rule(task):
@@ -162,6 +166,7 @@ BOUND_MODEL_NAME = {
     "hubbard_chain": "Hubbard chain, as for its family",
     "heisenberg_ring": "Heisenberg ring, the t = n of Childs et al.",
     "tfim_grid": "Ising lattice, as for the Heisenberg chain",
+    "heisenberg_grid": "Heisenberg lattice, as for the Heisenberg chain",
     "hubbard_grid": "Hubbard lattice, as for the Hubbard chain",
     "hubbard_honeycomb": "Honeycomb Hubbard lattice, as for the Hubbard chain",
     "schwinger_truncated": "Schwinger model, by the spectral rule on its 10-qubit member",
@@ -236,6 +241,12 @@ _HEISENBERG_WHY = ("Spin chains in a random field are a standard test bed for ho
 _HEISENBERG_RING = ("H = &Sigma;<sub>j = 0 .. n&minus;1</sub> (X<sub>j</sub> X<sub>j+1</sub> + Y<sub>j</sub> Y<sub>j+1</sub> + "
                     "Z<sub>j</sub> Z<sub>j+1</sub>) + &Sigma;<sub>j = 0 .. n&minus;1</sub> h<sub>j</sub> Z<sub>j</sub>, with site n "
                     "the same as site 0")
+
+_HEISENBERG_GRID = ("H = &Sigma;<sub>&#10216;a,b&#10217;</sub> (X<sub>a</sub> X<sub>b</sub> + Y<sub>a</sub> Y<sub>b</sub> + "
+                    "Z<sub>a</sub> Z<sub>b</sub>) + &Sigma;<sub>a</sub> h<sub>a</sub> Z<sub>a</sub>")
+_HEISENBERG_GRID_SYMBOLS = ("&#10216;a,b&#10217; runs over the pairs of neighbouring sites of a 6 &times; 6 grid with open edges, "
+                            "each pair once. " + _HEISENBERG_FIELD.replace("<sub>j</sub>", "<sub>a</sub>"))
+_HEISENBERG_GRID_QUBITS = "Qubit 6r + c is the spin in row r and column c: |0&#10217; is up and |1&#10217; is down."
 
 _TFIM = "H = &minus;&Sigma;<sub>&#10216;a,b&#10217;</sub> Z<sub>a</sub> Z<sub>b</sub> &minus; 3 &Sigma;<sub>a</sub> X<sub>a</sub>"
 _TFIM_SYMBOLS = ("&#10216;a,b&#10217; runs over the pairs of neighbouring sites of a 10 &times; 10 grid with open edges, each "
@@ -347,6 +358,18 @@ PROBLEMS = {
                    "seldom they can be applied matters. Terms of equal size are common, which lets rotations share gates.",
         kinds=_MOLECULE_KINDS, start="--formula S2 --steps 4 --precision 1e-5 --largest-first",
         example=_molecule_example(6, "The six electrons start in the three lowest orbitals")),
+    "beh2_stretched_sto3g_fc_4e5o_jw": Problem(
+        lead="Simulate the four bonding electrons of a beryllium hydride molecule whose two bonds are stretched.",
+        formula=_MOLECULE, symbols=_MOLECULE_SYMBOLS,
+        qubits="Qubit 2p is \u201ca spin-up electron in orbital p\u201d and qubit 2p + 1 \u201ca spin-down electron in orbital p\u201d, "
+               "for the five orbitals the task keeps, in order of energy. |1&#10217; means it is there.",
+        why="Stretching a molecule's bonds is where the simplest approximations begin to fail, here only mildly. " + _MOLECULE_WHY,
+        difficulty="One step of a second-order formula is nearly accurate enough as it stands, so the ranking rests on that step: "
+                   "in which order the groups of commuting terms come, which decides whether one step is enough, and how "
+                   "their rotations share gates and run side by side. Terms of equal size are common, because the two pi "
+                   "orbitals are alike.",
+        kinds=_MOLECULE_KINDS, start="--formula S2 --steps 2 --precision 1e-5 --largest-first",
+        example=_molecule_example(4, "The four electrons start in the two lowest orbitals")),
     "hubbard_2x2_jw": Problem(
         lead="Simulate electrons that hop around a ring of four sites and repel each other when two share a site.",
         formula=_hubbard_formula(_bond_list(RING)), symbols=_HUBBARD_OPERATORS, pauli_rule=_HUBBARD_RULE, bonds=RING,
@@ -398,6 +421,17 @@ PROBLEMS = {
                    "into two groups of disjoint ones: the bond that closes it goes with the odd bonds. The time is 250 times "
                    "that of the chain, so a step is repeated thousands of times, and both the formula and the words have to "
                    "be accurate.",
+        kinds=_HEISENBERG_KINDS),
+    "heisenberg_grid": Problem(
+        lead="Simulate a 6 by 6 grid of spins, each coupled to its neighbours and to a random magnetic field of its own.",
+        formula=_HEISENBERG_GRID, symbols=_HEISENBERG_GRID_SYMBOLS, qubits=_HEISENBERG_GRID_QUBITS,
+        why="Many magnetic materials are made of layers of spins that couple to their neighbours, and this is the simplest model "
+            "of such a layer, here in a random field. The classical methods that work well on a chain of spins lose much of "
+            "their reach in two dimensions.",
+        difficulty="Couplings that share a site do not commute. Grouped by letter, a step has three groups: XX, YY, and ZZ with "
+                   "the field. Grouped by bond it has five: four colours of disjoint bonds, and the field. The bound fits the "
+                   "work cap only when it is expanded to the formula's own order, 4, and it is loose: on grids of 8 and 9 "
+                   "spins it came out more than a hundred times the true error.",
         kinds=_HEISENBERG_KINDS),
     "tfim_grid": Problem(
         lead="Simulate a 10 by 10 grid of spins, each coupled to its neighbours along Z and turned by a field along X.",
@@ -464,7 +498,7 @@ def lead(tasks, family=False):
     if family:
         text += " One method has to work at every size."
     elif tasks[0].get("check") == "bound":
-        text += " This is too large to simulate classically, so a proven bound checks the error."
+        text += " This is too large for the exact check, so a proven bound checks the error."
     return text
 
 

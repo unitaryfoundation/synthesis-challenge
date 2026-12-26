@@ -486,6 +486,7 @@ dl.facts .hint{{color:#666;margin-left:8px}}
 .pic .back{{fill:var(--bg)}}
 .pic .atom{{fill:var(--bg);stroke:var(--ink);stroke-width:1.5}}
 .pic .atom.el-Li{{fill:var(--ac);fill-opacity:.22}}
+.pic .atom.el-Be{{fill:var(--ac);fill-opacity:.12}}
 .pic .atom.el-N{{fill:var(--mut);fill-opacity:.35}}
 .pic.thumb{{float:right;width:108px;margin:0 0 6px 10px}}
 .pic.thumb .el{{font-size:9.5px}}
