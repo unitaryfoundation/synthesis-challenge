@@ -45,6 +45,7 @@ MODEL_NAME = {
     "h4_chain_sto3g_jw": "H\u2084 chain",
     "lih_sto3g_fc_2e4o_jw": "LiH",
     "n2_stretched_sto3g_6e6o_jw_tapered": "Stretched N\u2082",
+    "beh2_stretched_sto3g_fc_4e5o_jw": "Stretched BeH\u2082",
     "hubbard_2x2_jw": "Hubbard 2x2",
     "hubbard_1x4_jw": "Hubbard 1x4",
     "heisenberg_10q_obc_disordered": "Heisenberg chain",
@@ -52,6 +53,7 @@ MODEL_NAME = {
     "hubbard_chain": "Hubbard chain",
     "hubbard_chain_couplings": "Hubbard chain, three couplings",
     "heisenberg_ring": "Heisenberg ring",
+    "heisenberg_grid": "Heisenberg lattice 6x6",
     "tfim_grid": "Ising lattice 10x10",
     "hubbard_grid": "Hubbard lattice 10x5",
     "hubbard_honeycomb": "Hubbard honeycomb",
@@ -64,7 +66,8 @@ def task_title(task):
     name = MODEL_NAME.get(task.get("model"))
     if name is None:
         return task["id"].split(".", 1)[1]
-    return f"{name}, {task['system_qubits']} qubits" + (", controlled" if task["controlled"] else "")
+    return (f"{name}, {task['system_qubits']} qubits" + (", controlled" if task["controlled"] else "")
+            + (", mixed-unitary" if task.get("mixtures") else ""))
 
 
 def family_title(family):
@@ -128,6 +131,14 @@ FIELD = {
     "certified": ("Certified", "the error is a proven upper bound, not a simulated value"),
     "formula_bound": ("Product-formula part", "of the error bound"),
     "word_error": ("Rotation part", "of the error bound"),
+    "averaged_channel": ("Averaged channel", "the error is for the average over fresh draws of every mixture, in half "
+                         "the diamond norm, not for one fixed draw"),
+    "polar_circuit_error": ("Circuit of polar factors", "error of the circuit with each mixture replaced by the polar "
+                            "factor of its mean"),
+    "mixture_error": ("Mixture part", "the bounds on each mixture's distance to its polar factor, summed"),
+    "mixtures": ("Mixtures", "runs holding a mixture"),
+    "mixture_terms": ("Mixture terms", "terms of a step holding a mixture"),
+    "mean_t_count": ("Expected T-count", "of one draw, not ranked: the ranked T-count is the most any draw has"),
 }
 
 
@@ -846,6 +857,7 @@ def related_boards(board, own, rel=""):
     def traits(tasks):
         t = tasks[0]
         out = [f"t = {t['t']}", "controlled" if t["controlled"] else "", "a ring" if t.get("model", "") == "hubbard_2x2_jw" else "",
+               "mixtures admitted" if t.get("mixtures") else "",
                "checked by a bound" if t.get("check") == "bound" else
                count(t["max_ancillas"], "ancilla", "ancillas") if t["max_ancillas"] else "no ancillas",
                per_size(tasks) if len(tasks) > 1 else ""]
@@ -856,8 +868,12 @@ def related_boards(board, own, rel=""):
            if i != own and kind(tasks[0].get("model", "")) == kind(mine[0].get("model", ""))]
     text = "; ".join(out) + f". This one: {traits(mine)}."
     # The same H can appear twice, as the 1x4 chain and as a family's member: say so, since the figures still differ.
+    variants = {own, mine[0].get("mixed_variant_of")} | {i for i, (tasks, _, _) in listed.items()
+                                                          if tasks[0].get("mixed_variant_of") == own}
     caps = lambda t: (t["max_ancillas"], t.get("max_gates"), t.get("max_dense_ops"))  # noqa: E731
     for i, (tasks, title, _) in listed.items():
+        if i in variants:  # a mixed-unitary variant has the same H by design: the notice on its page says so
+            continue
         pairs = [(a, b) for a in mine for b in tasks if i != own and sorted(a["terms"]) == sorted(b["terms"])]
         if pairs:
             sizes = sorted({a["system_qubits"] for a, _ in pairs})
@@ -893,6 +909,14 @@ def task_page(board, tid):
     ents = {e["id"]: e for e in all_entries}
     P = _shell(task_title(task), f"tasks/{tid}.html", problem_lead([task]) or prose(task["description"]), status, rel, sub=tid)
     P.append("<main class=wrap id=main tabindex=-1>")
+    if task.get("mixtures"):
+        parent = task["mixed_variant_of"]
+        P.append(f"<p class=note><b>Mixed-unitary task.</b> This is <a href='{task_href(parent, rel)}'>{esc(parent)}</a> "
+                 "with mixtures admitted: a run or a term may hold several Clifford+T words, one drawn afresh on every "
+                 "use. Every error here is for the <b>averaged channel</b> over those draws, within &epsilon; in half the "
+                 "diamond norm; one fixed draw has no guarantee. The T-count and T-depth are the most any draw can "
+                 "have. Its frontier is its own and does not compare with the unitary task's. "
+                 f"<a href='../rules.html#mixed-unitary'>How it is checked</a>.</p>")
     if task["role"] != "scored":
         P.append(f"<p><b>Start here.</b> This is the smoke test: small, quick to check and good for trying the whole loop, from "
                  f"a first circuit to a dry run of an entry. <a href='{REPO}/starter/README.md'>The starter guide</a> walks "
@@ -1265,7 +1289,7 @@ def rules_page(board):
              f"Error is measured on {esc(suite.get('error_space', 'the full qubit space'))}. The verifier finds it by "
              "simulating the whole circuit.</p>")
     if bound:
-        P.append(f"<h3 id=checked-by-a-bound>Tasks checked by a bound</h3><p>{_task_links(bound)} are too large to simulate. "
+        P.append(f"<h3 id=checked-by-a-bound>Tasks checked by a bound</h3><p>{_task_links(bound)} are too large for the exact check. "
                  "An entry there is not a circuit but a product formula: the factors of one step, each a set of commuting "
                  "Pauli rotations, the number of steps, and one Clifford+T word per rotation. It uses no ancillas, and has "
                  "caps on the terms of a step and on the work the check may take. It is valid when the number of steps, times "
@@ -1274,6 +1298,19 @@ def rules_page(board):
                  f"circuit may be better than it says. <a href='{REPO}/verify/certified.py'>verify/certified.py</a> is the "
                  f"check, and <a href='{REPO}/SUBMIT.md#entries-for-a-task-checked-by-a-bound'>SUBMIT.md</a> has the "
                  "format.</p>")
+    mixed = [tb["task"] for tb in board["tasks"].values() if tb["task"].get("mixtures")]
+    if mixed:
+        P.append(f"<h3 id=mixed-unitary>Mixed-unitary tasks</h3><p>{_task_links(mixed)} admit mixtures, and no other task "
+                 "does. A mixture is a list of Clifford+T words with exact probabilities, in a run of single-qubit gates "
+                 "or in place of a formula term's word, and one word is drawn afresh and independently every time it "
+                 "runs. Such an entry is a channel, and it is valid when its averaged channel is within &epsilon; of the "
+                 "target in half the diamond norm, on inputs with clean ancillas. For a circuit, the bound is the error "
+                 "of the circuit with each mixture replaced by the polar factor of its mean, plus a bound on each "
+                 "mixture's half diamond distance to that factor; for a formula, a term with a mixture adds that bound "
+                 "against its rotation. One fixed draw has no guarantee. The ranked T-count and T-depth are those of "
+                 "the draw with the most T gates in every mixture, the most any draw can have. "
+                 f"<a href='{REPO}/verify/mixtures.py'>verify/mixtures.py</a> has the proof, and "
+                 f"<a href='{REPO}/SUBMIT.md#entries-with-mixtures'>SUBMIT.md</a> the format.</p>")
     P.append("<h2 id=record>Record</h2><p>On the task's Pareto frontier of (T-count, T-depth, ancillas). Ties are "
              "co-records, and a record loses that status when a later entry beats it. Each ancilla budget "
              "(ancillas &le; k) has its own frontier view.</p>")

@@ -14,6 +14,10 @@ lookup, a SELECT that loads its data by lookup, and lookups erased by measuremen
 
 They are baselines to measure a verifier on, not tuned circuits. Run the file to print
 the figures of the fieldnote; `--only` runs one part (tightness, h4 or scaling).
+
+For issue 381: `encode_reflected` squares each factor with the reflection instead of expanding
+it, and can rotate one orbital at a time; `measure=False` builds any of them without measurement,
+erasing a lookup by running it again. Every coin comparison carries a COMPARE hint.
 """
 
 import argparse
@@ -32,7 +36,7 @@ import oracles  # noqa: E402
 import select_rotations as sr  # noqa: E402
 
 INVERSE = {"S": "Sdg", "Sdg": "S", "T": "Tdg", "Tdg": "T", "AND": "AND_UNC", "AND_UNC": "AND",
-           "BEGIN": "END", "END": "BEGIN"}
+           "BEGIN": "END", "END": "BEGIN"}  # a COMPARE hint is its own inverse: the second on a coin undoes the first
 
 
 # --- Hamiltonians ---
@@ -163,8 +167,11 @@ def givens(U):
 # --- circuits ---
 
 class Builder:
-    def __init__(self):
+    """Qubits and gates. measure=False builds without measurement: a lookup is erased by running it again."""
+
+    def __init__(self, measure=True):
         self.n, self.free, self.ops, self.mx, self.part, self.tally = 0, [], [], 0, None, {}
+        self.measure = measure
 
     def take(self, m):
         got = [self.free.pop() for _ in range(min(m, len(self.free)))]
@@ -178,7 +185,7 @@ class Builder:
     def add(self, ops):
         ops = list(ops)
         self.ops += ops
-        self.tally[self.part] = self.tally.get(self.part, 0) + sr.t_count(ops)
+        self.tally[self.part] = self.tally.get(self.part, 0) + sr.t_count(ops, self.measure)
 
     def placed(self, ops, qubits):
         """Ops on 0, 1, ... moved to `qubits`, with outcomes numbered from here."""
@@ -195,6 +202,12 @@ class Builder:
         """|j>|0> -> |j>|data[j]>, with the block size that costs the fewest ANDs."""
         import lookup_pilot
         k = len(index)
+        if not self.measure:
+            n, ops = oracles.qrom_unary(data, k, w)
+            out, rest = self.take(w), self.take(n - k - w)
+            self.placed(ops, [*index, *out, *rest])
+            self.give(rest)
+            return out
         _, s, se = min((lookup_pilot.published_formula(len(data), w, s, se), s, se)
                        for s in range(k - 1) for se in range(1, k - 1))
         n, ops = erasure.lookup(data, k, w, s, se) if s else oracles.qrom_unary(data, k, w)
@@ -205,6 +218,12 @@ class Builder:
 
     def erase(self, index, out, data):
         k, w = len(index), len(out)
+        if not self.measure:  # the same lookup again clears its output
+            n, ops = oracles.qrom_unary(data, k, w)
+            rest = self.take(n - k - w)
+            self.placed(ops, [*index, *out, *rest])
+            self.give(rest + out)
+            return
         s = min(range(1, k - 1), key=lambda s: math.ceil(len(data) / (1 << s)) + (1 << s))
         n, ops = erasure.lookup_erasure(data, k, w, s)
         rest = self.take(n - k - w)
@@ -234,6 +253,38 @@ def alias_table(p, k, mu):
             if left[j] < 1 << mu:
                 small.append(j)
     return alt, keep, c
+
+
+def alias_sample(B, index, coin, lookup_index, table):
+    """Coherent alias sampling: index is swapped with alt[index] when coin >= keep[index].
+
+    The comparison is marked by a COMPARE hint, so the check counts the coin values instead of
+    enumerating them. Returns the ops that undo it, to be added after SELECT.
+    """
+    k, mu = len(index), len(coin)
+    loaded = B.lookup(lookup_index, table, k + mu)
+    other, limit = loaded[:k], loaded[k:]
+    carry, tmp = B.take(mu), B.take(k)
+    # limit + (2^mu - 1 - coin) carries out exactly when coin < limit; the flag is the opposite.
+    compare = [("X", q) for q in coin]
+    lo_c, lo_l = coin[::-1], limit[::-1]
+    compare.append(("AND", lo_c[0], lo_l[0], carry[0]))
+    for i in range(1, mu):
+        c = carry[i - 1]
+        compare += [("CNOT", c, lo_c[i]), ("CNOT", c, lo_l[i]), ("AND", lo_c[i], lo_l[i], carry[i]),
+                    ("CNOT", c, carry[i])]
+    compare.append(("X", carry[-1]))
+    hint = ("COMPARE", tuple(coin), tuple(limit), carry[-1])
+    swap = []
+    for q, o, x in zip(index, other, tmp):
+        swap += [("CNOT", q, o), ("AND", carry[-1], o, x), ("CNOT", x, q)]
+    B.add([hint, *compare, ("ENDCOMPARE",), *swap])
+
+    def undo():
+        B.add([*reverse(swap), hint, *reverse(compare), ("ENDCOMPARE",)])
+        B.give(carry + tmp)
+        B.erase(lookup_index, loaded, table)
+    return undo
 
 
 def adder(a, x, carry):
@@ -329,9 +380,9 @@ def gradient(pg, delta):
     return ops
 
 
-def encode(groups, n_sys, mu, b=0, *, words=None, pg_delta=1e-5, spins=2, ideal=None):
+def encode(groups, n_sys, mu, b=0, *, words=None, pg_delta=1e-5, spins=2, ideal=None, measure=True):
     """The whole circuit. Returns (circuit, alpha, T gates by part)."""
-    B = Builder()
+    B = Builder(measure)
     rotated = groups[0][0] is not None
     kt = max(3, math.ceil(math.log2(len(groups)))) if rotated else 0
     kp = max(3 - kt, math.ceil(math.log2(max(len(items) for _, items in groups))))
@@ -350,22 +401,7 @@ def encode(groups, n_sys, mu, b=0, *, words=None, pg_delta=1e-5, spins=2, ideal=
     B.add(gradient(pg, pg_delta))
     B.part = "PREPARE"
     B.add(("H", q) for q in index + coin)
-    table = [a << mu | v for a, v in zip(alt, keep)]
-    loaded = B.lookup(index, table, k + mu)
-    other, limit = loaded[:k], loaded[k:]
-    carry, tmp = B.take(mu), B.take(k)
-    # limit + (2^mu - 1 - coin) carries out exactly when coin < limit. The carries stay until the end.
-    compare = [("X", q) for q in coin]
-    lo_c, lo_l = coin[::-1], limit[::-1]
-    compare.append(("AND", lo_c[0], lo_l[0], carry[0]))
-    for i in range(1, mu):
-        c = carry[i - 1]
-        compare += [("CNOT", c, lo_c[i]), ("CNOT", c, lo_l[i]), ("AND", lo_c[i], lo_l[i], carry[i]),
-                    ("CNOT", c, carry[i])]
-    compare.append(("X", carry[-1]))
-    for q, o, x in zip(index, other, tmp):
-        compare += [("CNOT", q, o), ("AND", carry[-1], o, x), ("CNOT", x, q)]
-    B.add(compare)
+    unprepare = alias_sample(B, index, coin, index, [a << mu | v for a, v in zip(alt, keep)])
 
     B.part = "SELECT data"
     B.add([("SCOPE", tuple(index))])
@@ -404,14 +440,192 @@ def encode(groups, n_sys, mu, b=0, *, words=None, pg_delta=1e-5, spins=2, ideal=
     B.add([("ENDSCOPE",)])
 
     B.part = "PREPARE"
-    B.add(reverse(compare))
-    B.give(carry + tmp)
-    B.erase(index, loaded, table)
+    unprepare()
     B.add(("H", q) for q in index + coin)
     B.part = "phase gradient"
     B.add(undo(gradient(pg, pg_delta)))
     tally = {p: t for p, t in B.tally.items() if t}
     return {"n": B.n, "block": index + coin, "system": system, "pg": pg, "ops": B.ops}, alpha, tally
+
+
+# --- with the reflection, and one orbital rotated at a time (issue 381) ---
+
+def random_factorized(n, factors, seed):
+    """h and g = sum_t w_t L_t (x) L_t, L_t = U_t diag(f_t) U_t^T with random orthogonal U_t: exactly double-factorized."""
+    from scipy.stats import ortho_group
+    rng = np.random.default_rng(seed)
+    h = rng.normal(size=(n, n)) / n
+    h = (h + h.T) / 2
+    g = np.zeros((n,) * 4)
+    for t in range(factors):
+        U, f = ortho_group.rvs(n, random_state=seed + t), rng.normal(size=n)
+        L = U @ np.diag(f) @ U.T
+        g += (t + 1) / factors * np.einsum("pq,rs->pqrs", L, L)
+    return h, g
+
+
+def factors(h, g, cut=1e-10):
+    """(e, U0, [(w, f, U)]): the split of `factorize` before its squares are expanded.
+
+    H = sum_k e_k n_k in the basis U0 + sum_t w_t / 2 (sum_k f_k n_k)^2 in the basis U_t + a
+    constant, with n_k counting both spins. Factors with |w| <= cut are dropped; w < 0 occurs once
+    a shift is subtracted from g.
+    """
+    n = len(h)
+    w, vec = np.linalg.eigh(g.reshape(n * n, n * n))
+    one = h - 0.5 * np.einsum("prrq->pq", g)
+    out = []
+    for wt, v in zip(w, vec.T):
+        L = v.reshape(n, n)
+        f, U = np.linalg.eigh((L + L.T) / 2)
+        one = one + wt * f.sum() * (L + L.T) / 2
+        if abs(wt) > cut:
+            out.append((wt, f, U))
+    e, U0 = np.linalg.eigh(one)
+    return e, U0, out[::-1]
+
+
+def column_givens(u):
+    """Plane rotations (p, t) on orbitals p, p + 1 that turn orbital 0 into sum_p u[p] orbital p, up to sign.
+
+    The first len(u) - 1 rotations of `givens`, which are the only ones that reach orbital 0.
+    """
+    u, out = np.array(u, dtype=float), []
+    for r in range(len(u) - 1, 0, -1):
+        t = math.atan2(u[r], u[r - 1])
+        u[[r - 1, r]] = np.array([[math.cos(t), math.sin(t)], [-math.sin(t), math.cos(t)]]) @ u[[r - 1, r]]
+        out.append((r - 1, t))
+    return out
+
+
+def reflected_figures(h, g, cut=1e-10):
+    """alpha and the constant f0 of the reflected encoding, from its formulas (no circuit)."""
+    e, _, facs = factors(h, g, cut)
+    lam1 = np.abs(e).sum()
+    c = [abs(wt) * (2 * np.abs(f).sum()) ** 2 / 16 for wt, f, _ in facs]
+    f0 = sum(wt * 2 * (f ** 2).sum() / 8 - math.copysign(ct, wt) for (wt, f, _), ct in zip(facs, c))
+    return lam1 + math.fsum(c), f0
+
+
+def encode_reflected(h, g, mu_out, mu_in, b, *, one_orbital=True, cut=1e-10, pg_delta=1e-5, measure=False):
+    """Double factorization with the reflection, as in von Burg et al. (arXiv:2007.14460).
+
+    The outer index t picks the one-body term (t = 0) or a factor; the inner index i a spin-orbital.
+    One half rotates, applies sign_i Z_i and rotates back; the reflection 2|0><0| - 1 on the inner
+    labels and a second half square it: 2 (O_t / lambda_t)^2 - 1 for a factor, with its sign on the
+    first half when w_t < 0. For t = 0 the second half applies nothing, which leaves O_0 / lambda_0.
+    With one_orbital, each label rotates only orbital k of its basis onto orbital 0, in n - 1 Givens
+    rotations whose angles are looked up by (t, k), and Z acts on orbital 0, as
+    `fieldnotes/2026-12-23-v03-select-basis-rotations.md` proposed.
+
+    Returns (circuit, alpha, T gates by part, f0): the block encodes (H - its trace + f0) / alpha,
+    f0 from the formulas, so certify with shift {"f": (f0, 0, 0), ...}.
+    """
+    n = len(h)
+    N = 2 * n
+    e, U0, facs = factors(h, g, cut)
+    bases = [U0] + [U for _, _, U in facs]
+    inner = [np.repeat(-e / 2, 2)] + [np.repeat(f, 2) for _, f, _ in facs]  # sign_i Z_i, i = 2k + spin
+    lam = [np.abs(c).sum() for c in inner]
+    outer = [lam[0]] + [abs(wt) * lam[t + 1] ** 2 / 16 for t, (wt, _, _) in enumerate(facs)]
+    alpha = math.fsum(outer)
+    f0 = sum(wt * (inner[t + 1] ** 2).sum() / 8 - math.copysign(outer[t + 1], wt)
+             for t, (wt, _, _) in enumerate(facs))
+    negative = [False] + [wt < 0 for wt, _, _ in facs]  # the sign of a factor goes on its first half
+    T = len(bases)
+    kt, ki = max(2, math.ceil(math.log2(T))), max(2, math.ceil(math.log2(N)))
+    B = Builder(measure)
+    oi, oc = B.take(kt), B.take(mu_out)
+    ii, ic = B.take(ki), B.take(mu_in)
+    system = B.take(N)
+    pg = B.take(b)
+    B.part = "phase gradient"
+    B.add(gradient(pg, pg_delta))
+
+    alt, keep, _ = alias_table(outer, kt, mu_out)
+    outer_table = [a << mu_out | v for a, v in zip(alt, keep)]
+    inner_table = []
+    for t in range(T):
+        a, v, _ = alias_table(np.abs(inner[t]), ki, mu_in)
+        inner_table += [x << mu_in | y for x, y in zip(a, v)]
+    # The basis rotations: of the whole basis per t, or of one orbital per (t, k).
+    if one_orbital:
+        plans = [column_givens(bases[t][:, k]) if k < n else [(p, 0.0) for p in range(n - 2, -1, -1)]
+                 for t in range(T) for k in range(1 << (ki - 1))]
+        angle_index = oi + ii[:-1]
+    else:
+        plans = [givens(U) for U in bases]
+        angle_index = oi
+    plan = plans[0]
+    angles = [sum(quantise(t, b) << (len(p) - 1 - j) * b for j, (_, t) in enumerate(p)) for p in plans]
+
+    def masks(second):
+        width = 1 + (2 if one_orbital else N)
+        out = []
+        for t in range(T):
+            for i in range(1 << ki):
+                c = inner[t][i] if i < N else 0.0
+                if c == 0 or (second and t == 0):
+                    out.append(0)
+                    continue
+                z = 1 << (i % 2 if one_orbital else i)
+                out.append(((c < 0) != (negative[t] and not second)) << (width - 1) | z)
+        return out, width
+
+    def half(second):
+        B.part = "PREPARE inner"
+        undo = alias_sample(B, ii, ic, oi + ii, inner_table)
+        B.part = "SELECT data"
+        B.add([("SCOPE", tuple(oi + ii))])
+        table, width = masks(second)
+        data = B.lookup(oi + ii, table, width)
+        loaded = B.lookup(angle_index, angles, len(plan) * b)
+        pieces = [loaded[j * b:(j + 1) * b] for j in range(len(plan))]
+        work = B.take(b - 1)
+        turn = [rotations_by_adder(plan, pieces, pg, work, system, f) for f in (True, False)]
+        B.part = "SELECT rotations"
+        B.add(turn[0])
+        B.part = "SELECT data"
+        B.add([("Z", data[0])])
+        on = range(2) if one_orbital else range(N)
+        B.add(("CZ", data[-1 - i], system[i]) for i in on)
+        B.part = "SELECT rotations"
+        B.add(turn[1])
+        B.give(work)
+        B.part = "SELECT data"
+        B.erase(angle_index, loaded, angles)
+        B.erase(oi + ii, data, table)
+        B.add([("ENDSCOPE",)])
+        B.part = "PREPARE inner"
+        undo()
+
+    B.part = "PREPARE outer"
+    B.add(("H", q) for q in oi + oc)
+    unprepare = alias_sample(B, oi, oc, oi, outer_table)
+    B.part = "PREPARE inner"
+    B.add(("H", q) for q in ii + ic)
+    half(False)
+    B.part = "reflection"
+    reg = ii + ic
+    ladder_q = B.take(len(reg) - 1)
+    ladder = [("AND", reg[0], reg[1], ladder_q[0])] + [
+        ("AND", ladder_q[j - 1], reg[j + 1], ladder_q[j]) for j in range(1, len(reg) - 1)]
+    top = ladder_q[-1]
+    middle = [*(("X", q) for q in reg), *ladder, ("X", top), ("Z", top), ("X", top), *reverse(ladder),
+              *(("X", q) for q in reg)]
+    B.add([("REFLECT", tuple(reg)), *(("H", q) for q in reg), *middle, *(("H", q) for q in reg), ("ENDREFLECT",)])
+    B.give(ladder_q)
+    half(True)
+    B.part = "PREPARE inner"
+    B.add(("H", q) for q in ii + ic)
+    B.part = "PREPARE outer"
+    unprepare()
+    B.add(("H", q) for q in oi + oc)
+    B.part = "phase gradient"
+    B.add(undo(gradient(pg, pg_delta)))
+    tally = {p: t for p, t in B.tally.items() if t}
+    circuit = {"n": B.n, "block": oi + oc + ii + ic, "system": system, "pg": pg, "ops": B.ops}
+    return circuit, alpha, tally, f0
 
 
 # --- the bound the issue proposes, for comparison ---

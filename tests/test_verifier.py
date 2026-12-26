@@ -1003,9 +1003,10 @@ def test_new_entries_must_declare_a_training_regime():
 
 @needs_baselines
 def test_baselines_need_no_training_regime():
-    d = BASELINE_DIRS[0]
+    # Some baselines declare one, so take the first that does not.
+    d = next(d for d in BASELINE_DIRS if "training_regime" not in json.loads((d / "submission.json").read_text()))
     raw, env = (d / "circuit.txt").read_bytes(), json.loads((d / "submission.json").read_text())
-    assert env["baseline"] is True and "training_regime" not in env
+    assert env["baseline"] is True
     # As at the next freeze, when the baselines are filed again under the current version.
     version = verify.load_suite()["version"]
     env["challenge_version"], env["task_ids"] = version, [f"{env['task_ids'][0].split('@')[0]}@{version}"]
@@ -1050,6 +1051,11 @@ def test_baseline_submissions_verify_and_fit_their_caps(baseline_receipts):
         assert r["task_sha256"] == verify.task_sha256(r["task_id"])
         assert r["artifact_sha256"] == env["artifact"]["sha256"]
         task, _ = verify.load_task(r["task_id"])
+        if "mixed_from" in env["recipe"]:  # a task with mixtures: tests/test_mixtures.py checks the rest
+            assert task.get("mixtures") and d.name == baselines.mixed_baseline_id(env["recipe"]["mixed_from"])
+            assert r["error"]["achieved_error"] <= baselines.MAX_ERROR_OVER_EPSILON * task["epsilon"], d.name
+            assert task["id"] in BOUND or r["dense_ops"] <= verify.dense_op_cap(task, r["resources"]["ancillas"])
+            continue
         if task["id"] in BOUND:
             assert d.name == baselines.certified_baseline_id(task, env["recipe"]["order"], env["recipe"]["steps"])
             assert r["error"]["achieved_error"] <= baselines.MAX_ERROR_OVER_EPSILON * task["epsilon"], d.name
@@ -1172,7 +1178,7 @@ def test_heisenberg_has_no_ancillas():
 
 @needs_baselines
 def test_baselines_rebuild_byte_for_byte_from_their_recipes():
-    baselines.rebuild()
+    baselines.rebuild(skip_mixed=True)  # the mixed ones: tests/test_mixtures.py, on a sample of their rotations
 
 
 def test_gate_only_cap_uses_the_worst_dense_share():

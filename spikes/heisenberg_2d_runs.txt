@@ -1,0 +1,298 @@
+Output of spikes/heisenberg_2d.py, as printed, for fieldnotes/2026-12-26-heisenberg-6x6-pilot.md.
+Run on 2026-12-26 on a shared laptop at a load average of 1 to 6. Work, steps and T are exact; seconds and MB are only relative.
+Each command is prefixed by: uv run --frozen --group dev python spikes/heisenberg_2d.py
+The rows of `--perm all` for the colours were run in several parts (--part, or a list of orders) and are sorted by order here.
+
+$ census
+lattice-evolution.heisenberg-6x6-36q-t0.4-eps1e-3: 216 terms, 180 couplings, 36 fields, lambda_1 t = 80.4309
+  letters: X 60, Y 60, Z+f 96
+  colours: h0 54, h1 36, v0 54, v1 36, f 36
+  field, seed [2018, 36, 1]: [0.373022, -0.90782, 0.635211, -0.856489, -0.338775, -0.389315, 0.261081, -0.88534, 0.500345, 0.938109, -0.887357, -0.741243, 0.08177, 0.023353, -0.286055, 0.43213, 0.995373, 0.975605, -0.974453, -0.792451, -0.612711, 0.204735, -0.073765, -0.854114, 0.655725, 0.764387, -0.523699, -0.465132, -0.498629, -0.566737, 0.606739, -0.653571, 0.219189, 0.695575, 0.518365, -0.888948]
+
+$ exact
+lattice | grouping | formula | order | steps | exact error | bound | ratio
+2x4 | letters | 4 | X,Y,Z+f | 1 | 4.113e-01 | 6.985e+01 | 170
+2x4 | letters | 4 | X,Y,Z+f | 2 | 1.594e-02 | 4.365e+00 | 274
+2x4 | letters | 4 | X,Y,Z+f | 4 | 7.913e-04 | 2.728e-01 | 345
+2x4 | letters | 4 | X,Y,Z+f | 8 | 4.943e-05 | 1.705e-02 | 345
+2x4 | letters | 4 | X,Y,Z+f | 16 | 3.098e-06 | 1.066e-03 | 344
+2x4 | letters | bm4 | X,Y,Z+f | 1 | 7.890e-02 | 1.042e+01 | 132
+2x4 | letters | bm4 | X,Y,Z+f | 2 | 2.869e-03 | 6.514e-01 | 227
+2x4 | letters | bm4 | X,Y,Z+f | 4 | 1.574e-04 | 4.071e-02 | 259
+2x4 | letters | bm4 | X,Y,Z+f | 8 | 9.697e-06 | 2.544e-03 | 262
+2x4 | letters | bm4 | X,Y,Z+f | 16 | 6.043e-07 | 1.590e-04 | 263
+2x4 | colours | 4 | h0,h1,v0,v1,f | 1 | 2.138e-01 | 3.575e+01 | 167
+2x4 | colours | 4 | h0,h1,v0,v1,f | 2 | 7.819e-03 | 2.235e+00 | 286
+2x4 | colours | 4 | h0,h1,v0,v1,f | 4 | 4.628e-04 | 1.397e-01 | 302
+2x4 | colours | 4 | h0,h1,v0,v1,f | 8 | 2.924e-05 | 8.729e-03 | 299
+2x4 | colours | 4 | h0,h1,v0,v1,f | 16 | 1.834e-06 | 5.455e-04 | 297
+2x4 | colours | bm4 | h0,h1,v0,v1,f | 1 | 4.662e-02 | 9.608e+00 | 206
+2x4 | colours | bm4 | h0,h1,v0,v1,f | 2 | 1.982e-03 | 6.005e-01 | 303
+2x4 | colours | bm4 | h0,h1,v0,v1,f | 4 | 1.132e-04 | 3.753e-02 | 332
+2x4 | colours | bm4 | h0,h1,v0,v1,f | 8 | 6.981e-06 | 2.346e-03 | 336
+2x4 | colours | bm4 | h0,h1,v0,v1,f | 16 | 4.351e-07 | 1.466e-04 | 337
+3x3 | letters | 4 | X,Y,Z+f | 1 | 5.886e-01 | 1.630e+02 | 277
+3x3 | letters | 4 | X,Y,Z+f | 2 | 4.068e-02 | 1.019e+01 | 250
+3x3 | letters | 4 | X,Y,Z+f | 4 | 1.577e-03 | 6.369e-01 | 404
+3x3 | letters | 4 | X,Y,Z+f | 8 | 9.579e-05 | 3.980e-02 | 416
+3x3 | letters | 4 | X,Y,Z+f | 16 | 5.967e-06 | 2.488e-03 | 417
+3x3 | letters | bm4 | X,Y,Z+f | 1 | 1.284e-01 | 2.361e+01 | 184
+3x3 | letters | bm4 | X,Y,Z+f | 2 | 5.515e-03 | 1.475e+00 | 268
+3x3 | letters | bm4 | X,Y,Z+f | 4 | 2.512e-04 | 9.221e-02 | 367
+3x3 | letters | bm4 | X,Y,Z+f | 8 | 1.518e-05 | 5.763e-03 | 380
+3x3 | letters | bm4 | X,Y,Z+f | 16 | 9.422e-07 | 3.602e-04 | 382
+3x3 | colours | 4 | h0,h1,v0,v1,f | 1 | 3.266e-01 | 1.005e+02 | 308
+3x3 | colours | 4 | h0,h1,v0,v1,f | 2 | 1.694e-02 | 6.278e+00 | 371
+3x3 | colours | 4 | h0,h1,v0,v1,f | 4 | 8.119e-04 | 3.924e-01 | 483
+3x3 | colours | 4 | h0,h1,v0,v1,f | 8 | 5.114e-05 | 2.452e-02 | 480
+3x3 | colours | 4 | h0,h1,v0,v1,f | 16 | 3.211e-06 | 1.533e-03 | 477
+3x3 | colours | bm4 | h0,h1,v0,v1,f | 1 | 6.893e-02 | 2.360e+01 | 342
+3x3 | colours | bm4 | h0,h1,v0,v1,f | 2 | 3.163e-03 | 1.475e+00 | 466
+3x3 | colours | bm4 | h0,h1,v0,v1,f | 4 | 1.799e-04 | 9.219e-02 | 512
+3x3 | colours | bm4 | h0,h1,v0,v1,f | 8 | 1.126e-05 | 5.762e-03 | 512
+3x3 | colours | bm4 | h0,h1,v0,v1,f | 16 | 7.044e-07 | 3.601e-04 | 511
+
+$ work --grouping letters --order 4 bm4 --perm all
+lattice-evolution.heisenberg-6x6-36q-t0.4-eps1e-3 letters, expansion 4
+formula | order | factors | rotations a step | work | of the cap | steps eps/2 | T estimate | steps 0.98 eps | s | MB
+4 | X,Y,Z+f | 21 | 1440 | 31,633,798 | 52.7% | 48 | 5,884,034 | 41 | 9 | 154
+4 | X,Z+f,Y | 21 | 1620 | 34,443,474 | 57.4% | 48 | 6,659,178 | 41 | 10 | 156
+4 | Z+f,X,Y | 21 | 1476 | 31,810,304 | 53.0% | 47 | 5,906,578 | 40 | 9 | 156
+bm4 | X,Y,Z+f | 25 | 1716 | 38,887,158 | 64.8% | 30 | 4,316,728 | 25 | 11 | 161
+bm4 | X,Z+f,Y | 25 | 1932 | 42,301,506 | 70.5% | 31 | 5,061,328 | 26 | 12 | 161
+bm4 | Z+f,X,Y | 25 | 1752 | 39,063,664 | 65.1% | 29 | 4,257,490 | 25 | 11 | 161
+
+$ work --grouping colours --order 4 --perm all
+lattice-evolution.heisenberg-6x6-36q-t0.4-eps1e-3 colours, expansion 4
+formula | order | factors | rotations a step | work | of the cap | steps eps/2 | T estimate | steps 0.98 eps | s | MB
+4 | h0,h1,v0,v1,f | 41 | 1764 | 38,342,518 | 63.9% | 44 | 6,646,223 | 37 | 17 | 162
+4 | h0,h1,v0,f,v1 | 41 | 1764 | 35,550,794 | 59.3% | 44 | 6,646,223 | 37 | 16 | 159
+4 | h0,h1,v1,v0,f | 41 | 1764 | 38,386,164 | 64.0% | 44 | 6,646,223 | 37 | 17 | 162
+4 | h0,h1,v1,f,v0 | 41 | 1674 | 34,378,634 | 57.3% | 44 | 6,290,436 | 38 | 14 | 160
+4 | h0,h1,f,v0,v1 | 41 | 1764 | 35,543,418 | 59.2% | 44 | 6,646,223 | 37 | 16 | 162
+4 | h0,h1,f,v1,v0 | 41 | 1674 | 34,369,830 | 57.3% | 44 | 6,290,436 | 38 | 16 | 160
+4 | h0,v0,h1,v1,f | 41 | 1764 | 38,229,838 | 63.7% | 44 | 6,646,223 | 37 | 18 | 162
+4 | h0,v0,h1,f,v1 | 41 | 1764 | 35,447,962 | 59.1% | 44 | 6,646,223 | 37 | 17 | 160
+4 | h0,v0,v1,h1,f | 41 | 1764 | 38,230,486 | 63.7% | 44 | 6,646,223 | 37 | 18 | 162
+4 | h0,v0,v1,f,h1 | 41 | 1764 | 35,448,418 | 59.1% | 44 | 6,646,223 | 37 | 17 | 160
+4 | h0,v0,f,h1,v1 | 41 | 1764 | 35,426,066 | 59.0% | 44 | 6,646,223 | 37 | 15 | 162
+4 | h0,v0,f,v1,h1 | 41 | 1764 | 35,426,282 | 59.0% | 44 | 6,646,223 | 37 | 17 | 160
+4 | h0,v1,h1,v0,f | 41 | 1764 | 38,313,904 | 63.9% | 44 | 6,646,223 | 37 | 18 | 162
+4 | h0,v1,h1,f,v0 | 41 | 1674 | 34,314,446 | 57.2% | 44 | 6,290,436 | 38 | 13 | 160
+4 | h0,v1,v0,h1,f | 41 | 1764 | 38,306,686 | 63.8% | 44 | 6,646,223 | 37 | 23 | 162
+4 | h0,v1,v0,f,h1 | 41 | 1764 | 35,506,214 | 59.2% | 44 | 6,646,223 | 37 | 20 | 160
+4 | h0,v1,f,h1,v0 | 41 | 1674 | 34,303,086 | 57.2% | 44 | 6,290,436 | 38 | 21 | 162
+4 | h0,v1,f,v0,h1 | 41 | 1764 | 35,478,082 | 59.1% | 44 | 6,646,223 | 37 | 22 | 160
+4 | h0,f,h1,v0,v1 | 41 | 1764 | 35,553,354 | 59.3% | 44 | 6,646,223 | 37 | 22 | 162
+4 | h0,f,h1,v1,v0 | 41 | 1674 | 34,384,526 | 57.3% | 44 | 6,290,436 | 37 | 21 | 160
+4 | h0,f,v0,h1,v1 | 41 | 1764 | 35,462,290 | 59.1% | 44 | 6,646,223 | 37 | 22 | 162
+4 | h0,f,v0,v1,h1 | 41 | 1764 | 35,462,938 | 59.1% | 44 | 6,646,223 | 37 | 23 | 160
+4 | h0,f,v1,h1,v0 | 41 | 1674 | 34,327,810 | 57.2% | 44 | 6,290,436 | 37 | 19 | 162
+4 | h0,f,v1,v0,h1 | 41 | 1764 | 35,498,726 | 59.2% | 44 | 6,646,223 | 37 | 20 | 160
+4 | h1,h0,v0,v1,f | 41 | 1836 | 39,501,340 | 65.8% | 44 | 6,931,485 | 38 | 24 | 162
+4 | h1,h0,v0,f,v1 | 41 | 1836 | 36,690,944 | 61.2% | 45 | 7,097,055 | 38 | 21 | 160
+4 | h1,h0,v1,v0,f | 41 | 1836 | 39,544,896 | 65.9% | 45 | 7,097,055 | 38 | 24 | 162
+4 | h1,h0,v1,f,v0 | 41 | 1746 | 35,510,118 | 59.2% | 45 | 6,732,068 | 38 | 23 | 160
+4 | h1,h0,f,v0,v1 | 41 | 1836 | 36,681,020 | 61.1% | 45 | 7,097,055 | 38 | 20 | 162
+4 | h1,h0,f,v1,v0 | 41 | 1746 | 35,499,666 | 59.2% | 45 | 6,732,068 | 38 | 21 | 160
+4 | h1,v0,h0,v1,f | 41 | 1836 | 39,365,260 | 65.6% | 44 | 6,931,485 | 38 | 19 | 162
+4 | h1,v0,h0,f,v1 | 41 | 1836 | 36,564,788 | 60.9% | 45 | 7,097,055 | 38 | 19 | 160
+4 | h1,v0,v1,h0,f | 41 | 1836 | 39,373,096 | 65.6% | 44 | 6,931,485 | 38 | 18 | 162
+4 | h1,v0,v1,f,h0 | 41 | 1746 | 35,373,350 | 59.0% | 45 | 6,732,068 | 38 | 17 | 160
+4 | h1,v0,f,h0,v1 | 41 | 1836 | 36,536,556 | 60.9% | 45 | 7,097,055 | 38 | 18 | 162
+4 | h1,v0,f,v1,h0 | 41 | 1746 | 35,361,766 | 58.9% | 45 | 6,732,068 | 38 | 17 | 160
+4 | h1,v1,h0,v0,f | 41 | 1836 | 39,459,538 | 65.8% | 45 | 7,097,055 | 38 | 21 | 162
+4 | h1,v1,h0,f,v0 | 41 | 1746 | 35,432,820 | 59.1% | 45 | 6,732,068 | 38 | 17 | 160
+4 | h1,v1,v0,h0,f | 41 | 1836 | 39,459,502 | 65.8% | 45 | 7,097,055 | 38 | 21 | 162
+4 | h1,v1,v0,f,h0 | 41 | 1746 | 35,432,784 | 59.1% | 45 | 6,732,068 | 38 | 19 | 160
+4 | h1,v1,f,h0,v0 | 41 | 1746 | 35,417,808 | 59.0% | 45 | 6,732,068 | 38 | 15 | 162
+4 | h1,v1,f,v0,h0 | 41 | 1746 | 35,417,796 | 59.0% | 45 | 6,732,068 | 38 | 20 | 160
+4 | h1,f,h0,v0,v1 | 41 | 1836 | 36,691,480 | 61.2% | 45 | 7,097,055 | 38 | 24 | 162
+4 | h1,f,h0,v1,v0 | 41 | 1746 | 35,516,090 | 59.2% | 45 | 6,732,068 | 38 | 15 | 160
+4 | h1,f,v0,h0,v1 | 41 | 1836 | 36,576,676 | 61.0% | 45 | 7,097,055 | 38 | 25 | 162
+4 | h1,f,v0,v1,h0 | 41 | 1746 | 35,406,602 | 59.0% | 45 | 6,732,068 | 38 | 21 | 160
+4 | h1,f,v1,h0,v0 | 41 | 1746 | 35,445,856 | 59.1% | 45 | 6,732,068 | 38 | 24 | 162
+4 | h1,f,v1,v0,h0 | 41 | 1746 | 35,445,844 | 59.1% | 45 | 6,732,068 | 38 | 24 | 160
+4 | f,h0,h1,v0,v1 | 41 | 1836 | 39,010,614 | 65.0% | 45 | 7,097,055 | 38 | 20 | 162
+4 | f,h0,h1,v1,v0 | 41 | 1746 | 37,844,362 | 63.1% | 46 | 6,889,310 | 39 | 25 | 160
+4 | f,h0,v0,h1,v1 | 41 | 1836 | 38,918,722 | 64.9% | 45 | 7,097,055 | 38 | 19 | 162
+4 | f,h0,v0,v1,h1 | 41 | 1836 | 38,919,370 | 64.9% | 45 | 7,097,055 | 38 | 22 | 160
+4 | f,h0,v1,h1,v0 | 41 | 1746 | 37,787,022 | 63.0% | 46 | 6,889,310 | 39 | 18 | 162
+4 | f,h0,v1,v0,h1 | 41 | 1836 | 38,957,714 | 64.9% | 45 | 7,097,055 | 38 | 19 | 160
+4 | f,h1,h0,v0,v1 | 41 | 1836 | 39,091,352 | 65.2% | 46 | 7,262,801 | 39 | 20 | 162
+4 | f,h1,h0,v1,v0 | 41 | 1746 | 37,917,658 | 63.2% | 46 | 6,889,310 | 39 | 18 | 160
+4 | f,h1,v0,h0,v1 | 41 | 1836 | 38,976,356 | 65.0% | 45 | 7,097,055 | 39 | 23 | 162
+4 | f,h1,v0,v1,h0 | 41 | 1746 | 37,806,282 | 63.0% | 46 | 6,889,310 | 39 | 19 | 160
+4 | f,h1,v1,h0,v0 | 41 | 1746 | 37,847,232 | 63.1% | 46 | 6,889,310 | 39 | 22 | 162
+4 | f,h1,v1,v0,h0 | 41 | 1746 | 37,847,196 | 63.1% | 46 | 6,889,310 | 39 | 22 | 160
+
+$ work --grouping colours --order bm4 --perm all
+lattice-evolution.heisenberg-6x6-36q-t0.4-eps1e-3 colours, expansion 4
+formula | order | factors | rotations a step | work | of the cap | steps eps/2 | T estimate | steps 0.98 eps | s | MB
+bm4 | h0,h1,v0,v1,f | 49 | 2106 | 46,961,418 | 78.3% | 30 | 5,353,803 | 26 | 27 | 161
+bm4 | h0,h1,v0,f,v1 | 49 | 2106 | 43,577,854 | 72.6% | 30 | 5,353,803 | 25 | 25 | 161
+bm4 | h0,h1,v1,v0,f | 49 | 2106 | 47,005,064 | 78.3% | 30 | 5,353,803 | 25 | 28 | 161
+bm4 | h0,h1,v1,f,v0 | 49 | 1998 | 42,145,634 | 70.2% | 29 | 4,888,237 | 25 | 25 | 161
+bm4 | h0,h1,f,v0,v1 | 49 | 2106 | 43,570,478 | 72.6% | 30 | 5,353,803 | 25 | 25 | 164
+bm4 | h0,h1,f,v1,v0 | 49 | 1998 | 42,136,830 | 70.2% | 29 | 4,888,237 | 25 | 25 | 161
+bm4 | h0,v0,h1,v1,f | 49 | 2106 | 46,848,738 | 78.1% | 30 | 5,353,803 | 25 | 28 | 164
+bm4 | h0,v0,h1,f,v1 | 49 | 2106 | 43,475,022 | 72.5% | 29 | 5,166,382 | 25 | 26 | 161
+bm4 | h0,v0,v1,h1,f | 49 | 2106 | 46,849,386 | 78.1% | 30 | 5,353,803 | 25 | 26 | 164
+bm4 | h0,v0,v1,f,h1 | 49 | 2106 | 43,475,478 | 72.5% | 29 | 5,166,382 | 25 | 25 | 161
+bm4 | h0,v0,f,h1,v1 | 49 | 2106 | 43,453,126 | 72.4% | 29 | 5,166,382 | 25 | 24 | 164
+bm4 | h0,v0,f,v1,h1 | 49 | 2106 | 43,453,342 | 72.4% | 29 | 5,166,382 | 25 | 25 | 161
+bm4 | h0,v1,h1,v0,f | 49 | 2106 | 46,932,804 | 78.2% | 30 | 5,353,803 | 25 | 27 | 164
+bm4 | h0,v1,h1,f,v0 | 49 | 1998 | 42,081,446 | 70.1% | 29 | 4,888,237 | 24 | 23 | 161
+bm4 | h0,v1,v0,h1,f | 49 | 2106 | 46,925,586 | 78.2% | 30 | 5,353,803 | 25 | 27 | 164
+bm4 | h0,v1,v0,f,h1 | 49 | 2106 | 43,533,274 | 72.6% | 29 | 5,166,382 | 25 | 24 | 161
+bm4 | h0,v1,f,h1,v0 | 49 | 1998 | 42,070,086 | 70.1% | 29 | 4,888,237 | 25 | 22 | 164
+bm4 | h0,v1,f,v0,h1 | 49 | 2106 | 43,505,142 | 72.5% | 29 | 5,166,382 | 25 | 25 | 161
+bm4 | h0,f,h1,v0,v1 | 49 | 2106 | 43,580,414 | 72.6% | 30 | 5,353,803 | 25 | 23 | 164
+bm4 | h0,f,h1,v1,v0 | 49 | 1998 | 42,151,526 | 70.3% | 29 | 4,888,237 | 25 | 24 | 161
+bm4 | h0,f,v0,h1,v1 | 49 | 2106 | 43,489,350 | 72.5% | 29 | 5,166,382 | 25 | 26 | 164
+bm4 | h0,f,v0,v1,h1 | 49 | 2106 | 43,489,998 | 72.5% | 29 | 5,166,382 | 25 | 23 | 161
+bm4 | h0,f,v1,h1,v0 | 49 | 1998 | 42,094,810 | 70.2% | 29 | 4,888,237 | 25 | 27 | 164
+bm4 | h0,f,v1,v0,h1 | 49 | 2106 | 43,525,786 | 72.5% | 29 | 5,166,382 | 25 | 23 | 161
+bm4 | h1,h0,v0,v1,f | 49 | 2196 | 48,380,300 | 80.6% | 31 | 5,790,676 | 26 | 29 | 164
+bm4 | h1,h0,v0,f,v1 | 49 | 2196 | 44,978,064 | 75.0% | 30 | 5,594,530 | 26 | 28 | 161
+bm4 | h1,h0,v1,v0,f | 49 | 2196 | 48,423,856 | 80.7% | 31 | 5,790,676 | 26 | 31 | 152
+bm4 | h1,h0,v1,f,v0 | 49 | 2088 | 43,537,178 | 72.6% | 30 | 5,305,717 | 25 | 27 | 161
+bm4 | h1,h0,f,v0,v1 | 49 | 2196 | 44,968,140 | 74.9% | 31 | 5,790,676 | 26 | 30 | 152
+bm4 | h1,h0,f,v1,v0 | 49 | 2088 | 43,526,726 | 72.5% | 30 | 5,305,717 | 25 | 26 | 161
+bm4 | h1,v0,h0,v1,f | 49 | 2196 | 48,244,220 | 80.4% | 31 | 5,790,676 | 26 | 34 | 152
+bm4 | h1,v0,h0,f,v1 | 49 | 2196 | 44,851,908 | 74.8% | 30 | 5,594,530 | 25 | 35 | 152
+bm4 | h1,v0,v1,h0,f | 49 | 2196 | 48,252,056 | 80.4% | 31 | 5,790,676 | 26 | 33 | 152
+bm4 | h1,v0,v1,f,h0 | 49 | 2088 | 43,400,410 | 72.3% | 30 | 5,305,717 | 25 | 24 | 152
+bm4 | h1,v0,f,h0,v1 | 49 | 2196 | 44,823,676 | 74.7% | 30 | 5,594,530 | 25 | 23 | 152
+bm4 | h1,v0,f,v1,h0 | 49 | 2088 | 43,388,826 | 72.3% | 30 | 5,305,717 | 25 | 22 | 152
+bm4 | h1,v1,h0,v0,f | 49 | 2196 | 48,338,498 | 80.6% | 30 | 5,594,530 | 26 | 25 | 152
+bm4 | h1,v1,h0,f,v0 | 49 | 2088 | 43,459,880 | 72.4% | 30 | 5,305,717 | 25 | 23 | 152
+bm4 | h1,v1,v0,h0,f | 49 | 2196 | 48,338,462 | 80.6% | 30 | 5,594,530 | 26 | 26 | 152
+bm4 | h1,v1,v0,f,h0 | 49 | 2088 | 43,459,844 | 72.4% | 30 | 5,305,717 | 25 | 19 | 152
+bm4 | h1,v1,f,h0,v0 | 49 | 2088 | 43,444,868 | 72.4% | 30 | 5,305,717 | 25 | 19 | 152
+bm4 | h1,v1,f,v0,h0 | 49 | 2088 | 43,444,856 | 72.4% | 30 | 5,305,717 | 25 | 20 | 152
+bm4 | h1,f,h0,v0,v1 | 49 | 2196 | 44,978,600 | 75.0% | 30 | 5,594,530 | 26 | 17 | 152
+bm4 | h1,f,h0,v1,v0 | 49 | 2088 | 43,543,150 | 72.6% | 30 | 5,305,717 | 25 | 17 | 152
+bm4 | h1,f,v0,h0,v1 | 49 | 2196 | 44,863,796 | 74.8% | 30 | 5,594,530 | 26 | 29 | 149
+bm4 | h1,f,v0,v1,h0 | 49 | 2088 | 43,433,662 | 72.4% | 30 | 5,305,717 | 25 | 29 | 149
+bm4 | h1,f,v1,h0,v0 | 49 | 2088 | 43,472,916 | 72.5% | 30 | 5,305,717 | 25 | 30 | 149
+bm4 | h1,f,v1,v0,h0 | 49 | 2088 | 43,472,904 | 72.5% | 30 | 5,305,717 | 25 | 35 | 149
+bm4 | f,h0,h1,v0,v1 | 49 | 2196 | 47,889,574 | 79.8% | 33 | 6,183,877 | 28 | 34 | 149
+bm4 | f,h0,h1,v1,v0 | 49 | 2088 | 46,463,262 | 77.4% | 32 | 5,678,095 | 28 | 26 | 149
+bm4 | f,h0,v0,h1,v1 | 49 | 2196 | 47,797,682 | 79.7% | 33 | 6,183,877 | 28 | 24 | 149
+bm4 | f,h0,v0,v1,h1 | 49 | 2196 | 47,798,330 | 79.7% | 33 | 6,183,877 | 28 | 24 | 149
+bm4 | f,h0,v1,h1,v0 | 49 | 2088 | 46,405,922 | 77.3% | 32 | 5,678,095 | 27 | 24 | 149
+bm4 | f,h0,v1,v0,h1 | 49 | 2196 | 47,836,674 | 79.7% | 32 | 5,987,128 | 28 | 26 | 149
+bm4 | f,h1,h0,v0,v1 | 49 | 2196 | 47,970,312 | 80.0% | 33 | 6,183,877 | 28 | 26 | 149
+bm4 | f,h1,h0,v1,v0 | 49 | 2088 | 46,536,558 | 77.6% | 32 | 5,678,095 | 27 | 20 | 149
+bm4 | f,h1,v0,h0,v1 | 49 | 2196 | 47,855,316 | 79.8% | 33 | 6,183,877 | 28 | 21 | 149
+bm4 | f,h1,v0,v1,h0 | 49 | 2088 | 46,425,182 | 77.4% | 32 | 5,678,095 | 27 | 21 | 149
+bm4 | f,h1,v1,h0,v0 | 49 | 2088 | 46,466,132 | 77.4% | 32 | 5,678,095 | 27 | 18 | 149
+bm4 | f,h1,v1,v0,h0 | 49 | 2088 | 46,466,096 | 77.4% | 32 | 5,678,095 | 27 | 18 | 149
+
+$ work --grouping letters --order 4x2 bm4x2 --perm 012
+lattice-evolution.heisenberg-6x6-36q-t0.4-eps1e-3 letters, expansion 4
+formula | order | factors | rotations a step | work | of the cap | steps eps/2 | T estimate | steps 0.98 eps | s | MB
+4x2 | X,Y,Z+f | 41 | 2820 | 67,900,598 | 113.2% | 26 | 6,260,290 | 22 | 39 | 163
+bm4x2 | X,Y,Z+f | 49 | 3372 | 82,407,318 | 137.3% | 18 | 5,132,775 | 15 | 42 | 165
+
+$ work --grouping colours --order 4x2 bm4x2 --perm 01234
+lattice-evolution.heisenberg-6x6-36q-t0.4-eps1e-3 colours, expansion 4
+formula | order | factors | rotations a step | work | of the cap | steps eps/2 | T estimate | steps 0.98 eps | s | MB
+4x2 | h0,h1,v0,v1,f | 81 | 3474 | 81,437,018 | 135.7% | 23 | 6,852,011 | 20 | 43 | 158
+bm4x2 | h0,h1,v0,v1,f | 97 | 4158 | 98,674,818 | 164.5% | 18 | 6,397,078 | 15 | 46 | 159
+
+$ work --grouping letters --order 4 --perm 012 --expansion 5
+lattice-evolution.heisenberg-6x6-36q-t0.4-eps1e-3 letters, expansion 5
+formula | order | factors | rotations a step | work | of the cap | steps eps/2 | T estimate | steps 0.98 eps | s | MB
+4 | X,Y,Z+f | over 240,000,000 units | 116 s
+
+$ work --size 7 7 --grouping letters --order 4 bm4 --perm 012
+lattice-evolution.heisenberg-7x7-49q-t0.4-eps1e-3 letters, expansion 4
+formula | order | factors | rotations a step | work | of the cap | steps eps/2 | T estimate | steps 0.98 eps | s | MB
+4 | X,Y,Z+f | 21 | 2009 | 49,593,906 | 82.7% | 54 | 9,446,831 | 45 | 26 | 216
+bm4 | X,Y,Z+f | 25 | 2394 | 60,970,834 | 101.6% | 33 | 6,770,958 | 28 | 31 | 217
+
+$ work --size 7 7 --grouping colours --order 4 bm4 --perm 01234
+lattice-evolution.heisenberg-7x7-49q-t0.4-eps1e-3 colours, expansion 4
+formula | order | factors | rotations a step | work | of the cap | steps eps/2 | T estimate | steps 0.98 eps | s | MB
+4 | h0,h1,v0,v1,f | 41 | 2513 | 60,891,544 | 101.5% | 49 | 10,790,134 | 42 | 26 | 177
+bm4 | h0,h1,v0,v1,f | 49 | 3003 | 74,581,001 | 124.3% | 34 | 8,864,119 | 29 | 31 | 178
+
+$ work --size 6 8 --grouping letters --order 4 bm4 --perm 012
+lattice-evolution.heisenberg-6x8-48q-t0.4-eps1e-3 letters, expansion 4
+formula | order | factors | rotations a step | work | of the cap | steps eps/2 | T estimate | steps 0.98 eps | s | MB
+4 | X,Y,Z+f | 21 | 1962 | 47,618,048 | 79.4% | 53 | 9,035,909 | 45 | 25 | 186
+bm4 | X,Y,Z+f | 25 | 2338 | 58,540,924 | 97.6% | 33 | 6,604,669 | 28 | 28 | 186
+
+$ work --size 6 8 --grouping colours --order 4 bm4 --perm 01234
+lattice-evolution.heisenberg-6x8-48q-t0.4-eps1e-3 colours, expansion 4
+formula | order | factors | rotations a step | work | of the cap | steps eps/2 | T estimate | steps 0.98 eps | s | MB
+4 | h0,h1,v0,v1,f | 41 | 2412 | 57,766,760 | 96.3% | 48 | 10,114,224 | 41 | 25 | 171
+bm4 | h0,h1,v0,v1,f | 49 | 2880 | 70,756,808 | 117.9% | 33 | 8,221,539 | 28 | 29 | 179
+
+$ tune --grouping letters --order 4 --perm 012 021 201
+lattice-evolution.heisenberg-6x6-36q-t0.4-eps1e-3 letters 4, orders ['X,Y,Z+f', 'X,Z+f,Y', 'Z+f,X,Y']
+    middle=0: fewest steps 41
+    middle=1: fewest steps 41
+    middle=2: fewest steps 40
+    middle=0 steps=42: precision=5.711e-09 T=4988004 D=309120
+    middle=2 steps=41: precision=5.691e-09 T=5169280 D=317668
+  4 X,Y,Z+f: steps 42, precision 5.711e-09, factors 21, T 4,988,004, T-depth 309,120, rotations 60,480, a step 1440 with 77 distinct angles and 77 distinct words, certified 9.7312e-04 (formula 8.344e-04, words 1.388e-04), work 31,633,798 (52.7%), passed True; 80 s
+
+$ tune --grouping letters --order bm4 --perm 012 021 201
+lattice-evolution.heisenberg-6x6-36q-t0.4-eps1e-3 letters bm4, orders ['X,Y,Z+f', 'X,Z+f,Y', 'Z+f,X,Y']
+    middle=0: fewest steps 26
+    middle=1: fewest steps 26
+    middle=2: fewest steps 25
+    middle=0 steps=26: precision=9.522e-09 T=3725488 D=231400
+    middle=2 steps=26: precision=1.147e-08 T=3785444 D=232492
+  bm4 X,Y,Z+f: steps 26, precision 9.522e-09, factors 25, T 3,725,488, T-depth 231,400, rotations 44,616, a step 1716 with 155 distinct angles and 120 distinct words, certified 9.6077e-04 (formula 8.008e-04, words 1.599e-04), work 38,887,158 (64.8%), passed True; 90 s
+
+$ tune --grouping letters --order o4 --perm 012 021 201
+lattice-evolution.heisenberg-6x6-36q-t0.4-eps1e-3 letters o4, orders ['X,Y,Z+f', 'X,Z+f,Y', 'Z+f,X,Y']
+    middle=0: fewest steps 33
+    middle=1: fewest steps 34
+    middle=2: fewest steps 33
+    middle=0 steps=34: precision=7.515e-09 T=4147524 D=257380
+    middle=2 steps=33: precision=6.321e-09 T=4124868 D=253176
+  o4 Z+f,X,Y: steps 33, precision 6.321e-09, factors 21, T 4,124,868, T-depth 253,176, rotations 48,708, a step 1476 with 118 distinct angles and 118 distinct words, certified 9.6171e-04 (formula 8.502e-04, words 1.115e-04), work 31,810,304 (53.0%), passed True; 58 s
+
+$ tune --grouping colours --order 4
+lattice-evolution.heisenberg-6x6-36q-t0.4-eps1e-3 colours 4, orders ['h1,h0,v0,v1,f', 'h0,h1,v0,v1,f', 'h0,v0,h1,v1,f', 'h0,v1,h1,v0,f', 'h0,f,h1,v0,v1']
+    middle=0: fewest steps 38
+    middle=1: fewest steps 37
+    middle=2: fewest steps 37
+    middle=3: fewest steps 38
+    middle=4: fewest steps 38
+    middle=2 steps=38: precision=6.455e-09 T=5719608 D=366928
+    middle=1 steps=38: precision=5.113e-09 T=5736708 D=367688
+  4 h0,v0,h1,v1,f: steps 38, precision 6.455e-09, factors 41, T 5,719,608, T-depth 366,928, rotations 67,032, a step 1764 with 76 distinct angles and 76 distinct words, certified 9.7773e-04 (formula 8.265e-04, words 1.513e-04), work 38,229,838 (63.7%), passed True; 98 s
+
+$ tune --grouping colours --order bm4
+lattice-evolution.heisenberg-6x6-36q-t0.4-eps1e-3 colours bm4, orders ['h1,h0,v0,v1,f', 'h0,h1,v0,v1,f', 'h0,v0,h1,v1,f', 'h0,v1,h1,v0,f', 'h0,f,h1,v0,v1']
+    middle=0: fewest steps 27
+    middle=1: fewest steps 26
+    middle=2: fewest steps 26
+    middle=3: fewest steps 26
+    middle=4: fewest steps 26
+    middle=3 steps=26: precision=7.971e-09 T=4640272 D=298324
+    middle=4 steps=26: precision=7.943e-09 T=4629248 D=271492
+  bm4 h0,f,h1,v0,v1: steps 26, precision 7.943e-09, factors 49, T 4,629,248, T-depth 271,492, rotations 54,756, a step 2106 with 451 distinct angles and 228 distinct words, certified 9.4984e-04 (formula 7.966e-04, words 1.532e-04), work 43,580,414 (72.6%), passed True; 134 s
+
+$ tune --grouping colours --order bm4 --perm 03412 03142 04312 01432 01342
+lattice-evolution.heisenberg-6x6-36q-t0.4-eps1e-3 colours bm4, orders ['h0,v1,f,h1,v0', 'h0,v1,h1,f,v0', 'h0,f,v1,h1,v0', 'h0,h1,f,v1,v0', 'h0,h1,v1,f,v0']
+    middle=0: fewest steps 25
+    middle=1: fewest steps 25
+    middle=2: fewest steps 25
+    middle=3: fewest steps 25
+    middle=4: fewest steps 25
+    middle=1 steps=25: precision=7.062e-09 T=4188200 D=258800
+    middle=0 steps=25: precision=6.801e-09 T=4202500 D=259800
+  bm4 h0,v1,h1,f,v0: steps 25, precision 7.062e-09, factors 49, T 4,188,200, T-depth 258,800, rotations 49,950, a step 1998 with 452 distinct angles and 228 distinct words, certified 9.7034e-04 (formula 8.312e-04, words 1.391e-04), work 42,081,446 (70.1%), passed True; 104 s
+
+$ chain
+chain | pauli-type | 4 | expansion 6 | rotations a step 2579 | work 26,259,618 | steps eps/2 15 | T estimate 3,195,993 | steps 0.98 eps 13
+chain | even-odd | 4 | expansion 6 | rotations a step 2870 | work 30,532,879 | steps eps/2 14 | T estimate 3,326,097 | steps 0.98 eps 12
+chain | pauli-type | bm4 | expansion 6 | rotations a step 3075 | work 32,574,478 | steps eps/2 9 | T estimate 2,246,276 | steps 0.98 eps 7
+chain | even-odd | bm4 | expansion 6 | rotations a step 3414 | work 37,924,677 | steps eps/2 8 | T estimate 2,215,252 | steps 0.98 eps 7

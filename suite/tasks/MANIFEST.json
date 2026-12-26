@@ -1,5 +1,5 @@
 {
- "suite_version": "0.7.0",
+ "suite_version": "0.10.0",
  "tasks": {
   "molecular-evolution.h2-4q-uncontrolled-t1.5-eps1e-3": {
    "sha256": "f92fff0ac1f98ac5977e61c97326c73f247dda60f65e82baf2e62d47a9d9ec5f",
@@ -201,6 +201,145 @@
    "t": 0.97,
    "epsilon": 0.001
   },
+  "molecular-evolution.beh2-stretched-10q-uncontrolled-t0.48-eps1e-3": {
+   "sha256": "1b2a56a2f8e3be54e2491fd84e955e51d6c5f10aa072d2f11c2fd396b4f874af",
+   "track": "molecular-evolution",
+   "role": "scored",
+   "target_qubits": 10,
+   "max_ancillas": 2,
+   "max_gates": 400000,
+   "max_dense_ops": [
+    4600,
+    1900,
+    730
+   ],
+   "num_terms": 156,
+   "t": 0.48,
+   "epsilon": 0.001,
+   "ground_state_energy": -15.38905693,
+   "identity_circuit_error": 1.4055683707,
+   "expm_vs_eigh_below": 1e-12
+  },
+  "lattice-evolution.heisenberg-6x6-36q-t0.4-eps1e-3": {
+   "sha256": "f1db014454fa0d8c44034b8a3e0793b2224739fec8c4e8e6655fc061b4992418",
+   "track": "lattice-evolution",
+   "role": "scored",
+   "target_qubits": 36,
+   "max_ancillas": 0,
+   "check": "bound",
+   "max_terms": 20000,
+   "max_work": 60000000,
+   "num_terms": 216,
+   "t": 0.4,
+   "epsilon": 0.001
+  },
+  "molecular-evolution.h4-chain-8q-uncontrolled-t0.62-eps1e-3-mixed": {
+   "sha256": "5b61240727c93d1ecb5f5c71ac1c4de07574bddef4e8d07aa9e39eb98e579e2c",
+   "track": "molecular-evolution",
+   "role": "scored",
+   "target_qubits": 8,
+   "max_ancillas": 4,
+   "max_gates": 400000,
+   "max_dense_ops": 5480,
+   "mixtures": true,
+   "mixed_variant_of": "molecular-evolution.h4-chain-8q-uncontrolled-t0.62-eps1e-3",
+   "num_terms": 185,
+   "t": 0.62,
+   "epsilon": 0.001,
+   "ground_state_energy": -2.16638745,
+   "identity_circuit_error": 1.4075921364,
+   "expm_vs_eigh_below": 1e-12
+  },
+  "lattice-evolution.heisenberg-chain-100q-t0.4-eps1e-3-mixed": {
+   "sha256": "ce1cb23ef8aa80eb0e2e77a8b7db5d58c67b44889340b0c6b97476d3310a10e7",
+   "track": "lattice-evolution",
+   "role": "scored",
+   "target_qubits": 100,
+   "max_ancillas": 0,
+   "check": "bound",
+   "max_terms": 20000,
+   "max_work": 60000000,
+   "mixtures": true,
+   "mixed_variant_of": "lattice-evolution.heisenberg-chain-100q-t0.4-eps1e-3",
+   "num_terms": 397,
+   "t": 0.4,
+   "epsilon": 0.001
+  },
+  "lattice-evolution.hubbard-chain-100q-t0.97-eps1e-3-mixed": {
+   "sha256": "ca76e40a449e28b60fbe04247fedc272c942e29261a3ed73ff61d6b662c0df78",
+   "track": "lattice-evolution",
+   "role": "scored",
+   "target_qubits": 100,
+   "max_ancillas": 0,
+   "check": "bound",
+   "max_terms": 20000,
+   "max_work": 60000000,
+   "mixtures": true,
+   "mixed_variant_of": "lattice-evolution.hubbard-chain-100q-t0.97-eps1e-3",
+   "num_terms": 347,
+   "t": 0.97,
+   "epsilon": 0.001
+  },
+  "lattice-evolution.heisenberg-ring-100q-t100-eps1e-3-mixed": {
+   "sha256": "821b2f9d5caf090d1167e3994277403bb3e773773355718e6ef082f339754da6",
+   "track": "lattice-evolution",
+   "role": "scored",
+   "target_qubits": 100,
+   "max_ancillas": 0,
+   "check": "bound",
+   "max_terms": 20000,
+   "max_work": 60000000,
+   "mixtures": true,
+   "mixed_variant_of": "lattice-evolution.heisenberg-ring-100q-t100-eps1e-3",
+   "num_terms": 400,
+   "t": 100,
+   "epsilon": 0.001
+  },
+  "lattice-evolution.tfim-10x10-100q-t0.4-eps1e-3-mixed": {
+   "sha256": "c63318b319a5cb3f383a390500ef16fa387672645526f0d67762de58f1cec838",
+   "track": "lattice-evolution",
+   "role": "scored",
+   "target_qubits": 100,
+   "max_ancillas": 0,
+   "check": "bound",
+   "max_terms": 20000,
+   "max_work": 60000000,
+   "mixtures": true,
+   "mixed_variant_of": "lattice-evolution.tfim-10x10-100q-t0.4-eps1e-3",
+   "num_terms": 280,
+   "t": 0.4,
+   "epsilon": 0.001
+  },
+  "lattice-evolution.hubbard-10x5-100q-t0.97-eps1e-3-mixed": {
+   "sha256": "b8c4678483597968e42adc931503d03e9221a81c71415fb88e76acba5b93687a",
+   "track": "lattice-evolution",
+   "role": "scored",
+   "target_qubits": 100,
+   "max_ancillas": 0,
+   "check": "bound",
+   "max_terms": 20000,
+   "max_work": 60000000,
+   "mixtures": true,
+   "mixed_variant_of": "lattice-evolution.hubbard-10x5-100q-t0.97-eps1e-3",
+   "num_terms": 491,
+   "t": 0.97,
+   "epsilon": 0.001
+  },
+  "lattice-evolution.schwinger-truncated-100q-t0.38-eps1e-3-mixed": {
+   "sha256": "ef4198c56bd63cca871ef56b9205bac7e0fba9aae63d28c2db14ef8944d9a74e",
+   "track": "lattice-evolution",
+   "role": "scored",
+   "target_qubits": 100,
+   "max_ancillas": 0,
+   "check": "bound",
+   "max_terms": 20000,
+   "max_work": 60000000,
+   "mixtures": true,
+   "mixed_variant_of": "lattice-evolution.schwinger-truncated-100q-t0.38-eps1e-3",
+   "num_terms": 540,
+   "t": 0.38,
+   "epsilon": 0.001
+  },
   "lattice-evolution.heisenberg-chain-4q-t0.4-eps1e-3": {
    "sha256": "83c343ffcf073bf0b7849d9389ea7ac2d50605e248e2b456ad1ff0445c1788e2",
    "track": "lattice-evolution",
@@ -398,7 +537,7 @@
    "expm_vs_eigh_below": 1e-11
   },
   "lattice-evolution.hubbard-chain-4q-u2-t0.97-eps1e-3": {
-   "sha256": "601a20c1351e426629d4d04e6b691422b923be8d681c72a289e87049c3e308a4",
+   "sha256": "8cc3da446f3d58ccf9ac46e6686ddb46172e5fe0c997375906a975c989420dd6",
    "track": "lattice-evolution",
    "role": "family",
    "target_qubits": 4,
@@ -413,7 +552,7 @@
    "expm_vs_eigh_below": 1e-11
   },
   "lattice-evolution.hubbard-chain-4q-u4-t0.97-eps1e-3": {
-   "sha256": "fc59d1bc84aea72b1c7e797123b68f62b6eefaee7e1470b0899f4befa61d8e10",
+   "sha256": "6ce4b24f48cf84f4f2c3c289be2626602edacf00dd218b1e99b582ed95851c86",
    "track": "lattice-evolution",
    "role": "family",
    "target_qubits": 4,
@@ -428,7 +567,7 @@
    "expm_vs_eigh_below": 1e-11
   },
   "lattice-evolution.hubbard-chain-4q-u6-t0.97-eps1e-3": {
-   "sha256": "9a546009c39129229da2465d8c8428790c3b40feec9dc212042baf23c89c9d7b",
+   "sha256": "a86b012b984bc56fefa150ab5281e785db57cf3cc4d8fc8353fd40b088fa4d3f",
    "track": "lattice-evolution",
    "role": "family",
    "target_qubits": 4,
@@ -443,7 +582,7 @@
    "expm_vs_eigh_below": 1e-11
   },
   "lattice-evolution.hubbard-chain-6q-u2-t0.97-eps1e-3": {
-   "sha256": "12811cfb118cab2875909a69209b74eebac63e79b20b75b31c2fd82c06e9ffa2",
+   "sha256": "fb4aa960df5ca60efcd58ca0316a283c5b5f2f5bbe96558a59cfdc44ffd47b00",
    "track": "lattice-evolution",
    "role": "family",
    "target_qubits": 6,
@@ -458,7 +597,7 @@
    "expm_vs_eigh_below": 1e-11
   },
   "lattice-evolution.hubbard-chain-6q-u4-t0.97-eps1e-3": {
-   "sha256": "d02567d65023a80aed33f483914bd44eb9987554d9d0efb178d3b775cc0be2c9",
+   "sha256": "323d78ba935538dd0e88409308d0ea2b0376e74feabbc7920f79ab3899e4eeb7",
    "track": "lattice-evolution",
    "role": "family",
    "target_qubits": 6,
@@ -473,7 +612,7 @@
    "expm_vs_eigh_below": 1e-11
   },
   "lattice-evolution.hubbard-chain-6q-u6-t0.97-eps1e-3": {
-   "sha256": "b1150a68fe5fb0a3264c32170817a23e017cf4dd625b7ed0d4d66b27e41cbb46",
+   "sha256": "3d7090a40a77710924b9b5d7d16b4195e1558c75ca4c330028f1b4687f91096c",
    "track": "lattice-evolution",
    "role": "family",
    "target_qubits": 6,
@@ -488,7 +627,7 @@
    "expm_vs_eigh_below": 1e-11
   },
   "lattice-evolution.hubbard-chain-8q-u2-t0.97-eps1e-3": {
-   "sha256": "8ebfc394f73c62c6f1689f227357d86e45d77e81d4747e19dc31a252d235408e",
+   "sha256": "0c6f854a32dd86f6b9d0874aa4e455cdc9f7fa802b8e2630bbd7b523bcfbb733",
    "track": "lattice-evolution",
    "role": "family",
    "target_qubits": 8,
@@ -503,7 +642,7 @@
    "expm_vs_eigh_below": 1e-11
   },
   "lattice-evolution.hubbard-chain-8q-u4-t0.97-eps1e-3": {
-   "sha256": "a9add14aa7aab399ffa17db9cb15fccafb035bc17c137efe0ca2d9d5cdf7ea13",
+   "sha256": "21ff488123925e508f2d7cb5523cf4d6d3548d04e56f27ac4f9814834092850a",
    "track": "lattice-evolution",
    "role": "family",
    "target_qubits": 8,
@@ -518,7 +657,7 @@
    "expm_vs_eigh_below": 1e-11
   },
   "lattice-evolution.hubbard-chain-8q-u6-t0.97-eps1e-3": {
-   "sha256": "d065242cdc32204ceeb807cec98cc84ae2509590368d1d81f2e1500a71cd4056",
+   "sha256": "784a72f039abc2ffcf917bfc4a34744bb330819e77e12611687bd838489c514b",
    "track": "lattice-evolution",
    "role": "family",
    "target_qubits": 8,
@@ -533,7 +672,7 @@
    "expm_vs_eigh_below": 1e-11
   },
   "lattice-evolution.hubbard-chain-10q-u2-t0.97-eps1e-3": {
-   "sha256": "6baf7957a221b31f03811c429d61e9feed09c1f4a0eda21796492bef54374a82",
+   "sha256": "40ed2c5a104ce7178b9d7a6d331a76a067f0dc4cd37f9cd8db6b5e423cffeaa6",
    "track": "lattice-evolution",
    "role": "family",
    "target_qubits": 10,
@@ -551,7 +690,7 @@
    "expm_vs_eigh_below": 1e-11
   },
   "lattice-evolution.hubbard-chain-10q-u4-t0.97-eps1e-3": {
-   "sha256": "bffc9809db768c001081bcde15a042d6a4d3d3b62375f03c7e09a0ee4e57e1bf",
+   "sha256": "3507f451e39221b0775d0fbe61699d6d038c25ecb5a1591517c7b8561e066724",
    "track": "lattice-evolution",
    "role": "family",
    "target_qubits": 10,
@@ -569,7 +708,7 @@
    "expm_vs_eigh_below": 1e-11
   },
   "lattice-evolution.hubbard-chain-10q-u6-t0.97-eps1e-3": {
-   "sha256": "2015f44a5c12326902c39b3e2a35c06f2db81fd0fc2c5519d87bb7c5846b945c",
+   "sha256": "ac083e3ed3afff1daa3209ac7f06fa13f0c7179b03c550d9b2e509c38697dbdc",
    "track": "lattice-evolution",
    "role": "family",
    "target_qubits": 10,

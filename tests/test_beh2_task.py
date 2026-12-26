@@ -1,8 +1,8 @@
 """BeH2 (4e, 5o) for fieldnotes/2026-12-26-beh2-10q-pilot.md: the Hamiltonian by a second route, and the saved figures.
 
 The matrix is rebuilt with the closed-form integrals of test_n2_hamiltonian.py, a self-consistent field of its own and
-determinants, without PySCF, OpenFermion or Pauli algebra. The terms themselves are not committed: the tests that need
-them build a circuit from the terms read back from that matrix.
+determinants, without PySCF, OpenFermion or Pauli algebra, and compared with the committed file of the task. The other
+tests build circuits from the terms read back from that matrix.
 """
 
 import json
@@ -114,6 +114,13 @@ def test_the_pinned_terms_are_the_rebuilt_matrix(rebuilt):
         pytest.skip("needs the output of `spikes/beh2_task.py molecule`")
     H = bt.mc.matrix_on(10, bt.load(), np.arange(1024))
     assert np.abs(H - rebuilt["H"]).max() < 1e-7
+
+
+def test_the_task_has_the_pinned_terms_and_they_are_the_rebuilt_matrix(rebuilt):
+    task, _ = bt.verify.load_task("molecular-evolution.beh2-stretched-10q-uncontrolled-t0.48-eps1e-3")
+    terms = [(p, c) for p, c in task["terms"]]
+    assert bt.terms_sha256(terms) == bt.TERMS_SHA256 and task["t"] == bt.T
+    assert np.abs(bt.mc.matrix_on(10, terms, np.arange(1024)) - rebuilt["H"]).max() < 1e-7
 
 
 def test_one_step_passes_and_another_formula_needs_two(terms, monkeypatch):

@@ -19,6 +19,11 @@ OpenFermion). For each task it
 
 and writes the task JSON files plus suite/tasks/MANIFEST.json, whose SHA-256 it
 records in suite.json as tasks_manifest_sha256.
+
+A task with "mixtures": true admits mixed-unitary synthesis (verify/mixtures.py).
+It is a variant of the task named by its "mixed_variant_of": the same model, size,
+control, time and caps, under its own id, which is that task's id with "-mixed"
+added, so that its entries rank on a frontier of their own.
 """
 
 import hashlib
@@ -181,6 +186,28 @@ def grid_bonds(rows, cols):
             if r + 1 < rows:
                 colours[2 + r % 2].append((q, q + cols))
     return [b for colour in colours for b in colour]
+
+
+def heisenberg_grid(rows, cols, J=1.0, fields=None):
+    """Heisenberg model with a site-dependent Z field on an open rows x cols lattice, in the Pauli couplings of heisenberg_1d.
+
+    H = J sum_<ab> (X_a X_b + Y_a Y_b + Z_a Z_b) + sum_a h_a Z_a. The bonds come first, in the colours of grid_bonds, each
+    as XX, YY and ZZ, then the field in qubit order.
+    """
+    n = rows * cols
+    if len(fields) != n:
+        raise ValueError("one field value per site")
+    terms = []
+    for a, b in grid_bonds(rows, cols):
+        for op in ("X", "Y", "Z"):
+            chars = ["I"] * n
+            chars[a] = chars[b] = op
+            terms.append(("".join(chars), J))
+    for q in range(n):
+        chars = ["I"] * n
+        chars[q] = "Z"
+        terms.append(("".join(chars), fields[q]))
+    return terms
 
 
 def tfim_grid(rows, cols, J=1.0, g=3.0):
@@ -469,6 +496,12 @@ def _honeycomb_50(task):
     return hubbard_honeycomb(10, 5, t_hop=1.0, U=HUBBARD_HONEYCOMB_U)
 
 
+def _heisenberg_6x6(task):
+    if task["system_qubits"] != 36:
+        raise ValueError("heisenberg_grid is the 6 x 6 lattice")
+    return heisenberg_grid(6, 6, J=1.0, fields=task["field"])
+
+
 def _schwinger_50(task):
     if task["system_qubits"] != 100:
         raise ValueError("schwinger_truncated is the 50-site lattice")
@@ -479,6 +512,7 @@ BOUND_BUILDERS = {
     "heisenberg_chain": lambda task: heisenberg_1d(task["system_qubits"], J=1.0, fields=task["field"]),
     "hubbard_chain": lambda task: FAMILY_BUILDERS["hubbard_chain"]({"size": task["system_qubits"]}),
     "heisenberg_ring": lambda task: heisenberg_ring(task["system_qubits"], J=1.0, fields=task["field"]),
+    "heisenberg_grid": _heisenberg_6x6,
     "tfim_grid": _tfim_10x10,
     "hubbard_grid": _hubbard_10x5,
     "hubbard_honeycomb": _honeycomb_50,
@@ -498,7 +532,8 @@ def family_tasks(family):
                **{k: m[k] for k in ("max_ancillas", "max_gates", "max_dense_ops")}, "member": m}
 
 
-MOLECULAR_MODELS = {"h4_chain_sto3g_jw", "lih_sto3g_fc_2e4o_jw", "n2_stretched_sto3g_6e6o_jw_tapered"}
+MOLECULAR_MODELS = {"h4_chain_sto3g_jw", "lih_sto3g_fc_2e4o_jw", "n2_stretched_sto3g_6e6o_jw_tapered",
+                    "beh2_stretched_sto3g_fc_4e5o_jw"}
 
 BUILDERS = {
     "h2_sto3g_jw": lambda: h2_sto3g_jw(),
@@ -515,6 +550,7 @@ GROUND_SECTOR = {
     "h4_chain_sto3g_jw": (4, 0),
     "lih_sto3g_fc_2e4o_jw": (2, 0),
     "n2_stretched_sto3g_6e6o_jw_tapered": (6, 0),
+    "beh2_stretched_sto3g_fc_4e5o_jw": (4, 0),
     "hubbard_2x2_jw": (4, 0),  # half filling
     "hubbard_1x4_jw": (4, 0),  # half filling
     "heisenberg_10q_obc_disordered": None,
@@ -585,6 +621,24 @@ def sha256_text(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def mixed_fields(task, suite):
+    """{"mixtures": true, "mixed_variant_of": <id>} for a task that admits mixtures, after checking it; else {}."""
+    if not task.get("mixtures"):
+        if "mixed_variant_of" in task:
+            raise RuntimeError(f"{task['id']}: mixed_variant_of is for a task with mixtures")
+        return {}
+    if task["mixtures"] is not True:
+        raise RuntimeError(f"{task['id']}: mixtures must be true or absent")
+    parent = next((t for t in suite["tasks"] if t["id"] == task.get("mixed_variant_of")), None)
+    if parent is None or parent.get("mixtures") or task["id"] != parent["id"] + "-mixed":
+        raise RuntimeError(f"{task['id']}: a task with mixtures is a variant of a task without, and its id is that "
+                           "task's id with -mixed added")
+    same = ("track", "model", "system_qubits", "controlled", "t", "check", "max_ancillas", "field")
+    if any(task.get(k) != parent.get(k) for k in same) or task.get("gate_set", "clifford+t") != "clifford+t":
+        raise RuntimeError(f"{task['id']}: differs from {parent['id']} in more than its mixtures and caps")
+    return {"mixtures": True, "mixed_variant_of": parent["id"]}
+
+
 def write_bound_task(task, suite, out_dir, manifest):
     """A task checked by a provable bound (verify/certified.py). It is too large for any matrix, so the file holds
     the terms and the caps, and none of the figures that need the spectrum."""
@@ -599,6 +653,7 @@ def write_bound_task(task, suite, out_dir, manifest):
         "description": task["description"], "scenario": task.get("scenario"), "model": task["model"],
         "hamiltonian_source": None, "system_qubits": n, "controlled": False, "target_qubits": n,
         "check": "bound", "max_ancillas": 0, "max_terms": task["max_terms"], "max_work": task["max_work"],
+        **mixed_fields(task, suite),
         "t": t, "epsilon": suite["epsilon"],
         "lambda1_t": round(sum(abs(c) for p, c in terms if set(p) != {"I"}) * t, DERIVED_DECIMALS),
         "terms": [[p, c] for p, c in terms],
@@ -608,7 +663,7 @@ def write_bound_task(task, suite, out_dir, manifest):
     manifest["tasks"][tid] = {
         "sha256": sha256_text(text), "track": task["track"], "role": task["role"], "target_qubits": n,
         "max_ancillas": 0, "check": "bound", "max_terms": task["max_terms"], "max_work": task["max_work"],
-        "num_terms": len(terms), "t": t, "epsilon": suite["epsilon"],
+        **mixed_fields(task, suite), "num_terms": len(terms), "t": t, "epsilon": suite["epsilon"],
     }
     print(f"{tid}: n_tgt={n} terms={len(terms):3d} checked by a bound")
 
@@ -688,6 +743,7 @@ def main():
             "max_ancillas": task["max_ancillas"],
             "max_gates": task["max_gates"],
             "max_dense_ops": task["max_dense_ops"],
+            **mixed_fields(task, suite),
             "t": t,
             "epsilon": eps,
             **({"gate_set": task["gate_set"]} if "gate_set" in task else {}),
@@ -709,6 +765,7 @@ def main():
             "max_ancillas": task["max_ancillas"],
             "max_gates": task["max_gates"],
             "max_dense_ops": task["max_dense_ops"],
+            **mixed_fields(task, suite),
             "num_terms": len(terms),
             "t": t,
             "epsilon": eps,

@@ -1,0 +1,68 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.9.0",
+ "track_id": "lattice-evolution",
+ "task_ids": [
+  "lattice-evolution.hubbard-10x5-100q-t0.97-eps1e-3-mixed@0.9.0"
+ ],
+ "submission_id": "baseline-hubbard-10x5-100q-suzuki4-certified-mixed",
+ "authors": [
+  "@mathysrennela"
+ ],
+ "baseline": true,
+ "method": {
+  "name": "fourth-order Suzuki + gridsynth (Ross-Selinger), certified by a commutator bound; each rotation a mixture of gridsynth words, drawn afresh on every use",
+  "tags": [
+   "commuting-groups",
+   "higher-order-product",
+   "mixed-unitary"
+  ]
+ },
+ "recipe": {
+  "script": "baselines/baselines.py",
+  "mixed_from": "baseline-hubbard-10x5-100q-suzuki4-certified",
+  "source_recipe": {
+   "check": "bound",
+   "order": 4,
+   "grouping": "hopping-colours",
+   "middle": 0,
+   "steps": 53,
+   "rotation_precision": 1.559524927252596e-09,
+   "pygridsynth": "2.0.0",
+   "max_error_over_epsilon": 0.98
+  },
+  "generator": "baselines/mixed_words.py",
+  "generator_settings": {
+   "den": 1099511627776,
+   "eta_factors": [
+    2.0,
+    1.4,
+    1.0,
+    0.7
+   ],
+   "more_factors": [
+    0.5,
+    0.35
+   ],
+   "offsets": [
+    -1,
+    0,
+    1
+   ]
+  },
+  "pygridsynth": "2.0.0",
+  "scipy": "1.17.1",
+  "max_error_over_epsilon": 0.98,
+  "mixture_budget": "word_error + word_slack of the word it replaces"
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "sha256": "25e1141f5e08bcc69bb449b61c7f99c017c112cbba583e5b453e5d495d4ca9fe"
+ },
+ "provenance": {
+  "source_repository": "https://github.com/unitaryfoundation/synthesis-challenge",
+  "source_revision": "a8975200e28963e7a4d6ce06209c58bf16e2ca61"
+ }
+}

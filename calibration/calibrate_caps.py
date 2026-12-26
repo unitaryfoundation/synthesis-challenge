@@ -39,6 +39,12 @@ formula over the task's own terms, expanded to the highest order, until it
 reaches the draft cap, and times that. It reports the work a second buys and
 the cap that fits --bound-budget with 20% to spare.
 
+A task with "mixtures": true adds the work of its mixtures (verify/mixtures.py): the 2x2 product of every letter of
+every element, and per mixture its polar factor and its delta. On a simulated task every letter counts towards the
+gate cap and every mixture sits in a dense op, so the worst case adds the gate cap times the cost of a letter and
+the dense-op cap times the cost of a mixture. On a task checked by a bound the letters are limited only by the size
+cap of the file, one byte a letter at most, and the worst case adds that many letters.
+
     python calibration/calibrate_caps.py [--budget 60] [--family-budget 480] [--only TEXT] [--out caps.json]
 """
 
@@ -55,6 +61,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "verify"))
 import certified  # noqa: E402
+import mixtures  # noqa: E402
 import verify  # noqa: E402
 
 HERE = pathlib.Path(__file__).parent.resolve()
@@ -168,6 +175,28 @@ def bound_seconds(task):
     return time.perf_counter() - start, min(work.done, task["max_work"])
 
 
+def mixture_costs(n_mixtures=200, elements=4, length=250):
+    """(seconds per letter, seconds per mixture) of the mixtures' part of a check: the letters' 2x2 products, then the
+    polar factor and delta of each mixture, measured on mixtures of `elements` random words of `length` letters."""
+    rng = np.random.default_rng(366)
+    mixes = [mixtures.from_pairs([[int(rng.integers(1, 2 ** 40)), "".join(rng.choice(list("HSTt"), size=length))]
+                                  for _ in range(elements)]) for _ in range(n_mixtures)]
+    start = time.perf_counter()
+    for m in mixes:
+        for _, w in m:
+            mixtures.matrix(w)
+    letters = time.perf_counter() - start
+    start = time.perf_counter()
+    for m in mixes:
+        W = verify.mixture_polar(m)
+        mixtures.delta(tuple(complex(x) for x in W.ravel()), m)
+        mixtures.slack(m)
+    whole = time.perf_counter() - start
+    per_letter = letters / (n_mixtures * elements * length)
+    # The polar factor and delta compute every element's matrix again, so the rest is what a mixture adds on its own.
+    return per_letter, max(whole - 2 * letters, 0.0) / n_mixtures
+
+
 def runner_details(environ=None):
     """Where this run happened, read from the environment GitHub Actions sets."""
     env = os.environ if environ is None else environ
@@ -202,6 +231,7 @@ def main(argv=None):
 
     suite = verify.load_suite()
     rows, totals, bound_rows = [], {}, []
+    per_letter, per_mixture = mixture_costs() if any(t.get("mixtures") for t in suite["tasks"]) else (0.0, 0.0)
     families = {m["task_id"]: f["id"] for f in suite.get("families", []) for m in f["members"]}
     for tid in [*(t["id"] for t in suite["tasks"]), *families]:
         if args.only not in tid:
@@ -209,11 +239,16 @@ def main(argv=None):
         task, _ = verify.load_task(tid)
         if task.get("check") == "bound":
             seconds, units = bound_seconds(task)
-            fits = int(0.8 * args.bound_budget * units / seconds)
+            # The mixtures' letters, at most one a byte of the largest file, each read twice (matrix, then delta).
+            extra = 3 * per_letter * verify.MAX_CIRCUIT_BYTES if task.get("mixtures") else 0.0
+            fits = int(0.8 * (args.bound_budget - extra) * units / seconds)
             bound_rows.append({"task": tid, "draft_work_cap": task["max_work"], "work_done": units,
-                               "seconds_at_draft_cap": round(seconds, 1),
+                               "seconds_at_draft_cap": round(seconds + extra, 1),
+                               **({"mixture_seconds_at_size_cap": round(extra, 1)} if task.get("mixtures") else {}),
                                "work_units_per_second": round(units / seconds),
-                               "work_cap_within_budget": fits, "draft_work_cap_fits": seconds <= args.bound_budget})
+                               "work_cap_within_budget": fits,
+                               "draft_work_cap_fits": seconds + extra <= args.bound_budget})
+            seconds += extra
             print(f"{tid}: bound stopped at {units} units of work after {seconds:.1f} s | "
                   f"{units / seconds:.0f} units/s | cap within {args.bound_budget:g} s, with 20% to spare: {fits} "
                   f"(draft {task['max_work']}: {'fits' if seconds <= args.bound_budget else 'DOES NOT FIT'})", flush=True)
@@ -235,8 +270,10 @@ def main(argv=None):
             per_dense = max(t_dense - 2 * args.dense_sample * per_mono, 0.0) / args.dense_sample
             spare = args.budget - t_base
             gate_cap_alone = gate_cap_without_dense_cap(spare, per_dense, per_mono, n)
-            dense_cap = int((spare - task["max_gates"] * per_mono) / per_dense)
-            seconds = t_base + task["max_gates"] * per_mono + draft * per_dense
+            # A mixture's letters each count towards the gate cap, and each mixture sits in a dense op.
+            mix_letter, mix_each = (3 * per_letter, per_mixture) if task.get("mixtures") else (0.0, 0.0)
+            dense_cap = int((spare - task["max_gates"] * (per_mono + mix_letter)) / (per_dense + mix_each))
+            seconds = t_base + task["max_gates"] * (per_mono + mix_letter) + draft * (per_dense + mix_each)
             worst = max(worst, seconds)
             rows.append({
                 "task": task["id"], "family": families.get(tid), "ancillas": n_anc, "total_qubits": n,
@@ -248,6 +285,8 @@ def main(argv=None):
                 "dense_op_cap_with_draft_gate_cap": dense_cap,
                 "draft_dense_op_cap": draft,
                 "draft_dense_op_cap_fits": draft <= dense_cap,
+                **({"per_mixture_letter_us": round(3 * per_letter * 1e6, 3), "per_mixture_ms": round(per_mixture * 1e3, 3)}
+                   if task.get("mixtures") else {}),
                 "worst_case_s_at_draft_caps": round(seconds, 1),
             })
             print(f"{task['id']}: {n} qubits | error computation (worst) {t_base:.2f} s | "
