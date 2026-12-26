@@ -124,7 +124,7 @@ Against the thresholds, taking the lower T-count of the two tools as fixed in ad
 
 ## Second round: verdict
 
-**For the family time t = 0.027: the committed rule says go on P1, and the result does not support promoting it.** C1 to C4 hold together on P1, so by the verdict rule fixed above this is a go for the family time. But C3 was written for Suzuki formulas, and the cheapest circuit of each family on P1 is one step of O4. A task at this time would have its frontier set by a one-step circuit, which is the degenerate case the issue, the merged note and the brief of this pilot all wanted to rule out. P2 has 3 steps for every cheapest circuit and fails C1 at 18.5%.
+**For the family time t = 0.027: the committed rule says go on P1, and the result does not support promoting it.** C1 to C4 hold together on P1, so by the verdict rule fixed above this is a go for the family time. But C3 was written for Suzuki formulas, and the cheapest circuit of each family on P1 is one step of O4. A task at this time would have its frontier set by a one-step circuit, which is the degenerate case the issue and the merged note both want to rule out. P2 has 3 steps for every cheapest circuit and fails C1 at 18.5%.
 
 **Not decided:** whether a longer family time is a go. Nothing was tuned beyond t = 0.027 on P1 and P2, and a time other than the spectral rule's is a maintainer's decision.
 
