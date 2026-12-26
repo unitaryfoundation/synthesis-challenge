@@ -1,6 +1,7 @@
 Output of spikes/honeycomb_hubbard.py, as printed, for fieldnotes/2026-12-25-honeycomb-hubbard-100q-pilot.md.
 Run on 2026-12-25 on a shared laptop with a load average of 7 to 36, in the order below; the census was
-printed again afterwards. Work units, steps and T-counts are exact; seconds are only relative.
+printed again afterwards, and the last two commands were run on 2026-12-26 at a load average of 4 to 8.
+Work units, steps and T-counts are exact; seconds are only relative.
 Each command is prefixed by: uv run --frozen --group dev python spikes/honeycomb_hubbard.py
 
 $ census
