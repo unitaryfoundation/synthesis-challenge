@@ -1,10 +1,11 @@
 {
- "version": "0.4.0",
+ "version": "0.5.0",
  "compatible_versions": [
   "0.1.0-draft",
   "0.1.0",
   "0.2.0",
-  "0.3.0"
+  "0.3.0",
+  "0.4.0"
  ],
  "status": "frozen",
  "gate_set": [
@@ -427,10 +428,44 @@
    "description": "Transverse-field Ising model on an open 10 x 10 lattice, H = -J sum ZZ - g sum X with J = 1 and g = 3, site (r, c) on qubit 10r + c. The 180 ZZ couplings are listed in four colours of disjoint bonds, then the 100 X fields. Uncontrolled e^{-iHt}. Checked by a provable error bound, not by simulation. This is the problem class costed by Beverland et al. (arXiv:2211.07629), not their instance: the paper does not state J, g, t or the boundary, and its error budget is a failure probability that leaves out the Trotter error, so no figure here compares with theirs. Every rotation of a factor has one angle, so word reuse is trivial: the task ranks the formula, the step count and the precision.",
    "scenario": "A two-dimensional lattice at 100 qubits, the problem class of published fault-tolerant estimates for quantum dynamics, near the critical field g = 3 and at the evolution time of the 100-qubit Heisenberg chain. An entry is a product formula with one Clifford+T word per rotation, and its error is certified by a commutator bound.",
    "suite_version": "0.4.0"
+  },
+  {
+   "id": "lattice-evolution.hubbard-10x5-100q-t0.97-eps1e-3",
+   "track": "lattice-evolution",
+   "role": "scored",
+   "model": "hubbard_grid",
+   "system_qubits": 100,
+   "controlled": false,
+   "check": "bound",
+   "max_ancillas": 0,
+   "max_terms": 20000,
+   "max_work": 60000000,
+   "caps_status": "not measured on this task's own terms: the cap of the two 0.2.0 tasks checked by a bound, which calibrate-caps run 51347543134 on the pinned ubuntu-24.04 runner (image 20261129.29) found the bound to reach in about 42 s, against a budget of 300 s",
+   "t": 0.97,
+   "description": "Fermi-Hubbard model on an open 10 x 5 lattice of sites (t_hop = 1, U = 4), on-site term U n_up n_down, Jordan-Wigner in row-major site order with the two spins of a site next to each other: site (r, c) = 5r + c is on qubits 2(5r + c), spin up, and 2(5r + c) + 1, spin down. The 340 hopping terms are listed in four colours of disjoint bonds (between columns from an even column, from an odd column, then between rows from an even row, from an odd row), then the identity and the 150 on-site terms. A hop between rows carries a Jordan-Wigner string of 9 Z. Uncontrolled e^{-iHt}. Checked by a provable error bound, not by simulation.",
+   "scenario": "The board's first two-dimensional fermionic lattice, at 100 qubits, with U / t_hop = 4, the lower edge of the range 4 < U/tau < 12 that Campbell (arXiv:2012.09238) names as hard, and at the evolution time of the 100-qubit Hubbard chain. An entry is a product formula with one Clifford+T word per rotation, and its error is certified by a commutator bound.",
+   "suite_version": "0.5.0"
+  },
+  {
+   "id": "lattice-evolution.schwinger-truncated-100q-t0.38-eps1e-3",
+   "track": "lattice-evolution",
+   "role": "scored",
+   "model": "schwinger_truncated",
+   "system_qubits": 100,
+   "controlled": false,
+   "check": "bound",
+   "max_ancillas": 0,
+   "max_terms": 20000,
+   "max_work": 60000000,
+   "caps_status": "not measured on this task's own terms: the cap of the two 0.2.0 tasks checked by a bound, which calibrate-caps run 51347543134 on the pinned ubuntu-24.04 runner (image 20261129.29) found the bound to reach in about 42 s, against a budget of 300 s",
+   "t": 0.38,
+   "description": "Staggered Schwinger model on 50 spatial sites (100 qubits, open ends, m = 0.5, g = 0.3, no background field), Jordan-Wigner, with the CP-symmetric electric interaction of the zero-charge sector truncated beyond one spatial site (Farrell et al., arXiv:2401.08044, Eq. 6), identity dropped. The 540 terms are the 198 hops (1/4)(XX + YY), those from an even qubit then those from an odd one, then the 100 Z terms, then the 242 ZZ terms, of range at most 3, in colours of disjoint pairs. Uncontrolled e^{-iHt}. Checked by a provable error bound, not by simulation.",
+   "scenario": "The Hamiltonian that Farrell et al. evolve on 112 qubits, here on 100 and at t = 0.38, the spectral rule on the 10-qubit member of the same model (5 spatial sites, the odd-L form of their appendix), shorter than the paper's first time of 1. The truncation is part of the task. It was derived for the zero-charge sector, but the operator is certified on the full space. No fault-tolerant count is published for this model. An entry is a product formula with one Clifford+T word per rotation, and its error is certified by a commutator bound.",
+   "suite_version": "0.5.0"
   }
  ],
  "dense_op_caps_status": "set at the v0.1 freeze from calibrate_caps.py on the pinned ubuntu-24.04 runner (image 20261129.29.1, calibrate-caps run 50767059930): with the 400000-gate cap, a worst-case circuit at full width verifies within 60 s; each cap is about 20% below the measured value and rounded down",
- "tasks_manifest_sha256": "0e6fe4cd24a5a56a0b928a1937c84cfb301fc32bbac80f83d676e30db5d8ed00",
+ "tasks_manifest_sha256": "6ab5933a4798298753d3aa02f1cfefb7468343fe4aac90f0d5477c940ad1505f",
  "baselines": [
   "baseline-h2-4q-commuting-groups",
   "baseline-h2-4q-parity-ancillas",
@@ -449,6 +484,7 @@
   "baseline-heisenberg-chain-suzuki4-pauli-type",
   "baseline-heisenberg-ring-100q-suzuki4-11216-steps-certified",
   "baseline-heisenberg-ring-100q-suzuki4-certified",
+  "baseline-hubbard-10x5-100q-suzuki4-certified",
   "baseline-hubbard-1x4-8q-ancilla-fanout",
   "baseline-hubbard-1x4-8q-commuting-groups",
   "baseline-hubbard-1x4-8q-term-ordered",
@@ -468,6 +504,8 @@
   "baseline-n2-stretched-10q-layered-1-ancilla",
   "baseline-n2-stretched-10q-layered-pairs",
   "baseline-n2-stretched-10q-layered-pairs-1-ancilla",
+  "baseline-schwinger-truncated-100q-bm4-certified",
+  "baseline-schwinger-truncated-100q-suzuki4-certified",
   "baseline-tfim-10x10-100q-suzuki4-certified"
  ],
  "baselines_status": "the only submission ids that are baselines; a submission's \"baseline\" flag must agree with this list",

@@ -52,6 +52,8 @@ MODEL_NAME = {
     "hubbard_chain": "Hubbard chain",
     "heisenberg_ring": "Heisenberg ring",
     "tfim_grid": "Ising lattice 10x10",
+    "hubbard_grid": "Hubbard lattice 10x5",
+    "schwinger_truncated": "Schwinger model",
 }
 
 
@@ -521,7 +523,8 @@ def participate_block():
                     for t, d, a in PARTICIPATE)
     return ("<p class=goal>A good entry runs the same simulation of a molecule or a material as the others, just as "
             "accurately, with fewer T gates: the operations expected to take most of the time and hardware on an "
-            "error-corrected quantum computer.</p>"
+            "error-corrected quantum computer. New to the subject? <a href='background.html'>The background</a> explains "
+            "the problem and its terms in five minutes.</p>"
             f"<section class=participate><h2>Participate</h2><ol class=steps>{items}</ol>"
             "<p>Questions: <a href='faq.html'>FAQ</a> &middot; <a href='rules.html'>rules</a> &middot; "
             "<a href='rules.html#glossary'>glossary</a>.</p></section>")
@@ -1267,8 +1270,8 @@ def rules_page(board):
     P.append(f"<h2 id=significant-record>Significant record</h2><p>Board-advancing at merge, and against a point of its significance "
              f"frontier that uses no more ancillas than it does, it cuts T-count by at least {bar} while T-depth "
              f"rises by at most {bar}, or cuts T-depth by at least {bar} while T-count rises by at most {bar}. "
-             "The significance frontier is the baselines plus the significant records merged before the entry, "
-             "judged in merge order. Using fewer ancillas alone is not significant. "
+             "The significance frontier is the baselines and the significant records merged before the entry, "
+             "judged in merge order, so a baseline merged later never re-judges it. Using fewer ancillas alone is not significant. "
              f"The bar is {esc(suite.get('significance_bar_status', ''))}.</p>")
     if board["families"]:
         P.append("<h2>Families</h2><p>A family entry has one circuit per member and is valid only if all are. Its "

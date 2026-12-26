@@ -1,0 +1,41 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.5.0",
+ "track_id": "lattice-evolution",
+ "task_ids": [
+  "lattice-evolution.schwinger-truncated-100q-t0.38-eps1e-3@0.5.0"
+ ],
+ "submission_id": "baseline-schwinger-truncated-100q-suzuki4-certified",
+ "authors": [
+  "@mathysrennela"
+ ],
+ "baseline": true,
+ "method": {
+  "name": "fourth-order Suzuki + gridsynth (Ross-Selinger), certified by a commutator bound",
+  "tags": [
+   "commuting-groups",
+   "higher-order-product"
+  ]
+ },
+ "recipe": {
+  "script": "baselines/baselines.py",
+  "check": "bound",
+  "order": 4,
+  "grouping": "even-odd-diagonal",
+  "middle": 1,
+  "steps": 9,
+  "rotation_precision": 1.9429847846542965e-08,
+  "pygridsynth": "2.0.0",
+  "max_error_over_epsilon": 0.98
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "sha256": "9b5cb2d123dd273af61fb5a5279f6b2f37e309e9c6eed4f37f75f3f72eee2331"
+ },
+ "provenance": {
+  "source_repository": "https://github.com/unitaryfoundation/synthesis-challenge",
+  "source_revision": "70a01c4669539731817029a1aec67be19aace36f"
+ }
+}

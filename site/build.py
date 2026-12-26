@@ -18,6 +18,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import site_assets  # noqa: E402
+import site_background  # noqa: E402
 import site_exports  # noqa: E402
 import site_fonts  # noqa: E402
 import site_og_image  # noqa: E402
@@ -51,6 +52,7 @@ def build(out, root=ROOT, *, cache_dir=None, jobs=None, fonts=False):
     (out / site_render.OG_IMAGE_PATH).write_bytes(card)
     site_render.OG_IMAGE_VERSION = hashlib.sha256(card).hexdigest()[:12]
     write(out, "index.html", site_pages.home_page(board), pages)
+    write(out, "background.html", site_background.background_page(board), pages)
     write(out, "rules.html", site_pages.rules_page(board), pages)
     write(out, "changes.html", site_pages.changes_page(board), pages)
     write(out, "significant-records.html", site_pages.significant_records_page(board), pages)
