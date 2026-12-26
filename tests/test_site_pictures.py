@@ -2,6 +2,7 @@
 
 import html
 import inspect
+import itertools
 import json
 import math
 import re
@@ -26,6 +27,9 @@ HUBBARD_1X4 = "lattice-evolution.hubbard-1x4-8q-controlled-t0.28-eps1e-3"
 PICTURED = {i: t for i, t in TASKS.items() if t.get("model") in site_pictures.PICTURES}
 MOLECULES = {i: t for i, t in PICTURED.items() if isinstance(site_pictures.PICTURES[t["model"]], site_pictures.Molecule)}
 LATTICES = {i: t for i, t in PICTURED.items() if i not in MOLECULES}
+GRAPHED = {i: t for i, t in TASKS.items() if isinstance(site_pictures.spec(t), site_pictures.Graph)}
+MEMBERS = {m["task_id"]: m["task"] for f in FAMILIES.values() for m in f["members"]}
+DRAWN = {**TASKS, **{i: t for i, t in MEMBERS.items() if site_pictures.spec(t) is not None}}  # every task and member
 
 
 @pytest.fixture(scope="module")
@@ -58,11 +62,15 @@ def _numbered(svg):
     return {int(n): "on" in cls for cls, n in re.findall(r'<text class="?(qn(?: on)?)"? [^>]*>(\d+)</text>', svg)}
 
 
-def test_the_required_tasks_have_a_picture_and_the_large_ones_do_not():
-    assert {LIH, HUBBARD_2X2} <= set(PICTURED)
-    for i, task in TASKS.items():
-        if task.get("check") == "bound" or task["model"].startswith(("heisenberg", "tfim")):
-            assert site_pictures.figure(task) == "" and site_pictures.thumbnail(task) == "", i
+def test_every_task_and_family_has_a_picture():
+    """The pages are alike: every task, family and family member has a drawing and a thumbnail."""
+    assert {LIH, HUBBARD_2X2} <= set(PICTURED) and set(PICTURED) | set(GRAPHED) == set(TASKS)
+    for i, task in DRAWN.items():
+        assert site_pictures.figure(task).startswith("<figure class=picture>") and site_pictures.thumbnail(task), i
+    assert set(MEMBERS) <= set(DRAWN)
+    for i, family in FAMILIES.items():
+        assert site_pictures.family_figure(family).startswith("<figure class=picture>"), i
+        assert site_pictures.family_thumbnail(family) == site_pictures.thumbnail(site_pictures.family_member(family)["task"])
     assert site_pictures.figure({"terms": []}) == "" and site_pictures.thumbnail({"model": "unknown"}) == ""
     assert set(site_pictures.PICTURES) <= set(site_problems.PROBLEMS)
 
@@ -289,7 +297,7 @@ def test_the_strengths_on_a_lattice_are_read_from_the_pauli_terms():
 # ---- Every drawing, and where the pages put it ----
 
 def test_every_drawing_has_a_text_alternative_and_takes_its_colours_from_the_stylesheet():
-    for i, task in PICTURED.items():
+    for i, task in DRAWN.items():
         full, small = site_pictures.figure(task), site_pictures.thumbnail(task)
         assert full.startswith("<figure class=picture><svg") and full.endswith("</figcaption></figure>"), i
         assert len(_drawings(full)) == (2 if i in MOLECULES else 1) and len(_drawings(small)) == 1 and small.startswith("<svg"), i
@@ -305,10 +313,10 @@ def test_every_drawing_has_a_text_alternative_and_takes_its_colours_from_the_sty
         assert "pic thumb" in small and _label(small) and "<text class=qn" not in small
         assert len(_label(small)) < 120, i
     css = site_assets.SYNTH_CSS
-    drawn = "".join(site_pictures.figure(t) + site_pictures.thumbnail(t) for t in PICTURED.values())
+    drawn = "".join(site_pictures.figure(t) + site_pictures.thumbnail(t) for t in DRAWN.values())
     used = {name for quoted, bare in re.findall(r'class=(?:"([^"]+)"|([\w-]+))', drawn) for name in (quoted or bare).split()}
-    assert {"pic", "thumb", "q", "on", "bond", "site", "atom", "level", "el-Li"} <= used
-    for name in used - {"molecule", "orbitals", "lattice"}:  # these three only name the kind of drawing
+    assert {"pic", "thumb", "q", "on", "bond", "site", "atom", "level", "el-Li", "link", "c0", "c3", "dot", "field", "bar"} <= used
+    for name in used - {"molecule", "orbitals", "lattice", "graph"}:  # these only name the kind of drawing
         assert f".{name}" in css, name
     # Every colour of a drawing is one of the site's variables, but for the white figure on a filled qubit.
     colours = re.findall(r"\.pic[^{]*\{[^}]*?(?:fill|stroke|color):([^;}]+)", css)
@@ -319,7 +327,7 @@ def test_a_picture_holds_no_figure_of_the_board(board):
     """A picture is made from the task alone, so no entry can change it, and it names no cost."""
     assert list(inspect.signature(site_pictures.figure).parameters) == ["task"]
     assert list(inspect.signature(site_pictures.thumbnail).parameters) == ["task"]
-    for i, task in PICTURED.items():
+    for i, task in TASKS.items():
         figure = site_pictures.figure(task)
         assert figure in site_pages.task_page(board, i)
         assert not re.search(r"T-count|T-depth|ancilla|gate", figure), i
@@ -332,16 +340,13 @@ def test_a_model_without_a_text_has_no_picture(monkeypatch):
 
 
 def test_the_task_page_shows_the_picture_above_the_facts(board):
-    for i in TASKS:
-        page = site_pages.task_page(board, i)
+    pages = [site_pages.task_page(board, i) for i in TASKS] + [site_pages.family_page(board, i) for i in FAMILIES]
+    for page in pages:
         block = page.split("<section class=problem>")[1].split("</section>")[0]
-        if i in PICTURED:
-            assert block.count("<figure class=picture>") == 1
-            assert block.index("<h2 id=problem>") < block.index("<figure class=picture>") < block.index("<dl class=facts>")
-        else:
-            assert "class=picture" not in page and "class=\"pic" not in page
-    for fid in FAMILIES:
-        assert "class=\"pic" not in site_pages.family_page(board, fid)
+        assert block.count("<figure class=picture>") == 1
+        assert block.index("<h2 id=problem>") < block.index("<figure class=picture>") < block.index("<dl class=facts>")
+    for fid, family in FAMILIES.items():
+        assert site_pictures.family_figure(family) in site_pages.family_page(board, fid)
 
 
 def test_a_page_without_a_picture_is_unchanged(board, monkeypatch):
@@ -354,25 +359,153 @@ def test_a_page_without_a_picture_is_unchanged(board, monkeypatch):
     with_pictures = {i: site_pages.task_page(board, i) for i in TASKS}
     home = site_pages.home_page(board)
     monkeypatch.setattr(site_pictures, "PICTURES", {})
+    monkeypatch.setattr(site_pictures, "GRAPHS", ())
     bare = site_pages.home_page(board)
     assert "<svg class=\"pic" not in bare and "class=picture" not in bare
     for i, task in TASKS.items():
         page = site_pages.task_page(board, i)
         assert "class=\"pic" not in page
-        assert (page == with_pictures[i]) == (i not in PICTURED), i
+        assert page != with_pictures[i], i
     monkeypatch.undo()
     assert re.sub(r'<svg class="pic thumb".*?</svg>', "", home, flags=re.S) == bare
 
 
-def test_the_home_page_shows_a_thumbnail_on_the_card_of_a_pictured_task(board):
+def test_the_home_page_shows_a_thumbnail_on_every_card(board):
     home = site_pages.home_page(board)
     cards = re.findall(r"<div class=taskcard>(.*?)</dl></div>", home, re.S)
     assert len(cards) == len(TASKS) + len(FAMILIES)
     for card in cards:
         tid = re.search(r"<p class=taskid><code>([^<]+)</code>", card)[1]
-        if tid in PICTURED:
-            assert card.startswith('<svg class="pic thumb"') and card.count("<svg") == 1, tid
-            assert site_pictures.thumbnail(TASKS[tid]) in card
-        else:
-            assert "<svg" not in card, tid
-    assert home.count('class="pic thumb"') == len(PICTURED)
+        assert card.startswith('<svg class="pic thumb"') and card.count("<svg") == 1, tid
+        want = site_pictures.thumbnail(TASKS[tid]) if tid in TASKS else site_pictures.family_thumbnail(FAMILIES[tid])
+        assert want in card, tid
+    assert home.count('class="pic thumb"') == len(TASKS) + len(FAMILIES)
+
+
+# ---- Interaction graphs ----
+
+def _file_bonds(task, graph):
+    out = []
+    for p, _ in task["terms"]:
+        flips = [k for k, ch in enumerate(p) if ch in "XY"]
+        acting = [k for k, ch in enumerate(p) if ch != "I"]
+        if graph.fermions and flips:
+            out.append((flips[0] // 2, flips[-1] // 2))
+        elif graph.staggered and flips:
+            out.append((flips[0], flips[-1]))
+        elif not (graph.fermions or graph.staggered) and len(acting) == 2:
+            out.append(tuple(acting))
+    return out
+
+
+def _neighbours(graph, n, a, b):
+    if graph.layout == "ring":
+        return b == a + 1 or (a, b) == (0, n - 1)
+    if graph.layout == "row":
+        return b == a + 1
+    columns = graph.shape[1]
+    (ra, ca), (rb, cb) = divmod(a, columns), divmod(b, columns)
+    across, down = ra == rb and cb == ca + 1, ca == cb and rb == ra + 1
+    return across or (down and (graph.layout == "grid" or (ra + ca) % 2 == 0))
+
+
+def test_a_graph_is_the_one_the_task_file_holds():
+    """Every bond drawn is a pair of neighbours in the layout, every pair the terms couple is drawn, and every group is
+    a set of disjoint bonds. On a grid or a brick wall the groups are the task file's own colours, in its order."""
+    for i, task in {**GRAPHED, **{k: t for k, t in MEMBERS.items() if k in DRAWN and isinstance(site_pictures.spec(t), site_pictures.Graph)}}.items():
+        graph = site_pictures.spec(task)
+        n = site_pictures.sites_of(task, graph)
+        bonds, field = site_pictures.graph_bonds(task, graph)
+        assert set(bonds) == set(_file_bonds(task, graph)) and len(bonds) == len(set(bonds)), i
+        assert all(a < b and _neighbours(graph, n, a, b) for a, b in bonds), i
+        groups = {}
+        for a, b in bonds:
+            groups.setdefault(site_pictures.group(graph, a, b), []).append((a, b))
+        for members in groups.values():
+            sites = [s for bond in members for s in bond]
+            assert len(sites) == len(set(sites)), i  # no two bonds of a group share a site
+        if graph.layout in ("grid", "brick"):
+            # The task file lists the bonds colour by colour: each group is one run of the file's order.
+            runs = [k for k, _ in itertools.groupby(site_pictures.group(graph, a, b) for a, b in _file_bonds(task, graph))]
+            assert sorted(runs) == sorted(groups) and len(runs) == len(set(runs)), i
+            assert len(groups) == len(site_pictures.group_names(graph)), i
+        figure = site_pictures.figure(task)
+        svg = _drawings(figure)[0]
+        shown = min(n, site_pictures.SHOWN) if graph.staggered else n
+        drawn = [(a, b) for a, b in bonds if b < shown]
+        assert len(re.findall(r'class="link c\d"', svg)) == len(drawn) + len({site_pictures.group(graph, a, b) for a, b in drawn}), i
+        text = _label(svg)
+        assert text.startswith(f"{n} ") and f"joined by {len(bonds)} " in text, i
+        assert f"{site_pictures.NUMBER[len(groups)]} groups of disjoint bonds" in text, i
+        # The field is the task's single Z terms, a tick or a bar for each spin that is drawn.
+        singles = {p.index("Z"): c for p, c in task["terms"] if set(p) == {"I", "Z"} and p.count("Z") == 1}
+        assert field == ({} if graph.fermions or graph.staggered or len(set(singles.values())) <= 1 else singles), i
+        assert svg.count('class="field bar"') + svg.count("class=field ") == len([s for s in field if s < shown]), i
+        assert ("random field" in figure) == bool(field), i
+
+
+def test_the_ring_closes_with_an_odd_bond_and_the_row_folds():
+    ring = next(t for t in TASKS.values() if t["model"] == "heisenberg_ring")
+    graph = site_pictures.spec(ring)
+    n = ring["system_qubits"]
+    assert (0, n - 1) in site_pictures.graph_bonds(ring, graph)[0]
+    assert site_pictures.group(graph, 0, n - 1) == site_pictures.group(graph, 1, 2) == 1
+    assert f"The bond from qubit {n - 1} back to qubit 0 closes the ring, and is one of the bonds from an odd site." in site_pictures.figure(ring)
+    assert "ring" in problem_text(ring) and "the bond that closes it goes with the odd bonds" in problem_text(ring)
+    chain = next(t for t in TASKS.values() if t["model"] == "heisenberg_chain")
+    svg = _drawings(site_pictures.figure(chain))[0]
+    turns = chain["system_qubits"] // site_pictures.ROW_LENGTH - 1
+    assert svg.count("<path class=\"link") == turns and f"turns back every {site_pictures.ROW_LENGTH} sites" in site_pictures.figure(chain)
+
+
+def problem_text(task):
+    return site_problems.PROBLEMS[task["model"]].difficulty
+
+
+def test_the_schwinger_line_shows_the_reach_of_the_diagonal_terms():
+    task = next(t for t in TASKS.values() if t["model"].startswith("schwinger"))
+    shown = site_pictures.SHOWN
+    q = site_pictures.reach_shown(task, shown)
+    partners = site_pictures.diagonal_partners(task, q)
+    assert partners and max(partners) < shown and max(abs(k - q) for k in partners) <= 3
+    assert "|j &minus; k| &le; 3" in site_problems.PROBLEMS[task["model"]].symbols
+    figure = site_pictures.figure(task)
+    svg = _drawings(figure)[0]
+    assert svg.count("<path class=dim d=\"M") == len(partners) + shown // 2  # the arcs, and a bracket for each spatial site
+    assert f">ZZ terms of qubit {q}</text>" in svg and f"qubit {task['system_qubits'] - 1}</text>" in svg
+    assert sorted(_numbered(svg)) == list(range(shown)) and f"Qubits 0 to {shown - 1} of the {task['system_qubits']} are drawn" in figure
+    # Even qubits are where an electron can be and odd ones a positron, as the Qubits row says.
+    assert svg.count(">e\u207b</text>") == svg.count(">e\u207a</text>") == shown // 2
+    assert "An even qubit holds charge &minus;1 in |0&#10217;" in site_problems.PROBLEMS[task["model"]].qubits
+
+
+def test_the_hubbard_lattices_name_their_strengths_and_strings():
+    for i, task in GRAPHED.items():
+        graph = site_pictures.spec(task)
+        if not graph.fermions:
+            continue
+        hop, repulsion = site_pictures.hubbard_strengths(task)
+        figure = site_pictures.figure(task)
+        assert f"It hops with strength {hop:g}, and two electrons on one site repel with energy U = {repulsion:g}." in figure, i
+        assert f"U = {repulsion:g}" in task["description"].replace("U = ", "U = "), i
+        if graph.layout != "row":
+            assert f"Z on the {2 * graph.shape[1] - 1} qubits between its ends" in figure, i
+            assert f"Jordan-Wigner string of {2 * graph.shape[1] - 1} Z" in task["description"], i
+
+
+def test_a_new_model_of_a_kind_already_drawn_gets_its_picture(monkeypatch):
+    """A family of Hubbard chains at other couplings, as a later suite may add, is drawn by its kind, and its picture
+    says which coupling the drawing shows."""
+    fid = next(i for i in FAMILIES if "hubbard-chain" in i)
+    base = FAMILIES[fid]
+    monkeypatch.setitem(site_problems.PROBLEMS, "hubbard_chain_couplings", site_problems.PROBLEMS["hubbard_chain"])
+
+    def at(task, u):
+        terms = [[p, c * u / 2 if set(p) == {"I", "Z"} and p.count("Z") == 2 else c] for p, c in task["terms"]]
+        return {**task, "model": "hubbard_chain_couplings", "terms": terms}
+    members = [{**m, "label": f"{m['label']}-u{u}", "task": at(m["task"], u)} for m in base["members"] for u in (2, 4)]
+    family = {**base, "model": "hubbard_chain_couplings", "members": members}
+    figure = site_pictures.family_figure(family)
+    assert figure and "The members have U = 2 and 4, and the drawing shows U = 2." in figure
+    big = at(next(t for t in TASKS.values() if t["model"] == "hubbard_chain"), 6)
+    assert isinstance(site_pictures.spec(big), site_pictures.Graph) and "U = 6." in site_pictures.figure(big)
