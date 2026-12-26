@@ -14,6 +14,7 @@ from fractions import Fraction
 
 import site_pictures
 import site_problems
+import site_purpose
 from datetime import datetime
 
 from site_charts import KINDS, OTHER, SERIES, SIZE_STYLES, marker, progress_svg, scatter_svg, size_chart_svg
@@ -577,7 +578,7 @@ def home_page(board):
                 continue
             fam, sizes = fb["family"], {m["size"]: m["scored"] for m in fb["family"]["members"]}
             of = lambda want: ", ".join(str(n) for n in sorted(sizes) if sizes[n] is want)  # noqa: E731
-            P.append("<div class=taskcard>"
+            P.append("<div class=taskcard>" + site_pictures.family_thumbnail(fam) +
                      f"<h3><a href='{family_href(fid)}'>{esc(family_title(fam))}</a></h3>"
                      f"<p class=taskid><code>{esc(fid)}</code></p>"
                      f"<p>{problem_lead([m['task'] for m in fam['members']], family=True) or prose(fam['description'])}</p>"
@@ -873,6 +874,10 @@ def related_boards(board, own, rel=""):
     return text + " Figures do not compare across them."
 
 
+def _family_titles(board):
+    return [(fb["family"], family_title(fb["family"])) for fb in board["families"].values()]
+
+
 def lower_is_better(axes):
     names = [frontier.AXIS_NAME[a] for a in axes]
     return f"Lower is better on {', '.join(names[:-1])} and {names[-1]}."
@@ -905,7 +910,8 @@ def task_page(board, tid):
     P.append(site_problems.block([task], max_total_qubits=suite["max_total_qubits"], best=best_so_far(tb, axes, rel),
                                  related=related_boards(board, tid, rel),
                                  worked_entry=worked[axes[0]]["id"] if worked else None, rel=rel,
-                                 picture=site_pictures.figure(task)))
+                                 picture=site_pictures.figure(task),
+                                 purpose=site_purpose.rows([task], families=_family_titles(board), rel=rel)))
     energy = site_problems.lowest_energy(task)
     P.append("<details class=more><summary>Qubit order, scenario, every Pauli term and the task file</summary><dl class=facts>"
              + f"<dt>Qubit order</dt><dd>{site_problems.qubit_order(task)}</dd>" + _pauli_rule_fact(task)
@@ -1005,7 +1011,9 @@ def family_page(board, fid):
     tasks = [m["task"] for m in family["members"]]
     P.append(site_problems.block(tasks, family=family, max_total_qubits=board["suite"]["max_total_qubits"],
                                  best=best_so_far(fb, axes, rel, size=max(n for n in sizes if scored[n])),
-                                 related=related_boards(board, fid, rel), rel=rel))
+                                 related=related_boards(board, fid, rel), rel=rel,
+                                 picture=site_pictures.family_figure(family),
+                                 purpose=site_purpose.rows(tasks, family=family, families=_family_titles(board), rel=rel)))
     P.append("<details class=more><summary>Qubit order, scenario and source</summary><dl class=facts>"
              f"<dt>Qubit order</dt><dd>{site_problems.qubit_order(tasks[0])}</dd>{_pauli_rule_fact(tasks[0])}"
              f"<dt>In the suite's words</dt><dd>{prose(family['description'])}</dd>"

@@ -1,15 +1,21 @@
 """Pictures of what a task simulates, as inline SVG: a molecule with its orbitals, or a lattice with its sites.
 
-There are two drawers, and a model is added as data in PICTURES, not as new drawing code:
+There are three drawers, and a model is added as data in PICTURES or GRAPHS, not as new drawing code:
 
 - molecule_svg and orbitals_svg: a ball-and-stick drawing to scale, and the orbitals with the qubits each one has.
-- lattice_svg: sites, the bonds between them and the two qubits of each site.
+- lattice_svg: sites, the bonds between them and the two qubits of each site, for a lattice of up to five sites.
+- graph_svg: the interaction graph of a larger lattice, or of any spin model: a qubit or a small box per site, a line
+  per bond in the style of its group of disjoint bonds, and the random field where there is one.
 
 What a picture shows comes from the pinned files wherever they hold it: the geometry, the frozen and active orbitals,
-their energies and the number of electrons from suite/hamiltonians/, the strength of the hopping and of the repulsion
-from the task's Pauli terms, the bonds from site_problems, and the qubit numbers from the task. The names of the
-orbitals, and the geometry of a molecule that has no file there, are typed here, and tests/test_site_pictures.py
-compares them with the pinned text. A picture holds no figure of the board.
+their energies and the number of electrons from suite/hamiltonians/, the strength of the hopping and of the repulsion,
+the bonds of a graph and its field from the task's Pauli terms, the bonds of a small lattice from site_problems, and
+the qubit numbers from the task. The names of the orbitals, the geometry of a molecule that has no file there and the
+layout of a graph are typed here, and tests/test_site_pictures.py compares them with the pinned text. A picture holds
+no figure of the board.
+
+GRAPHS is keyed by the start of a model's name, so a new model of a kind already drawn (a Hubbard chain at another
+coupling, say) gets its picture without an edit here.
 
 Colours are set in site_assets.py with the site's variables. Every drawing has a text alternative that says what is
 drawn, made from the same data.
@@ -76,6 +82,36 @@ PICTURES = {
     "hubbard_2x2_jw": Lattice(name="a ring", sites=((0, 0), (1, 0), (1, 1), (0, 1))),
     "hubbard_1x4_jw": Lattice(name="a row", sites=((0, 0), (1, 0), (2, 0), (3, 0))),
 }
+
+
+@dataclasses.dataclass(frozen=True)
+class Graph:
+    """How to lay out a lattice's interaction graph. The bonds and the field come from the task's Pauli terms."""
+
+    name: str  # as in "... spins in a row"
+    layout: str  # "row" (a snake of rows of ROW_LENGTH where it is longer), "ring", "grid" or "brick" (a honeycomb)
+    shape: tuple = ()  # (rows, columns) of a grid or a brick wall; site r * columns + c is in row r and column c
+    fermions: bool = False  # two qubits a site, 2i and 2i + 1, and a bond wherever an electron hops
+    staggered: bool = False  # the Schwinger model: a bond is a hop, and the diagonal terms are drawn from one qubit
+
+
+# The first match, by the start of the model's name, is the one drawn. A Hubbard chain of up to MAX_BOXES sites is
+# drawn by lattice_svg instead, with a box and two numbered qubits a site.
+GRAPHS = (
+    ("heisenberg_ring", Graph(name="a ring", layout="ring")),
+    ("heisenberg_grid", Graph(name="a 6 \u00d7 6 grid", layout="grid", shape=(6, 6))),
+    ("heisenberg", Graph(name="a row", layout="row")),
+    ("tfim_grid", Graph(name="a 10 \u00d7 10 grid", layout="grid", shape=(10, 10))),
+    ("hubbard_grid", Graph(name="a 10 \u00d7 5 grid", layout="grid", shape=(10, 5), fermions=True)),
+    ("hubbard_honeycomb", Graph(name="a honeycomb, drawn as a brick wall", layout="brick", shape=(10, 5), fermions=True)),
+    ("hubbard_chain", Graph(name="a row", layout="row", fermions=True)),
+    ("schwinger", Graph(name="a line", layout="row", staggered=True)),
+)
+MAX_BOXES = 5  # sites of a Hubbard chain that lattice_svg still draws as boxes
+NUMBERED = 12  # spins of a row that are drawn as numbered qubits; a longer row is drawn as dots
+ROW_LENGTH = 10  # sites a row of dots holds before it turns back
+GROUP_CLASS = ("c0", "c1", "c2", "c3")  # the style of a bond in each group, set in site_assets.py
+SHOWN = 10  # qubits of the Schwinger line that are drawn; the rest follow the same pattern
 
 
 # ---- What is drawn, from the pinned files ----
@@ -162,6 +198,91 @@ def hubbard_strengths(task):
     hops = {round(-2 * c, 12) for p, c in task["terms"] if "X" in p or "Y" in p}
     pairs = {round(4 * c, 12) for p, c in task["terms"] if set(p) == {"I", "Z"} and p.count("Z") == 2}
     return (hops.pop() if len(hops) == 1 else None), (pairs.pop() if len(pairs) == 1 else None)
+
+
+def spec(task):
+    """What draws the task's model: a Molecule, a Lattice or a Graph, or None for a model with no picture."""
+    model = task.get("model", "")
+    if model in PICTURES:
+        return PICTURES[model]
+    graph = next((g for prefix, g in GRAPHS if model.startswith(prefix)), None)
+    if graph and graph.fermions and graph.layout == "row" and task["system_qubits"] // 2 <= MAX_BOXES:
+        return Lattice(name="a row", sites=tuple((i, 0) for i in range(task["system_qubits"] // 2)))
+    return graph
+
+
+def sites_of(task, graph):
+    return task["system_qubits"] // (2 if graph.fermions else 1)
+
+
+def graph_bonds(task, graph):
+    """The bonds as site pairs (a < b), in the order the task file first names them, and {site: Z field}.
+
+    A bond is a hop for fermions (Pauli characters 2a or 2a + 1 and 2b or 2b + 1 hold the X or Y) and for the
+    staggered line, and any term on two spins otherwise. The field is the coefficient of each single Z, and is left
+    out ({}) where it is the same on every site.
+    """
+    bonds, field = {}, {}
+    for p, c in task["terms"]:
+        acting = [k for k, ch in enumerate(p) if ch != "I"]
+        flips = [k for k in acting if p[k] in "XY"]
+        if graph.fermions or graph.staggered:
+            if not flips:
+                continue
+            pair = (flips[0] // 2, flips[-1] // 2) if graph.fermions else (flips[0], flips[-1])
+        elif len(acting) == 2:
+            pair = tuple(acting)
+        else:
+            if len(acting) == 1 and p[acting[0]] == "Z":
+                field[acting[0]] = field.get(acting[0], 0) + c
+            continue
+        bonds.setdefault(pair, None)
+    if len({round(h, 12) for h in field.values()}) <= 1:
+        field = {}
+    return list(bonds), field
+
+
+def uniform_x_field(task):
+    """g where every spin has the same field -g X, or None."""
+    fields = {round(-c, 12) for p, c in task["terms"] if p.count("X") == 1 and set(p) <= {"I", "X"}}
+    return fields.pop() if len(fields) == 1 else None
+
+
+def diagonal_partners(task, q):
+    """The qubits that qubit q has a ZZ term with, in order."""
+    out = set()
+    for p, _ in task["terms"]:
+        zs = [k for k, ch in enumerate(p) if ch == "Z"]
+        if set(p) <= {"I", "Z"} and len(zs) == 2 and q in zs:
+            out.add(zs[0] + zs[1] - q)
+    return sorted(out)
+
+
+def reach_shown(task, shown):
+    """The qubit of the Schwinger line whose ZZ terms are drawn: the one with most partners among those shown, and of
+    those the nearest the middle."""
+    inside = [k for k in range(shown) if diagonal_partners(task, k) and max(diagonal_partners(task, k)) < shown]
+    return max(inside, key=lambda k: (len(diagonal_partners(task, k)), -abs(k - (shown - 1) / 2)))
+
+
+def group(graph, a, b):
+    """The group of disjoint bonds that bond a < b is in, by where it lies: an index into group_names(graph)."""
+    if graph.layout in ("row", "ring"):
+        return (a if b == a + 1 else b) % 2  # the bond that closes a ring joins its last site to site 0
+    columns = graph.shape[1]
+    (ra, ca), (rb, _) = divmod(a, columns), divmod(b, columns)
+    if ra == rb:
+        return ca % 2 if graph.layout == "grid" else (ra + ca) % 2
+    return 2 + ra % 2 if graph.layout == "grid" else 2
+
+
+def group_names(graph):
+    if graph.layout == "grid":
+        return ("across, even column", "across, odd column", "down, even row", "down, odd row")
+    if graph.layout == "brick":
+        return ("across, r + c even", "across, r + c odd", "down")
+    what, where = ("hops", "qubit") if graph.staggered else ("hops" if graph.fermions else "bonds", "site")
+    return (f"{what} from an even {where}", f"{what} from an odd {where}")
 
 
 # ---- Drawing ----
@@ -386,10 +507,14 @@ def lattice_svg(sites, bonds, qubits, name, *, control=None, hop=None, repulsion
     alt = lattice_text(sites, bonds, qubits, name, control=control, hop=hop, repulsion=repulsion, on=on)
     if small:
         bw, bh, px, py = 22, 28, (56 if cols < 2 else 31), 42
+        px = min(px, (THUMB[0] - bw - 4) / max(cols, 1))  # a longer row still fits the card
         left, top = (THUMB[0] - cols * px) / 2, (THUMB[1] - rows * py) / 2
     else:
         bw, bh, px, py = (56, 88, 150, 150) if cols < 2 else (50, 88, 74, 150)
         room = 62 if repulsion is not None else 0  # for the words beside the last site
+        if cols * px + bw + room > W - 8:  # a longer row: narrower boxes, and the words under the last site
+            bw, room = 46, 0
+            px = min(px, (W - 8 - bw) / cols)
         left, top = (W - cols * px - bw - room) / 2 + bw / 2, (50 if control is not None else 8) + bh / 2
     at = [(left + c * px, top + r * py) for c, r in sites]
     out, labelled = [], False
@@ -419,7 +544,10 @@ def lattice_svg(sites, bonds, qubits, name, *, control=None, hop=None, repulsion
         x_spin, x_q = x - bw / 2 + 10.5, x + bw / 2 - 19.5
         out.append(_text(x_spin, y_up + 4.5, site_problems.UP, "spin") + _qubit(x_q, y_up, up, up in on))
         out.append(_text(x_spin, y_down + 4.5, site_problems.DOWN, "spin") + _qubit(x_q, y_down, down, down in on))
-        if repulsion is not None and i == marked:
+        if repulsion is not None and i == marked and room == 0:
+            out.append(_text(x + bw / 2, y + bh / 2 + 15, "repulsion", "small", "end")
+                       + _text(x + bw / 2, y + bh / 2 + 29, f"U = {repulsion:g}", "name", "end"))
+        elif repulsion is not None and i == marked:
             edge = x + bw / 2 + 6
             out.append(f"<path class=dim d=\"M{_n(edge)},{_n(y_up)}h5V{_n(y_down)}h-5\" />")
             out.append(_text(edge + 11, (y_up + y_down) / 2 - 2, "repulsion", "small", "start")
@@ -430,7 +558,157 @@ def lattice_svg(sites, bonds, qubits, name, *, control=None, hop=None, repulsion
         x = at[0][0] - bw / 2 + 12
         out.append(_qubit(x, 22, control, control in on, control=True) + _text(x + 20, 21, "control", "name", "start")
                    + _text(x + 20, 33, "on or off", "small", "start"))
-    return _svg("lattice", W, top + rows * py + bh / 2 + 8, alt, "".join(out))
+    below = 32 if repulsion is not None and room == 0 else 0
+    return _svg("lattice", W, top + rows * py + bh / 2 + 8 + below, alt, "".join(out))
+
+
+def _places(graph, n):
+    """(column, row) of each site in units of one bond: a grid, a brick wall, or a row that turns back every ROW_LENGTH."""
+    if graph.layout in ("grid", "brick"):
+        return [divmod(i, graph.shape[1])[::-1] for i in range(n)]
+    if n <= NUMBERED:
+        return [(i, 0) for i in range(n)]
+    return [(i % ROW_LENGTH if (i // ROW_LENGTH) % 2 == 0 else ROW_LENGTH - 1 - i % ROW_LENGTH, i // ROW_LENGTH) for i in range(n)]
+
+
+def graph_text(task, graph, bonds, field, shown):
+    """The text alternative of a graph's drawing. Its first sentence is the thumbnail's."""
+    n = sites_of(task, graph)
+    what = "qubits" if graph.staggered else "sites" if graph.fermions else "spins"
+    out = [f"{n} {what} in {graph.name}, joined by {len(bonds)} {'hops' if graph.staggered else 'bonds'}."]
+    counts = collections.Counter(group(graph, a, b) for a, b in bonds)
+    names = group_names(graph)
+    out.append(f"They fall into {NUMBER[len(counts)]} groups of disjoint bonds: "
+               + site_problems._and([f"{counts[k]} {names[k]}" for k in sorted(counts)]) + ".")
+    if graph.fermions:
+        out.append("Each site has two qubits, 2i for spin up and 2i + 1 for spin down.")
+    if field:
+        out.append(f"Each spin has a random field of its own, from {min(field.values()):.2f} to {max(field.values()):.2f}, "
+                   "drawn as a tick.")
+    if (g := uniform_x_field(task)) is not None:
+        out.append(f"Every spin has the same field along X, g = {g:g}, which is not drawn.")
+    if shown < n:
+        out.append(f"Qubits 0 to {shown - 1} are drawn, and the rest repeat the pattern.")
+    return " ".join(out)
+
+
+def graph_svg(task, graph, *, on=(), small=False):
+    """The interaction graph: a site per spin, or a box per site of two qubits, and a line per bond, styled by group.
+
+    A row of at most NUMBERED spins has numbered qubits, with its random field as bars above them. A longer row turns
+    back every ROW_LENGTH sites, a ring is a circle with qubit 0 at the top and the rest clockwise, and a grid or brick
+    wall has site 0 at the top left. The Schwinger line shows its first SHOWN qubits with the reach of the diagonal
+    terms of one of them. `on` holds the qubits that the page's example starts in |1>.
+    """
+    n = sites_of(task, graph)
+    shown = min(n, SHOWN) if graph.staggered else n
+    bonds, field = graph_bonds(task, graph)
+    drawn = [(a, b) for a, b in bonds if b < shown]
+    numbered = not small and not graph.fermions and shown <= NUMBERED
+    alt = graph_text(task, graph, bonds, field, shown)
+    width, height = THUMB if small else (W, None)
+    out, labels = [], []
+    if graph.layout == "ring":
+        radius = (height / 2 - 4) if small else (W / 2 - 40)
+        cx, cy = width / 2, (height / 2 if small else radius + 44)  # room above for the field and the label of qubit 0
+        at = [(cx + radius * math.sin(2 * math.pi * i / n), cy - radius * math.cos(2 * math.pi * i / n)) for i in range(n)]
+        pitch, bottom = 2 * math.pi * radius / n, cy + radius + 16
+    else:
+        places = _places(graph, shown)
+        cols, rows = max(c for c, _ in places), max(r for _, r in places)
+        right = 28 if graph.staggered else 0  # for the words after the last qubit drawn
+        if small:
+            pitch = min((width - 10) / max(cols, 1), (height - 10) / max(rows, 1), 22)
+        else:
+            pitch = min(48 if graph.layout != "row" else 34, (W - 48 - 2 * right) / max(cols, 1))
+        left = (width - cols * pitch) / 2 - (0 if small else right)
+        if not small and graph.layout != "row":
+            pitch = min(pitch, 320 / max(rows, 1))  # a tall grid stays within about a phone's screen
+        top = (height - rows * pitch) / 2 if small else 70 if field and numbered else 78 if graph.staggered else 22
+        at = [(left + c * pitch, top + r * pitch) for c, r in places]
+        bottom = top + rows * pitch
+    dot = min(1.6, pitch * 0.3) if small else min(4.5, pitch * 0.3)
+    box = (min(10, pitch * 0.5), min(16, pitch * 0.75))  # width and height of a site's box, for fermions
+    for a, b in drawn:
+        (xa, ya), (xb, yb) = at[a], at[b]
+        cls = f'"link {GROUP_CLASS[group(graph, a, b)]}"'
+        if graph.layout == "row" and xa == xb and ya != yb:  # where a long row turns back
+            bend = 1 if xa > width / 2 else 0
+            out.append(f"<path class={cls} d=\"M{_n(xa)},{_n(ya)}A{_n(pitch / 2)},{_n(pitch / 2)} 0 0 {bend} {_n(xb)},{_n(yb)}\" />")
+        else:
+            out.append(_line(xa, ya, xb, yb, cls))
+    if field and not small:
+        biggest = max(abs(h) for h in field.values())
+        reach = 18 if numbered else 16 if graph.layout == "ring" else min(16, pitch * 0.4)
+        if numbered:
+            base = at[0][1] - 34
+            out.append(_line(at[0][0] - 14, base, at[shown - 1][0] + 14, base, "rule"))
+            labels.append(_text(at[0][0] - 14, base - reach - 6, "random field h<tspan class=sub dy=3>j</tspan>", "small", "start"))
+        for i, h in field.items():
+            if i >= shown:
+                continue
+            x, y = at[i]
+            length = h / biggest * reach
+            if numbered:
+                out.append(_line(x, base, x, base - length, '"field bar"'))
+            elif graph.layout == "ring":
+                ux, uy = (x - cx) / radius, (y - cy) / radius
+                out.append(_line(x, y, x + ux * length, y + uy * length, "field"))
+            elif graph.layout == "row":  # across the bonds, through the dot, which is drawn over it
+                out.append(_line(x, y, x, y - length, "field"))
+            else:  # beside the dot, clear of the bonds down from it
+                out.append(_line(x + dot + 2, y, x + dot + 2, y - length, "field"))
+    for i in range(shown):
+        x, y = at[i]
+        if graph.fermions:
+            bw, bh = box
+            if small:
+                out.append(f"<circle class=dot cx={_n(x)} cy={_n(y)} r={_n(dot)} />")
+                continue
+            out.append(f"<rect class=site x={_n(x - bw / 2)} y={_n(y - bh / 2)} width={_n(bw)} height={_n(bh)} rx=2 />"
+                       f"<circle class=dot cx={_n(x)} cy={_n(y - bh / 4)} r={_n(bw * 0.24)} />"
+                       f"<circle class=dot cx={_n(x)} cy={_n(y + bh / 4)} r={_n(bw * 0.24)} />")
+        elif numbered:
+            out.append(_qubit(x, y, i, i in on, r=9 if graph.staggered else 11))
+        else:
+            out.append(f"<circle class=dot cx={_n(x)} cy={_n(y)} r={_n(dot)} />")
+    if small:
+        return _svg("thumb", *THUMB, alt.split(". ")[0] + ".", "".join(out))
+    unit, last = ("site", n - 1) if graph.fermions else ("qubit", n - 1)
+    if graph.staggered:
+        q = reach_shown(task, shown)
+        x0, y0 = at[q]
+        for k in diagonal_partners(task, q):
+            xk = at[k][0]
+            rise = 14 + 9 * abs(k - q)
+            out.append(f"<path class=dim d=\"M{_n(x0)},{_n(y0 - 10)}Q{_n((x0 + xk) / 2)},{_n(y0 - 10 - 2 * rise)} {_n(xk)},{_n(y0 - 10)}\" />")
+        labels.append(_text(12, 16, f"ZZ terms of qubit {q}", "small", "start"))
+        for k in range(0, shown - 1, 2):
+            (xa, ya), (xb, _) = at[k], at[k + 1]
+            out.append(f"<path class=dim d=\"M{_n(xa - 6)},{_n(ya + 26)}v4H{_n(xb + 6)}v-4\" />")
+            labels.append(_text((xa + xb) / 2, ya + 42, f"site {k // 2}", "small"))
+        for k in range(shown):
+            labels.append(_text(at[k][0], at[k][1] + 21, "e\u207b" if k % 2 == 0 else "e\u207a", "small"))
+        labels.append(_text(at[shown - 1][0] + 14, at[shown - 1][1] + 4, f"\u2026 qubit {last}", "small", "start"))
+        bottom += 46
+    elif not numbered:
+        (x0, y0), (x1, y1) = at[0], at[n - 1]
+        if graph.layout == "ring":
+            labels.append(_text(x0, y0 - 22, f"{unit} 0", "small"))
+        else:
+            labels.append(_text(x0, y0 - 11, f"{unit} 0", "small"))
+            labels.append(_text(x1, y1 + 21, f"{unit} {last}", "small"))
+            bottom = max(bottom, y1 + 21)
+    # The key to the groups, two to a line.
+    names, groups = group_names(graph), sorted({group(graph, a, b) for a, b in drawn})
+    y = bottom + 24
+    for k, g in enumerate(groups):
+        x = 12 + (k % 2) * (W / 2)
+        if k and k % 2 == 0:
+            y += 16
+        out.append(_line(x, y - 4, x + 22, y - 4, f'"link {GROUP_CLASS[g]}"'))
+        labels.append(_text(x + 28, y, names[g], "small", "start"))
+    return _svg("graph", W, y + 8, alt, "".join(out + labels))
 
 
 # ---- A task's picture ----
@@ -472,8 +750,8 @@ def _molecule_panels(task, small=False):
     return drawing + orbitals_svg(rows, control), caption
 
 
-def _lattice_panels(task, small=False):
-    spec, problem = PICTURES[task["model"]], site_problems.PROBLEMS[task["model"]]
+def _lattice_panels(task, spec, small=False):
+    problem = site_problems.PROBLEMS[task["model"]]
     bonds, qubits = site_problems.bonds(problem, len(spec.sites)), lattice_qubits(task)
     control = 0 if task["controlled"] else None
     hop, repulsion = hubbard_strengths(task)
@@ -492,11 +770,74 @@ def _lattice_panels(task, small=False):
     return drawing, f"<p>{' '.join(text)}</p><p>{START_NOTE}</p>"
 
 
+def _couplings(task):
+    """The kinds of two-qubit terms on a bond of a spin model, such as "XX, YY and ZZ"."""
+    kinds = sorted({"".join(ch for ch in p if ch != "I") for p, _ in task["terms"] if sum(ch != "I" for ch in p) == 2})
+    return site_problems._and(kinds)
+
+
+def _graph_panels(task, graph, small=False):
+    bound = task.get("check") == "bound"
+    n = sites_of(task, graph)
+    shown = min(n, SHOWN) if graph.staggered else n
+    numbered = not graph.fermions and shown <= NUMBERED
+    # The page's example flips the spin at site 0, and the drawing fills that qubit where it is numbered.
+    on = {0} if numbered and not graph.staggered and not bound and site_problems.PROBLEMS[task["model"]].example else set()
+    drawing = graph_svg(task, graph, on=on, small=small)
+    if small:
+        return drawing, ""
+    bonds, field = graph_bonds(task, graph)
+    text = []
+    if graph.fermions:
+        text.append(f"Each box is a site, with a qubit for a spin-up electron ({site_problems.UP}) above one for a spin-down "
+                    f"electron ({site_problems.DOWN}): qubits 2i and 2i + 1 for site i. A line is a bond, along which an "
+                    "electron of either spin hops.")
+        hop, repulsion = hubbard_strengths(task)
+        if hop is not None and repulsion is not None:
+            text.append(f"It hops with strength {hop:g}, and two electrons on one site repel with energy U = {repulsion:g}.")
+    elif graph.staggered:
+        q = reach_shown(task, shown)
+        text.append("Each circle is a qubit and a staggered site: an even one is where an electron can be (e⁻), an odd "
+                    "one where a positron can be (e⁺), and the two under a bracket make one spatial site. A line is a "
+                    f"hop between neighbours. The arcs join qubit {q} to every qubit it has a ZZ term with: that is the "
+                    "electric field, truncated beyond one spatial site.")
+    else:
+        text.append(("Each circle is a spin, numbered by its qubit." if numbered else "Each dot is a spin, with a qubit of "
+                     "its own.") + f" A line is a bond: the {_couplings(task)} coupling"
+                    + ("s" if " and " in _couplings(task) else "") + " of two neighbours.")
+    text.append("Its style shows its group. The bonds of one group share no site, so their terms commute and can run side "
+                "by side.")
+    if graph.fermions and graph.layout in ("grid", "brick"):
+        text.append(f"Sites are numbered along each row, so a hop down to the next row has a Jordan–Wigner string of Z on "
+                    f"the {2 * graph.shape[1] - 1} qubits between its ends.")
+    if graph.layout == "ring":
+        text.append(f"The bond from qubit {n - 1} back to qubit 0 closes the ring, and is one of the "
+                    f"{group_names(graph)[group(graph, 0, n - 1)]}.")
+    elif graph.layout == "row" and shown > NUMBERED:
+        text.append(f"The row is folded to fit: it turns back every {ROW_LENGTH} sites, and a curved line is a bond like "
+                    "the others.")
+    if field:
+        text.append(("The bars above the spins are" if numbered else "The tick on each spin is") + " its random field h, "
+                    "to scale: " + ("outwards" if graph.layout == "ring" else "up") + " for a positive h, "
+                    + ("inwards" if graph.layout == "ring" else "down") + " for a negative one.")
+    if (g := uniform_x_field(task)) is not None:
+        text.append(f"Every spin also has the same field along X, g = {g:g}, which is not drawn.")
+    if shown < n:
+        text.append(f"Qubits 0 to {shown - 1} of the {n} are drawn. The rest repeat the pattern, with diagonal terms that "
+                    "change in size along the line.")
+    caption = f"<p>{' '.join(text)}</p>" + (f"<p>{START_NOTE}</p>" if on else "")
+    return drawing, caption
+
+
 def _panels(task, small=False):
-    spec = PICTURES.get(task.get("model", ""))
-    if spec is None or task["model"] not in site_problems.PROBLEMS:  # the caption points at the text's example
+    drawer = spec(task)
+    if drawer is None or task.get("model") not in site_problems.PROBLEMS:  # the caption points at the text's example
         return "", ""
-    return (_molecule_panels if isinstance(spec, Molecule) else _lattice_panels)(task, small)
+    if isinstance(drawer, Molecule):
+        return _molecule_panels(task, small)
+    if isinstance(drawer, Lattice):
+        return _lattice_panels(task, drawer, small)
+    return _graph_panels(task, drawer, small)
 
 
 def figure(task):
@@ -508,3 +849,33 @@ def figure(task):
 def thumbnail(task):
     """The task's picture small enough for a card, or an empty string."""
     return _panels(task, small=True)[0]
+
+
+def family_member(family):
+    """The member a family's picture shows: the first of its largest scored size."""
+    n = max(m["size"] for m in family["members"] if m["scored"])
+    return next(m for m in family["members"] if m["size"] == n)
+
+
+def family_figure(family):
+    """The picture of one member, with a sentence on how the others differ from it, or an empty string."""
+    member = family_member(family)
+    drawings, caption = _panels(member["task"])
+    if not drawings:
+        return ""
+    sizes = sorted({m["size"] for m in family["members"]})
+    note = [f"The drawing is member {html.escape(member['label'])}, of {member['size']} qubits. The members have "
+            f"{site_problems._and([str(n) for n in sizes])} qubits: the others are smaller lattices of the same kind."]
+    drawer = spec(member["task"])
+    if isinstance(drawer, Graph) and graph_bonds(member["task"], drawer)[1]:
+        note.append("Every member has a random field of its own.")
+    couplings = sorted({u for m in family["members"] if (u := hubbard_strengths(m["task"])[1]) is not None})
+    if len(couplings) > 1:
+        note.append(f"The members have U = {site_problems._and([f'{u:g}' for u in couplings])}, and the drawing shows U = "
+                    f"{hubbard_strengths(member['task'])[1]:g}.")
+    return f"<figure class=picture>{drawings}<figcaption><p>{' '.join(note)}</p>{caption}</figcaption></figure>"
+
+
+def family_thumbnail(family):
+    """The picture of a family's member small enough for a card, or an empty string."""
+    return thumbnail(family_member(family)["task"])
