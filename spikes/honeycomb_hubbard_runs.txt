@@ -174,3 +174,11 @@ lattice-evolution.hubbard-honeycomb-100q-t0.97-eps1e-3 U = 2: 402 terms, expansi
     middle=3 steps=21: precision=6.897e-09 T=6936384 D=308112
   bm4 order x,U,y,z: steps 20, precision 3.994e-09, factors 37, T 6,726,880, T-depth 301,120, rotations 77,440, distinct angles a step 21, certified 9.7615e-04 (formula 8.496e-04, words 1.266e-04), work 20,450,758 (34.1% of the cap), passed True; 54 s
 
+$ work --lattice honeycomb square --u 4 --order 4 bm4   (again on 2026-12-26, load average about 4 to 6, for the times)
+honeycomb U = 4: 402 terms, lambda_1 t = 267.72
+lattice-evolution.hubbard-honeycomb-100q-t0.97-eps1e-3 4 order x,y,z,U expansion 4: 31 factors, 2950 rotations a step, work 17,265,060 (28.8% of the cap), 9 s, peak 99 MB; steps for bound <= eps/2: 49 (T estimate 1.28e+07), <= 0.98 eps: 42; rows ['3.06e-14', '1.97e-14', '2.73e-13', '8.69e-13', '1.39e+04']
+lattice-evolution.hubbard-honeycomb-100q-t0.97-eps1e-3 bm4 order x,y,z,U expansion 4: 37 factors, 3524 rotations a step, work 21,223,704 (35.4% of the cap), 11 s, peak 99 MB; steps for bound <= eps/2: 33 (T estimate 1.02e+07), <= 0.98 eps: 28; rows ['0', '9.83e-14', '4.89e-13', '1.56e-12', '2.78e+03']
+square U = 4: 490 terms, lambda_1 t = 310.4
+lattice-evolution.hubbard-square-100q-t0.97-eps1e-3 4 order h0,h1,v0,v1,U expansion 4: 41 factors, 3830 rotations a step, work 49,102,862 (81.8% of the cap), 32 s, peak 124 MB; steps for bound <= eps/2: 61 (T estimate 2.11e+07), <= 0.98 eps: 51; rows ['3.55e-14', '2.28e-14', '3.72e-13', '1.6e-12', '3.24e+04']
+lattice-evolution.hubbard-square-100q-t0.97-eps1e-3 bm4 order h0,h1,v0,v1,U expansion 4: 49 factors, 4580 rotations a step, work 60,396,506 (100.7% of the cap), 52 s, peak 126 MB; steps for bound <= eps/2: 42 (T estimate 1.72e+07), <= 0.98 eps: 36; rows ['0', '1.14e-13', '7.48e-13', '3e-12', '7.68e+03']
+
