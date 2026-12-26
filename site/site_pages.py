@@ -50,6 +50,7 @@ MODEL_NAME = {
     "heisenberg_10q_obc_disordered": "Heisenberg chain",
     "heisenberg_chain": "Heisenberg chain",
     "hubbard_chain": "Hubbard chain",
+    "hubbard_chain_couplings": "Hubbard chain, three couplings",
     "heisenberg_ring": "Heisenberg ring",
     "tfim_grid": "Ising lattice 10x10",
     "hubbard_grid": "Hubbard lattice 10x5",
@@ -848,10 +849,24 @@ def related_boards(board, own, rel=""):
            if i != own and kind(tasks[0].get("model", "")) == kind(mine[0].get("model", ""))]
     text = "; ".join(out) + f". This one: {traits(mine)}."
     # The same H can appear twice, as the 1x4 chain and as a family's member: say so, since the figures still differ.
+    caps = lambda t: (t["max_ancillas"], t.get("max_gates"), t.get("max_dense_ops"))  # noqa: E731
     for i, (tasks, title, _) in listed.items():
-        shared = [a["system_qubits"] for a in mine for b in tasks if i != own and sorted(a["terms"]) == sorted(b["terms"])]
-        if shared:
-            text += f" H at {shared[0]} qubits is the same as in \u201c{esc(title)}\u201d; only the time, the control and the caps differ."
+        pairs = [(a, b) for a in mine for b in tasks if i != own and sorted(a["terms"]) == sorted(b["terms"])]
+        if pairs:
+            sizes = sorted({a["system_qubits"] for a, _ in pairs})
+            at = site_problems._and([str(n) for n in sizes])
+            # Where a size has several members and only some have this H, say how many.
+            mine_all = len({id(a) for a, _ in pairs}) == sum(a["system_qubits"] in sizes for a in mine)
+            theirs_all = len({id(b) for _, b in pairs}) == sum(b["system_qubits"] in sizes for b in tasks)
+            k = len({id(a) for a, _ in pairs})
+            which = f"H at {at} qubits" if mine_all else f"H of {'one' if k == 1 else k} of the members here, at {at} qubits,"
+            where = f"\u201c{esc(title)}\u201d" if theirs_all else \
+                f"{'a member' if len(pairs) == 1 else 'members'} of \u201c{esc(title)}\u201d"
+            differ = [what for what, same in (("the time", lambda a, b: a["t"] == b["t"]),
+                                              ("the control", lambda a, b: a["controlled"] == b["controlled"]),
+                                              ("the caps", lambda a, b: caps(a) == caps(b))) if not all(same(a, b) for a, b in pairs)]
+            text += (f" {which} is the same as in {where}"
+                     + (f"; only {site_problems._and(differ)} differ" if differ else "") + ".")
     return text + " Figures do not compare across them."
 
 
@@ -988,9 +1003,14 @@ def family_page(board, fid):
              + _source_fact(tasks[0], rel)
              + f"<dt>Track</dt><dd>{esc(family['track'])}</dd></dl></details>")
     several = [n for n in sizes if sum(m["size"] == n for m in family["members"]) > 1]
+    couplings = sorted({m["U"] for m in family["members"] if "U" in m})
+    where = "At every size" if several == sizes else f"At {' and '.join(map(str, several))} qubits"
     P.append("<h3>Members</h3><p>"
-             + (f"At {' and '.join(map(str, several))} qubits the members differ in their random field, and an entry's figure "
-                "is that of its worst one: a gain on one lucky field does not count. " if several else "")
+             + ("" if not several else
+                f"{where} the members differ in their coupling, U = {site_problems._and([f'{u:g}' for u in couplings])}, and "
+                "an entry's figure is that of its worst one: a gain at one coupling alone does not count. " if couplings else
+                f"{where} the members differ in their random field, and an entry's figure "
+                "is that of its worst one: a gain on one lucky field does not count. ")
              + "Members that are not scored must pass too, but their figures never count.</p>")
     P.append("<table class=board><thead><tr><th>Member</th><th class=num>Qubits</th><th>Scored</th>"
              "<th class=num>Pauli terms</th><th class=num>Ancilla cap</th><th class=num>Dense-op cap</th><th>Task file</th></tr></thead><tbody>"

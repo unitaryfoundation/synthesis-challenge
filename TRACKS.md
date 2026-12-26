@@ -1,6 +1,6 @@
 # Tracks
 
-Two tracks group the six v0.1 tasks, the two size families and two 100-qubit tasks added in 0.2.0, the N₂ task added in 0.3.0, two more 100-qubit tasks added in 0.4.0 and two in 0.5.0. The 100-qubit tasks are checked by a bound; [the README](README.md#tasks-at-application-size) describes them. A track is a grouping, never a ranking: each task has its own Pareto frontier of T-count, T-depth and ancillas, shown in nested ancilla cells (`ancillas ≤ k`), and no score is summed across a track. A family has one frontier too, over the figures at every scored size.
+Two tracks group the six v0.1 tasks, the two size families and two 100-qubit tasks added in 0.2.0, the N₂ task added in 0.3.0, two more 100-qubit tasks added in 0.4.0, two in 0.5.0 and a third size family in 0.6.0. The 100-qubit tasks are checked by a bound; [the README](README.md#tasks-at-application-size) describes them. A track is a grouping, never a ranking: each task has its own Pareto frontier of T-count, T-depth and ancillas, shown in nested ancilla cells (`ancillas ≤ k`), and no score is summed across a track. A family has one frontier too, over the figures at every scored size.
 
 - **`molecular-evolution`:** Molecular Hamiltonians: many non-local terms with a wide spread of coefficients. These reward term ordering, grouping and the handling of many small terms.
 - **`lattice-evolution`:** Lattice Hamiltonians: few, geometrically local terms. These reward commuting-layer parallelism and the structure of the lattice.
@@ -29,7 +29,7 @@ The time of each task up to 10 qubits follows the spectral rule, t = π / (λ_ma
 
 The Heisenberg and Hubbard chains at 100 qubits were added in 0.2.0, the N₂ task (`molecular-evolution.n2-stretched-10q-uncontrolled-t0.64-eps1e-3`) in 0.3.0, the Heisenberg ring and the Ising lattice in 0.4.0, and the Hubbard lattice and the Schwinger model in 0.5.0. The others are those of v0.1. The descriptions are those of `suite/suite.json`.
 
-## Size families (v0.2)
+## Size families (v0.2 and v0.6)
 
 A family is one model at several sizes, and an entry holds one circuit for every member. All members share one time t, chosen for the family rather than by the rule above.
 
@@ -37,6 +37,7 @@ A family is one model at several sizes, and an entry holds one circuit for every
 | --- | --- | --- | --- | ---: | ---: | --- |
 | `lattice-evolution.heisenberg-chain-t0.4-eps1e-3` | scored | 4, 6, 8, 10 | 8, 10 | 2 | 0.4 | Open Heisenberg chain with a disordered Z field, at one evolution time for every size. Three pinned fields at each scored size, one at 4 and 6 qubits. Uncontrolled e^{-iHt}. |
 | `lattice-evolution.hubbard-chain-t0.97-eps1e-3` | scored | 4, 6, 8, 10 | 8, 10 | 2 | 0.97 | Open Fermi-Hubbard chain (t_hop = 1, U = 2), at one evolution time for every size. Jordan-Wigner with the two spins of a site next to each other. Uncontrolled e^{-iHt}. |
+| `lattice-evolution.hubbard-chain-couplings-t0.97-eps1e-3` | scored | 4, 6, 8, 10 | 8, 10 | 2 | 0.97 | Open Fermi-Hubbard chain (t_hop = 1) at three couplings, U = 2, 4 and 6, at one evolution time for every size. One member per coupling at each size, so three at each scored size. Jordan-Wigner with the two spins of a site next to each other. Uncontrolled e^{-iHt}. Added in 0.6.0. |
 
 ## What each task tests
 
@@ -60,7 +61,7 @@ The baselines of the v0.1 tasks are second-order Trotter circuits with gridsynth
 ## What the families test
 
 - **Growth with size.** The spectral rule gives a larger system a shorter time, which hides part of how a method's cost grows. At one fixed time, the figures at 8 and 10 qubits differ only through the system.
-- **Methods, not instances.** An entry has to work at every size, and its figure at a size is the worst of that size's members. The Heisenberg family has three random fields at each scored size, so a gain on one lucky field alone does not count.
+- **Methods, not instances.** An entry has to work at every size, and its figure at a size is the worst of that size's members. The Heisenberg family has three random fields at each scored size, so a gain on one lucky field alone does not count. The Hubbard chain family has one member per size, all at U = 2, so a formula fitted to that family is in effect fitted to one instance at each size. The Hubbard chain at three couplings adds U = 4 and 6 to it, at every size and the same time, so a formula or a word list chosen on one coupling has to pass at the other two, and the worst of the three counts. With one time for all three, the strongest coupling usually needs the most steps, so it usually sets the figure.
 - **Why 4 and 6 qubits are only shown.** So few qubits favour direct synthesis of the matrix over simulating the Hamiltonian ([`fieldnotes/2026-12-22-v02-size-scaling.md`](fieldnotes/2026-12-22-v02-size-scaling.md)). Those members are verified and must pass, but never count.
 - **Ancillas against depth.** At 10 qubits the verifier's limit of 12 leaves room for 2 ancillas, and the cap is 2 at every size. The baselines are fourth-order product formulas, Suzuki's or an optimised one, some without ancillas and some that share rotations through 1 or 2. Among the Suzuki ones:
   - **Heisenberg, 10 qubits:** against the even-odd baseline without ancillas, one ancilla halves the T-count and about doubles the T-depth. A second brings the T-depth back to within 16%.

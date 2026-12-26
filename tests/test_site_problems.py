@@ -111,7 +111,8 @@ def test_the_qubit_order_is_the_verifiers():
 def test_the_hubbard_family_says_why_it_has_no_public_compiler_entry(board):
     for fid in FAMILIES:
         page = site_pages.family_page(board, fid)
-        assert ("id=public-compilers" in page) == ("hubbard" in fid)
+        # the compilers were run on the 0.2.0 Hubbard chain only, not on the one at three couplings
+        assert ("id=public-compilers" in page) == (fid == "lattice-evolution.hubbard-chain-t0.97-eps1e-3")
     for fid, (_, slug) in site_pages.COMPILERS_OVER_CAP.items():
         text = _text(site_pages.compiler_reference(FAMILIES[fid], "../"))
         assert "Qiskit" in text and "TKET" in text and "PyZX" in text
@@ -230,6 +231,16 @@ def test_a_model_without_a_text_still_gets_a_page(board, monkeypatch):
     assert site_pages.prose(TASKS[HUBBARD_2X2]["description"]) in site_pages.home_page(board)
 
 
+def _coupling(task, problem):
+    """The U of a Hubbard page's formula: a number, or the symbol U, which is the member's own and its description gives."""
+    U = re.search(r"\) \+ (\d+|U) &Sigma;", problem.formula)[1]
+    if U != "U":
+        return float(U)
+    U = float(re.fullmatch(r".* U = ([\d.]+)\.", task["description"])[1])
+    assert f"{U:g}" in problem.symbols and "(U/4) (I &minus; Z<sub>a</sub>" in problem.pauli_rule
+    return U
+
+
 def _lattice_terms(task):
     """The terms the page's formula stands for, by the rules it gives in words."""
     problem, n = site_problems.PROBLEMS[task["model"]], task["system_qubits"]
@@ -264,7 +275,7 @@ def _lattice_terms(task):
                 add(-g, **{f"q{q}": "X"})
         assert f"Qubit {side}r + c" in problem.qubits and len(out) == 2 * side * (side - 1) + n
         return out
-    U = float(re.search(r"\) \+ (\d+) &Sigma;", problem.formula)[1])
+    U = _coupling(task, problem)
     bonds = site_problems.bonds(problem, n // 2)
     if grid := re.search(r"(\d+) &times; (\d+) grid", problem.symbols):  # rows x columns, as the page gives them
         rows, cols = int(grid[1]), int(grid[2])
@@ -322,7 +333,8 @@ def test_the_hubbard_words_and_the_pauli_strings_are_the_same_operator():
 
         c = [remove(k) for k in range(n)]
         number = [np.diag(m.T @ m) for m in c]
-        H = np.diag(sum(2 * number[2 * i] * number[2 * i + 1] for i in range(n // 2)))
+        U = _coupling(task, problem)
+        H = np.diag(sum(U * number[2 * i] * number[2 * i + 1] for i in range(n // 2)))
         for i, j in site_problems.bonds(problem, n // 2):
             for spin in (0, 1):
                 hop = c[2 * i + spin].T @ c[2 * j + spin]
@@ -383,7 +395,8 @@ def test_each_kind_of_page_says_what_only_it_needs(pages):
         assert ("#entries-for-a-task-checked-by-a-bound" in page) == bound, i
         assert ("rules.html#checked-by-a-bound'>How" in page) == bound, i
         assert ("<h3>Members</h3>" in page) == bool(family), i
-        assert ("H at 8 qubits is the same as in" in page) == ("hubbard-1x4" in i or "hubbard-chain-t" in i), i
+        # The 1x4 chain at U = 2 is a member of both Hubbard chain families, whose U = 2 members are the same H
+        assert (" is the same as in " in page) == ("hubbard-1x4" in i or ("hubbard-chain-" in i and i in FAMILIES)), i
         others = {j for j, (ts, _) in PAGES.items() if j != i and ts[0]["model"].split("_")[0] == tasks[0]["model"].split("_")[0]}
         if "heisenberg" in i or "hubbard" in i:
             assert others and all(f"{j}.html" in _block(page) for j in others), i
@@ -391,7 +404,8 @@ def test_each_kind_of_page_says_what_only_it_needs(pages):
             assert "Not to confuse with" not in page, i
         assert (page.count("<pre class=terms") == 1) == (not family), i
     worst = [i for i, f in FAMILIES.items() if "that of its worst one" in pages[i]]
-    assert worst == [i for i, f in FAMILIES.items() if "heisenberg" in i]
+    assert worst == [i for i, f in FAMILIES.items() if len({m["size"] for m in f["members"]}) < len(f["members"])]
+    assert all(("differ in their coupling" in pages[i]) == (FAMILIES[i]["model"] == "hubbard_chain_couplings") for i in worst)
 
 
 def test_the_term_list_is_the_task_files(pages):

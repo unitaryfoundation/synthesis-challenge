@@ -201,6 +201,10 @@ _HUBBARD_RULE = ("A hop between qubits a &lt; b is "
                  "&minus;&frac12; (X<sub>a</sub> Z&hellip;Z X<sub>b</sub> + Y<sub>a</sub> Z&hellip;Z Y<sub>b</sub>), with a Z on "
                  "every qubit between them, and the repulsion on a site with qubits a and b is &frac12; (I &minus; Z<sub>a</sub> "
                  "&minus; Z<sub>b</sub> + Z<sub>a</sub> Z<sub>b</sub>).")
+_HUBBARD_COUPLING_RULE = ("A hop between qubits a &lt; b is "
+                          "&minus;&frac12; (X<sub>a</sub> Z&hellip;Z X<sub>b</sub> + Y<sub>a</sub> Z&hellip;Z Y<sub>b</sub>), with a Z "
+                          "on every qubit between them, and the repulsion on a site with qubits a and b is (U/4) (I &minus; "
+                          "Z<sub>a</sub> &minus; Z<sub>b</sub> + Z<sub>a</sub> Z<sub>b</sub>).")
 _HUBBARD_QUBITS = ("Qubit 2i is \u201ca spin-up electron on site i\u201d and qubit 2i + 1 \u201ca spin-down electron on site i\u201d. "
                    "|1&#10217; means it is there.")
 _HUBBARD_KINDS = (lambda p: "X" in p or "Y" in p, "for hopping", "for the repulsion")
@@ -365,6 +369,21 @@ PROBLEMS = {
         difficulty="Hopping and repulsion do not commute, and neither do hops that share a site, so a circuit alternates "
                    "between them in many short steps. The time is several times that of the single Hubbard tasks at 8 "
                    "qubits, which favours formulas of higher order.",
+        kinds=_HUBBARD_KINDS, start="--formula S4 --steps 5 --precision 3e-6", example=_hopping_example),
+    "hubbard_chain_couplings": Problem(
+        lead="Simulate electrons that hop along a row of {sites} sites and repel each other when two share a site, at three "
+             "strengths of the repulsion.",
+        formula=_hubbard_formula("i = 0 .. n/2&minus;2, j = i + 1", U="U"),
+        symbols=_HUBBARD_OPERATORS + " There are n/2 sites. The repulsion U is 2, 4 or 6: each size has one member for each "
+                                     "value, and a member's task file says which.",
+        pauli_rule=_HUBBARD_COUPLING_RULE,
+        qubits=_HUBBARD_QUBITS,
+        why=_HUBBARD_WHY + " U = 2 is the coupling of the board's other Hubbard chain, 4 is the chain's band width and the "
+                           "coupling of the 10 &times; 5 lattice, and 6 is above the band width.",
+        difficulty="Hopping and repulsion do not commute, and neither do hops that share a site, so a circuit alternates "
+                   "between them in many short steps. The part of the error that comes from the repulsion grows with U, so "
+                   "the same formula needs more steps at a larger U, and a formula fitted to one coupling has to pass at the "
+                   "other two as well.",
         kinds=_HUBBARD_KINDS, start="--formula S4 --steps 5 --precision 3e-6", example=_hopping_example),
     "heisenberg_10q_obc_disordered": Problem(
         lead="Simulate a row of {n} spins, each coupled to its neighbours and to a random magnetic field of its own.",

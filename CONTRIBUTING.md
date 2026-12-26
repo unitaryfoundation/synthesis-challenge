@@ -61,6 +61,7 @@ A family is an entry of `families` in `suite/suite.json`. It has an `id`, `track
 - `size`, its number of system qubits, and `scored`, the same for every member of one size;
 - `max_ancillas`, `max_gates` and `max_dense_ops`. The dense-op cap may be a list with one cap for each ancilla count from 0 to `max_ancillas`, because each ancilla doubles the cost of a dense op;
 - `field` and `field_seed`, for a model with a random field. The numbers are committed, and the seed only records where they came from.
+- `U`, the on-site repulsion, for the Hubbard chain at several couplings (model `hubbard_chain_couplings`). The member's task description ends with it.
 
 The status is `draft` or `open`:
 
@@ -71,7 +72,7 @@ All members share one `t`, chosen for the family. The rule that sets `t` for a s
 
 Give a size several members, such as different random fields, and an entry's figure there is the worst of them. `verify.load_family` refuses a malformed family. A family entry is verified one member after another, and the pull-request check stops after 10 minutes, so the members' caps must fit that together. `suite/generate/build_suite.py` writes the members' task files, and `calibration/calibrate_caps.py` measures each member and the family's total.
 
-`uv run --frozen python baselines/baselines.py --family <family id>` tunes the family baselines: Suzuki formulas of order 2 and 4 with each grouping of the model. `--order bm4` or `--order o4` tunes an optimised fourth-order formula instead, of Blanes and Moan or of Ostmeyer. `--ancillas 0` runs the rotations of a group in parallel, and `--ancillas 1` or `2` also shares them through that many ancillas; this needs `--grouping even-odd` (Heisenberg) or `even-odd-hopping` (Hubbard). `--grouping bond-blocks` (Heisenberg only, no ancillas) puts the exchange and the field of a bond into one gate. Add `--member 8q` to tune one member and print its recipe without writing anything. Members can be tuned at the same time this way, and `--recipes <output files>` then writes the baselines.
+`uv run --frozen python baselines/baselines.py --family <family id>` tunes the family baselines: Suzuki formulas of order 2 and 4 with each grouping of the model. `--order bm4` or `--order o4` tunes an optimised fourth-order formula instead, of Blanes and Moan or of Ostmeyer. `--ancillas 0` runs the rotations of a group in parallel, and `--ancillas 1` or `2` also shares them through that many ancillas; this needs `--grouping even-odd` (Heisenberg) or `even-odd-hopping` (both Hubbard chains). `--grouping bond-blocks` (Heisenberg only, no ancillas) puts the exchange and the field of a bond into one gate. Add `--member 8q` to tune one member and print its recipe without writing anything. Members can be tuned at the same time this way, and `--recipes <output files>` then writes the baselines.
 
 `uv run --frozen python baselines/baselines.py --layered <task id>` tunes the baselines of a molecular task with diagonalised groups in parallel layers, with single and with paired rotations, for every ancilla count the task allows. It writes only circuits inside the caps, and an ancilla only where it lowers the T-depth.
 

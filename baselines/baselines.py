@@ -1118,7 +1118,8 @@ def run(task_ids=None, variants=None, source_revision="unrecorded"):
 
 # --- families ---
 
-FAMILY_GROUPINGS = {"heisenberg_chain": ("pauli-type", "even-odd", BOND_BLOCKS), "hubbard_chain": ("even-odd-hopping",)}
+FAMILY_GROUPINGS = {"heisenberg_chain": ("pauli-type", "even-odd", BOND_BLOCKS), "hubbard_chain": ("even-odd-hopping",),
+                    "hubbard_chain_couplings": ("even-odd-hopping",)}
 FAMILY_METHOD = {2: "second-order Suzuki + gridsynth (Ross-Selinger)", 4: "fourth-order Suzuki + gridsynth (Ross-Selinger)",
                  BM4: "fourth-order Blanes-Moan + gridsynth (Ross-Selinger)",
                  O4: "fourth-order Ostmeyer + gridsynth (Ross-Selinger)"}

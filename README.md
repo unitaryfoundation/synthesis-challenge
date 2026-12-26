@@ -15,7 +15,7 @@ The task's row in [`TRACKS.md`](TRACKS.md) describes it in full. This is a headl
 
 **[The board](https://unitaryfoundation.github.io/synthesis-challenge/)** · **[Submit a circuit](SUBMIT.md)** · **[Guide for AI agents](AGENTS.md)** · [Contributing](CONTRIBUTING.md) · [Tracks](TRACKS.md) · [FAQ](FAQ.md)
 
-This README states the rules; the verifier in `verify/` is their binding implementation. The suite is at `0.5.0`, which adds two 100-qubit tasks checked by a bound, a 2D Fermi–Hubbard lattice of 10 × 5 sites and the truncated Schwinger model of Farrell et al., and leaves every earlier task and family unchanged. Tasks and open families never change once they are frozen or open: a later change is a new id and a suite version bump.
+This README states the rules; the verifier in `verify/` is their binding implementation. The suite is at `0.6.0`, which adds a third size family, the Fermi–Hubbard chain at three couplings, U = 2, 4 and 6, and leaves every earlier task and family unchanged. Tasks and open families never change once they are frozen or open: a later change is a new id and a suite version bump.
 
 ## Start here
 
@@ -56,14 +56,15 @@ The single tasks. Those at 100 qubits are [checked by a bound](#tasks-at-applica
 
 The time of each v0.1 task, and of stretched N₂, is t = π / (λ_max − λ_min) of its Hamiltonian, rounded to two significant figures, so its eigenphases span half the unit circle. With ε = 10⁻³, ε/t is about 1.6 mHa on all three scored molecular tasks, which is chemical accuracy. Every v0.1 task except LiH needs several Trotter steps; the LiH (2e, 4o) Hamiltonian is close to diagonal, so its grouped baselines pass in one step.
 
-Two open size families, added in 0.2.0. An entry holds one circuit for every member and is ranked on its figures at each scored size:
+Three open size families, two added in 0.2.0 and one in 0.6.0. An entry holds one circuit for every member and is ranked on its figures at each scored size:
 
 | Track | Family id | Sizes (qubits) | Scored sizes | Ancilla cap | t | Role |
 | --- | --- | --- | --- | ---: | ---: | --- |
 | `lattice-evolution` | `lattice-evolution.heisenberg-chain-t0.4-eps1e-3` | 4, 6, 8, 10 | 8, 10 (three fields each) | 2 | 0.4 | scored |
 | `lattice-evolution` | `lattice-evolution.hubbard-chain-t0.97-eps1e-3` | 4, 6, 8, 10 | 8, 10 | 2 | 0.97 | scored |
+| `lattice-evolution` | `lattice-evolution.hubbard-chain-couplings-t0.97-eps1e-3` | 4, 6, 8, 10 | 8, 10 (U = 2, 4 and 6 each) | 2 | 0.97 | scored |
 
-All members of a family share its time t, which does not follow the rule above. The 100-qubit chains use the same times, the Ising lattice that of the Heisenberg chain and the Hubbard lattice that of the Hubbard chain; the Heisenberg ring uses the t = n = 100 of the paper it follows, and the Schwinger model the spectral rule on its own 10-qubit member. The 4- and 6-qubit members are verified and shown, but never count. [`SUBMIT.md`](SUBMIT.md#family-entries) says how to file a family entry.
+All members of a family share its time t, which does not follow the rule above. The Hubbard chain at three couplings uses the time of the Hubbard chain. The 100-qubit chains use the same times, the Ising lattice that of the Heisenberg chain and the Hubbard lattice that of the Hubbard chain; the Heisenberg ring uses the t = n = 100 of the paper it follows, and the Schwinger model the spectral rule on its own 10-qubit member. The 4- and 6-qubit members are verified and shown, but never count; on the Hubbard chain at three couplings there are three at each size, as at the scored ones. [`SUBMIT.md`](SUBMIT.md#family-entries) says how to file a family entry.
 
 The task files are under [`suite/tasks/`](suite/tasks/), pinned by SHA-256 in `suite/tasks/MANIFEST.json`.
 
