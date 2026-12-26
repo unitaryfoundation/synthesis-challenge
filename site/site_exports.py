@@ -213,6 +213,9 @@ def llms_txt(board):
              f"{SITE_URL}/feed.xml the latest 50 merges.",
              f"- Contributors, with what credits each: {SITE_URL}/contributors.html, and `contributors` in "
              "leaderboard.json",
+             f"- Background, for a reader new to the subject: {SITE_URL}/background.html explains why Hamiltonian "
+             "simulation matters, why T gates are the cost, and how a Hamiltonian becomes a Clifford+T circuit, with "
+             "references.",
              f"- Rules: {SITE_URL}/rules.html",
              f"- Source and submissions: {REPO_ROOT}", "", "## Tasks", ""]
     lines += [f"- {tid}: {SITE_URL}/tasks/{tid}.html" for tid in board["tasks"]]
