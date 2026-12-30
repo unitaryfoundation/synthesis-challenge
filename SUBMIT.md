@@ -413,7 +413,7 @@ The pull request checks refuse a PR that:
 The rules are on the board's Rules page and in the [README](README.md#what-counts):
 - **Record:** your entry is on its task's Pareto frontier of T-count, T-depth and ancillas.
 - **Board-advancing:** it moved that frontier when it merged.
-- **Significant record:** it cleared the 5% bar against a frontier point that uses no more ancillas than it does.
+- **Significant record:** it cleared the 5% bar against the significance frontier (`current_board_5` for entries merged before suite `0.19.0`; `eps_dominance_5` from suite `0.19.0` and on arithmetic, requiring no existing frontier point within 5% on all three axes and weak domination with a ≥ 5% cut on at least one axis). Count-for-depth and higher-ancilla trade-offs still earn `record` / `board_advancing` status when they move the Pareto frontier.
 
 A [family entry](#family-entries) has a figure on each axis at each size, the worst of that size's members, and nothing is summed across sizes. Sizes marked unscored are verified and shown, but never count.
 - **Record:** no other entry is at least as good on every axis at every scored size and better on one.
