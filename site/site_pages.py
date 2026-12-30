@@ -1452,7 +1452,7 @@ def arith_task_page(board, tid):
              f"<dt>Significance rule</dt><dd>eps-dominance ({esc(suite['significance_bar'])})</dd>"
              "</dl></section>")
     P.append("<h2 id=entries>Entries</h2>")
-    P.append(table_head(axes, rel) + "".join(entry_row(e, axes, rel) for e in all_entries) + "</tbody></table>")
+    P.append(table_head(axes, rel) + "".join(entry_row(e, rel, axes=axes) for e in all_entries) + "</tbody></table>")
     P.append(_close(rel))
     return "\n".join(P)
 
