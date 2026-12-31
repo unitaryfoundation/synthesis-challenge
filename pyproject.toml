@@ -8,15 +8,15 @@ requires-python = ">=3.12"
 # The trusted verifier imports numpy and scipy, and mpmath for the block-encoding track (its recipes' trigonometry and
 # the recheck of its bounds); baselines add pygridsynth.
 dependencies = [
-    "mpmath==1.3.0",
-    "numpy==2.4.6",
-    "scipy==1.17.1",
+    "mpmath==1.4.1",
+    "numpy==2.5.5",
+    "scipy==1.18.1",
 ]
 
 [project.optional-dependencies]
 # Only for suite/generate/make_hamiltonians.py, which generates the committed molecular data.
 generate = [
-    "pyscf==2.15.0",
+    "pyscf==2.15.1",
     "openfermion==1.8.1",
 ]
 
@@ -26,7 +26,7 @@ baselines = [
 ]
 dev = [
     { include-group = "baselines" },
-    "pytest==9.1.1",
+    "pytest==9.2.0",
 ]
 
 [tool.uv]
