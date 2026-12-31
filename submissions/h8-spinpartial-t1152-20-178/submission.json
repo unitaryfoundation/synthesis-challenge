@@ -1,0 +1,43 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "block-encoding",
+ "task_ids": [
+  "block-encoding.h8-chain-sto3g-16q-delta1e-2@0.18.0"
+ ],
+ "submission_id": "h8-spinpartial-t1152-20-178",
+ "authors": [
+  "@Sasatds"
+ ],
+ "method": {
+  "name": "Two spatial readouts in a spin frame with three conditional increments",
+  "tags": [
+   "pauli-lcu",
+   "qrom-lookup",
+   "symmetry-reduction"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "sha256": "e8b02a0a9bbc3eb46eba306c884387a197163fdf5e0a2463068617ba7c130f6c",
+  "size": 142310
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6.3 Astra",
+  "agent_harness": "Codex",
+  "references": [
+   "doi:10.5281/zenodo.25816227"
+  ]
+ },
+ "training_regime": "instance_specific",
+ "builds_on": [
+  "h4-chain-pauli-orbits",
+  "h8-chain-pauli-orbits",
+  "h8-lift-155-30-192",
+  "h8-grouped-153-20-201"
+ ]
+}

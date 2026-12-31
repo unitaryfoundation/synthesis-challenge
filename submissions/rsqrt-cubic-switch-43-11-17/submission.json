@@ -1,0 +1,40 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "arithmetic",
+ "task_ids": [
+  "arithmetic.rsqrt-10b@0.18.0"
+ ],
+ "submission_id": "rsqrt-cubic-switch-43-11-17",
+ "authors": [
+  "@Sasatds"
+ ],
+ "method": {
+  "name": "Signed interpolation with a cubic helper and a shared residual switch",
+  "tags": [
+   "qrom-lookup",
+   "search"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "sha256": "18e246ac9b35c609f67e1df2e9d5b3c2a9840805dd8f23bbc07a4e8b1594baea",
+  "size": 29347
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6.3 Astra",
+  "agent_harness": "Codex",
+  "references": [
+   "doi:10.5281/zenodo.25814239"
+  ]
+ },
+ "training_regime": "instance_specific",
+ "builds_on": [
+  "baseline-arith-rsqrt-10b-ahammad-shift-searched",
+  "rsqrt-pivot-43-13-19"
+ ]
+}

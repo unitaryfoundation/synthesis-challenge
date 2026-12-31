@@ -1,0 +1,59 @@
+name: Task proposal (go pilot)
+description: Propose a new task or family after a pilot fieldnote returned a go verdict.
+title: "Task proposal: "
+labels: [task-proposal, enhancement]
+body:
+  - type: input
+    id: fieldnote
+    attributes:
+      label: Pilot fieldnote path
+      description: Path to the merged fieldnote under fieldnotes/ with a go verdict.
+      placeholder: "fieldnotes/YYYY-MM-DD-example-pilot.md"
+    validations:
+      required: true
+  - type: dropdown
+    id: verdict
+    attributes:
+      label: Pilot verdict
+      description: Only go pilots belong here. Record no-go results in fieldnotes/ and retry tracking issues.
+      options:
+        - "go"
+      default: 0
+    validations:
+      required: true
+  - type: textarea
+    id: model_size_time_eps
+    attributes:
+      label: Model, size, time, and error target
+      description: System qubits, boundary conditions, Hamiltonian convention, t (or delta/tolerance), epsilon, and proposed caps.
+    validations:
+      required: true
+  - type: textarea
+    id: t1_lever
+    attributes:
+      label: T1 — Distinct lever
+      description: What compilation or synthesis lever does this task test that existing boards do not?
+    validations:
+      required: true
+  - type: textarea
+    id: t2_reference
+    attributes:
+      label: T2 — Reference and comparability
+      description: Published reference(s) (arXiv/DOI/refs.bib key) and whether figures are directly comparable.
+    validations:
+      required: true
+  - type: input
+    id: data_license
+    attributes:
+      label: Data provenance and license
+      description: SPDX license identifier, source terms, or explicit license_note if NOASSERTION/custom-unclear.
+      placeholder: "CC-BY-4.0 / Apache-2.0 / self-derived"
+    validations:
+      required: true
+  - type: textarea
+    id: sibling_ladder_and_baselines
+    attributes:
+      label: T3/T4 — Sibling ladder, baselines, and CI fit
+      description: Related fast-check sibling board (if any), at least two constructions/baseline families fitting caps, and measured verify_seconds.
+    validations:
+      required: true

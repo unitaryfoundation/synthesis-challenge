@@ -1,0 +1,41 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "molecular-evolution",
+ "task_ids": [
+  "molecular-evolution.nmr-difluoroheptane-1t-10q-uncontrolled-t7.3-eps1e-3@0.18.0"
+ ],
+ "submission_id": "nmr-difluoroheptane-1t-10q-mirrored-exchange",
+ "authors": [
+  "@CYBELYSIA"
+ ],
+ "method": {
+  "name": "We fit two mirrored exchange sweeps around one ZZ stage, absorbing proton shift differences into the odd-parity blocks. Parity controls let two or four branches share a T sequence. We select words by joint unitary error and schedule commuting Pauli rotations in parallel",
+  "tags": [
+   "multirate",
+   "symmetry-reduction",
+   "unitary-synthesis",
+   "error-budget-allocation",
+   "t-optimization"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "sha256": "d667859d9bf9dcc3cd7bd06895dd6a595ed9e26ccb39d3f659bf34f98e1c108b",
+  "size": 8683
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6",
+  "agent_harness": "OpenAI CLI"
+ },
+ "training_regime": "instance_specific",
+ "builds_on": [
+  "n2-stretched-10q-fitted-multirate-pairs",
+  "heisenberg-10q-parity-blocks-word-choice",
+  "n2-stretched-10q-fitted-multirate-pauli-merging"
+ ]
+}

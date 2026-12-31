@@ -101,14 +101,23 @@ def main():
     ap.add_argument("--heavy-only", action="store_true",
                     help="with --cache-dir: only verify the entries of heavy tasks the memo lacks, one at a time, and "
                          "memoize them (site_data.memoize_heavy); no pages are built")
+    ap.add_argument("--bound-only", action="store_true",
+                    help="with --cache-dir: only verify the non-heavy bound-checked formula entries the memo lacks, "
+                         "and memoize them (site_data.memoize_bound); no pages are built")
     ap.add_argument("--shard", type=shards.shard_arg, metavar="K/N",
-                    help="with --heavy-only: only part K of the N parts the heavy entries are split into")
+                    help="with --heavy-only or --bound-only: only part K of the N parts the entries are split into")
     args = ap.parse_args()
     if args.heavy_only:
         if not args.cache_dir:
             ap.error("--heavy-only needs --cache-dir")
         done = site_data.memoize_heavy(cache_dir=args.cache_dir, cold=args.cold, shard=args.shard)
         print(f"heavy entries verified and memoized: {', '.join(done) if done else 'none, all memoized'}")
+        return
+    if args.bound_only:
+        if not args.cache_dir:
+            ap.error("--bound-only needs --cache-dir")
+        done = site_data.memoize_bound(cache_dir=args.cache_dir, cold=args.cold, shard=args.shard, jobs=args.jobs or 4)
+        print(f"bound entries verified and memoized: {', '.join(done) if done else 'none, all memoized'}")
         return
     if not args.out:
         ap.error("--out is required")

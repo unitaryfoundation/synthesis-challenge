@@ -521,7 +521,7 @@ def test_the_memo_key_of_an_entry_by_hash_is_its_hash_and_the_pins_it_reads(tree
 @pytest.mark.parametrize("workflow, jobs", [
     ("pr-checks.yml", ("unit", "sweep", "checks")),
     ("site.yml", ("build",)),
-    ("reverify.yml", ("reverify",)),
+    ("reverify.yml", ("reverify-sweep", "reverify-heavy")),
     ("calibrate-caps.yml", ("calibrate",)),
     ("first-commands.yml", ("first-commands",)),
 ])

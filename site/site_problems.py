@@ -800,7 +800,9 @@ def limits(tasks, max_total_qubits):
     """The caps and the reason for each."""
     task = tasks[0]
     if task.get("check") == "bound":
-        return (f"No ancillas. At most {task['max_terms']:,} terms in a step and {task['max_work']:,} units of work for the "
+        anc = task.get("max_ancillas", 0)
+        anc_text = "No ancillas." if anc == 0 else f"At most {anc} ancilla{'' if anc == 1 else 's'} for local blocks."
+        return (f"{anc_text} At most {task['max_terms']:,} terms in a step and {task['max_work']:,} units of work for the "
                 "bound, so that the check finishes in time.")
     largest = max(t["target_qubits"] for t in tasks)
     k = task["max_ancillas"]
@@ -866,8 +868,9 @@ def ask(tasks, family=False):
     task = tasks[0]
     goal = "Use as few T gates, as little T-depth and as few ancillas as you can."
     if task.get("check") == "bound":
+        bound_goal = goal if task.get("max_ancillas", 0) > 0 else "Use as few T gates and as little T-depth as you can."
         return (f"Write a product formula for U = {EVOLUTION} with t = {task['t']}: the rotations of one step, how often to "
-                "repeat it, and a Clifford+T word for each rotation. Use as few T gates and as little T-depth as you can.")
+                f"repeat it, and a Clifford+T word for each rotation. {bound_goal}")
     each = "For every member below, build" if family else "Build"
     return f"{each} a Clifford+T circuit for U = {target(task)} with t = {task['t']}. {goal}"
 

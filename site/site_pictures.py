@@ -1,15 +1,19 @@
 """Pictures of what a task simulates, as inline SVG: a molecule with its orbitals, or a lattice with its sites.
 
-There are three drawers, and a model is added as data in PICTURES or GRAPHS, not as new drawing code:
+A model is added as data in PICTURES, GRAPHS or ARGUMENTS where a drawer of its kind exists:
 
 - molecule_svg and orbitals_svg: a ball-and-stick drawing to scale, and the orbitals with the qubits each one has.
 - lattice_svg: sites, the bonds between them and the two qubits of each site, for a lattice of up to five sites.
 - graph_svg: the interaction graph of a larger lattice, or of any spin model: a qubit or a small box per site, a line
   per bond in the style of its group of disjoint bonds, and the random field where there is one.
+- function_svg: for an arithmetic task, the function's values over its inputs, above the bits of its two registers.
+- integrals_svg: for a molecule with no pinned geometry (FeMoco), a square for each pair of orbitals, darker where
+  their exchange integral is larger.
 
 What a picture shows comes from the pinned files wherever they hold it: the geometry, the frozen and active orbitals,
 their energies and the number of electrons from suite/hamiltonians/, the strength of the hopping and of the repulsion,
-the bonds of a graph and its field from the task's Pauli terms, the bonds of a small lattice from site_problems, and
+the bonds of a graph and its field from the task's Pauli terms, the bonds of a small lattice from site_problems, the
+values of an arithmetic function from the verifier's own bounds, the integrals of FeMoco from the task's data file, and
 the qubit numbers from the task. The names of the orbitals, the geometry of a molecule that has no file there and the
 layout of a graph are typed here, and tests/test_site_pictures.py compares them with the pinned text. A picture holds
 no figure of the board.
@@ -973,14 +977,168 @@ def _spin_network_panels(task, net, small=False):
     return drawing, caption
 
 
+# ---- The arithmetic track ----
+
+# How the input of each real function is read, as the task's description says: (letter of the integer, name of the real
+# argument, the power of two that divides the one into the other, the function in HTML and in plain text). mod_mul works
+# on the integers themselves.
+ARGUMENTS = {
+    "rsqrt": ("X", "x", 14, "y = 1/&radic;x", "y = 1/\u221ax"),
+    "arcsin": ("Z", "z", 12, "y = (2/&pi;) arcsin(e<sup>&minus;z/2</sup>)", "y = (2/\u03c0) arcsin(exp(\u2212z/2))"),
+}
+DOTS = 64  # inputs of mod_mul that are drawn: all of them would be a grey square at the size of a card
+CURVE = 160  # points of a curve
+
+
+def function_points(task):
+    """[(input, output)] as integers, over the inputs that are drawn, from the bounds the verifier checks against."""
+    low, high, domain = verify.arithmetic.targets(task)
+    inputs = [x for x, inside in enumerate(domain) if inside]
+    if task["spec"]["function"] == "mod_mul":
+        inputs = inputs[:DOTS]
+    else:  # evenly spread, and the last one
+        inputs = sorted({inputs[round(k * (len(inputs) - 1) / (CURVE - 1))] for k in range(CURVE)})
+    return [(x, (low[x] + high[x]) / 2) for x in inputs]
+
+
+def function_text(task):
+    """The text alternative of an arithmetic drawing."""
+    s = task["spec"]
+    bits = f"{s['input_bits']} input bits, {s['output_bits']} output bits"
+    if s["function"] == "mod_mul":
+        return f"y = {s['multiplier']} x mod {s['modulus']} for x below {DOTS}, as dots. {bits}."
+    return f"{ARGUMENTS[s['function']][4]} as a curve. {bits}."
+
+
+def function_svg(task, *, small=False):
+    """The function above its registers: a box for each input bit and each output bit."""
+    s, points = task["spec"], function_points(task)
+    dots = s["function"] == "mod_mul"
+    width, height = THUMB if small else (W, 210)
+    left, right, top, bottom = (4, width - 4, 4, 50) if small else (44, width - 10, 12, 128)
+    if dots:
+        span_x, span_y, first = DOTS - 1, s["modulus"], 0
+    else:
+        span_y, first = 1 << s["output_bits"], points[0][0]
+        span_x = points[-1][0] - first
+    at = [(left + (x - first) / span_x * (right - left), bottom - y / span_y * (bottom - top)) for x, y in points]
+    out = [_line(left, bottom, right, bottom, "rule"), _line(left, top, left, bottom, "rule")]
+    if dots:
+        out.extend(f"<circle class=point cx={_n(x)} cy={_n(y)} r={1.2 if small else 2.4} />" for x, y in at)
+    else:
+        out.append(f'<path class=curve d="M{"L".join(f"{_n(x)},{_n(y)}" for x, y in at)}" />')
+    if not small:
+        if dots:
+            x0, x1, argument, y1 = "0", str(DOTS - 1), "x", str(s["modulus"])
+        else:
+            _, argument, shift, _, _ = ARGUMENTS[s["function"]]
+            x0, x1 = (f"{x / (1 << shift):.0f}" for x in (first, points[-1][0]))
+            y1 = "1"
+        out += [_text(left - 6, top + 4, y1, "small", "end"), _text(left - 6, bottom + 4, "0", "small", "end"),
+                _text(left, bottom + 15, x0, "small"), _text(right, bottom + 15, x1, "small"),
+                _text((left + right) / 2, bottom + 15, argument, "small"), _text(left - 22, (top + bottom) / 2, "y", "small")]
+    cell, rows = (6, (56, 65)) if small else (15, (154, 183))
+    bits = max(s["input_bits"], s["output_bits"], 16)
+    start = (width - bits * cell) / 2
+    for y, count, name, cls in ((rows[0], s["input_bits"], "in", "bit"), (rows[1], s["output_bits"], "out", "bit full")):
+        out.extend(f'<rect class="{cls}" x={_n(start + k * cell)} y={y} width={cell - 1} height={6 if small else 16} />'
+                   for k in range(count))
+        if not small:
+            out.append(_text(start - 6, y + 12, name, "small", "end"))
+            out.append(_text(start + count * cell + 6, y + 12, f"{count} bits", "small", "start"))
+    return _svg("thumb" if small else "function", width, height, function_text(task), "".join(out))
+
+
+def _arithmetic_panels(task, small=False):
+    s = task["spec"]
+    needed = {"mod_mul": ("multiplier", "modulus"), "rsqrt": ("shift_bits",), "arcsin": ()}.get(s["function"])
+    if needed is None or not set(needed) <= set(s):
+        return "", ""
+    drawing = function_svg(task, small=small)
+    if small:
+        return drawing, ""
+    if s["function"] == "mod_mul":
+        what = (f"<p>Each dot is an input x and its output y = {s['multiplier']} x mod {s['modulus']}. Only x from 0 to "
+                f"{DOTS - 1} is drawn, of the {s['modulus']} inputs.</p>")
+    else:
+        letter, argument, shift, formula, _ = ARGUMENTS[s["function"]]
+        what = (f"<p>The curve is {formula}, where the input {letter} holds {argument} = {letter} / 2<sup>{shift}</sup> and "
+                f"the output Y holds y = Y / 2<sup>{s['output_bits']}</sup>.</p>")
+    accepted = ("Y must be exact." if not s["tolerance"] else
+                f"Y may be off by {s['tolerance']} in its last bit, too little to see here.")
+    return drawing, (f"{what}<p>Below, a box for each of the {s['input_bits']} input bits and the {s['output_bits']} "
+                     f"output bits. {accepted}</p>")
+
+
 # ---- The block-encoding track ----
 
-# The block-encoding models drawn, by the start of the model's name, and why the others are not.
-BLOCK_DRAWN = ("hydrogen_chain",)
-BLOCK_NOT_DRAWN = {
-    "femoco": "FeMoco has no drawing yet: its task file pins the integrals of an active space, not the positions of its "
-              "atoms, and a drawing of the cluster would have to be typed here without a file to check it against.",
-}
+# The block-encoding models drawn, by the start of the model's name.
+BLOCK_DRAWN = ("hydrogen_chain", "femoco")
+# The lowest exchange integral, in Ha, of each shade of a FeMoco drawing, on a roughly logarithmic scale.
+SHADES = (0.001, 0.005, 0.02, 0.1)
+
+
+@functools.lru_cache(maxsize=None)
+def _exchange(sha256):
+    """K[p][q] = |(pq|pq)| of the data file a task pins by its SHA-256, which verify.task_data checks."""
+    packed = verify.task_data({"data_sha256": sha256})["two_body_unique"]
+    pair = lambda a, b: a * (a + 1) // 2 + b  # noqa: E731, the place of (a, b), a >= b, in a packed lower triangle
+    orbitals = (math.isqrt(8 * ((math.isqrt(8 * len(packed) + 1) - 1) // 2) + 1) - 1) // 2
+    return tuple(tuple(abs(float(packed[pair(pair(max(p, q), min(p, q)), pair(max(p, q), min(p, q)))]))
+                       for q in range(orbitals)) for p in range(orbitals))
+
+
+def exchange(task):
+    return _exchange(task["data_sha256"])
+
+
+def integrals_text(n):
+    return f"A {n} by {n} grid of orbital pairs, darker where their exchange integral is larger."
+
+
+def integrals_svg(matrix, *, small=False):
+    """A square for each pair of orbitals, shaded by SHADES and left blank below the first. One path holds each shade."""
+    n = len(matrix)
+    cell, pad = (72 / n, 0) if small else (5, 18)
+    width, height = THUMB if small else (n * cell + 2 * pad, n * cell + 2 * pad)
+    left, top = ((width - n * cell) / 2, 0) if small else (pad, pad)
+    # One path a shade, a stroke one cell wide for each run of cells, in units of a cell and by relative moves: two of
+    # these drawings are on the home page, which has to stay small.
+    paths, ends = [[] for _ in SHADES], [None] * len(SHADES)
+    for p, row in enumerate(matrix):
+        shades = [sum(value >= least for least in SHADES) for value in row]
+        q = 0
+        while q < n:
+            end = q + 1
+            while end < n and shades[end] == shades[q]:
+                end += 1
+            if k := shades[q]:
+                last = ends[k - 1]
+                move = f"M{q} {p}.5" if last is None else f"m{q - last[0]} {p - last[1]}"
+                paths[k - 1].append(f"{move}h{end - q}")
+                ends[k - 1] = (end, p)
+            q = end
+    out = [f'<rect class=frame x={_n(left)} y={_n(top)} width={_n(n * cell)} height={_n(n * cell)} />',
+           f'<g transform="translate({left:g},{top:g}) scale({cell:.4f})">']
+    out.extend(f'<path class="heat h{k + 1}" d="{"".join(d)}" />' for k, d in enumerate(paths) if d)
+    out.append("</g>")
+    if not small:
+        out += [_text(left, top - 6, "orbital 0", "small", "start"),
+                _text(left + n * cell, top + n * cell + 13, f"orbital {n - 1}", "small", "end")]
+    return _svg("thumb" if small else "integrals", width, height, integrals_text(n), "".join(out))
+
+
+def _integrals_panels(task, small=False):
+    matrix = exchange(task)
+    drawing = integrals_svg(matrix, small=small)
+    if small:
+        return drawing, ""
+    n = len(matrix)
+    return drawing, (f"<p>A square for each pair (p, q) of the {n} spatial orbitals, in the order of the task's data file: "
+                     "the darker, the larger the exchange integral (pq|pq) of the two, and blank below "
+                     f"{SHADES[0]:g} Ha. The shades start at {site_problems._and([f'{v:g}' for v in SHADES])} Ha.</p>"
+                     f"<p>Orbital p with spin &sigma; is a 1 on qubit 2p + &sigma;, {2 * n} system qubits in all. FeMoco's "
+                     "task files pin no positions of its atoms, so the molecule itself is not drawn.</p>")
 
 
 def chain_atoms(task):
@@ -1018,6 +1176,8 @@ def _block_panels(task, small=False):
     model = task.get("model") or ""
     if not model.startswith(BLOCK_DRAWN):
         return "", ""
+    if model.startswith("femoco"):
+        return _integrals_panels(task, small)
     placed = chain_atoms(task)
     bonds = [(i, i + 1) for i in range(len(placed) - 1)]
     k = len(placed)
@@ -1035,15 +1195,11 @@ def _block_panels(task, small=False):
     return drawing + chain_qubits_svg(placed), caption
 
 
-def block_missing_reason(task):
-    """Why a block-encoding task has no picture, or an empty string where it has one or is not of that track."""
-    model = task.get("model") or ""
-    return next((why for prefix, why in BLOCK_NOT_DRAWN.items() if model.startswith(prefix)), "")
-
-
 def _panels(task, small=False):
     if task.get("track") == verify.BLOCK_ENCODING_TRACK:
         return _block_panels(task, small)
+    if task.get("track") == verify.ARITHMETIC_TRACK:
+        return _arithmetic_panels(task, small)
     drawer = spec(task)
     if drawer is None or task.get("model") not in site_problems.PROBLEMS:  # the caption points at the text's example
         return "", ""

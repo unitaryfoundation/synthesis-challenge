@@ -16,6 +16,7 @@ def test_there_are_recipes_and_each_names_an_entry():
         assert (ROOT / "submissions" / sid / "circuit.txt").is_file(), sid
 
 
+@pytest.mark.recipe
 @pytest.mark.parametrize("sid", rebuild.recipe_ids())
 def test_the_recipe_rebuilds_the_entry(sid):
     assert rebuild.matches(sid)

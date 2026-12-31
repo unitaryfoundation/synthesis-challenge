@@ -70,4 +70,11 @@ make preflight AUTHOR=<github-login>
 
 `make preflight` (and `cli/synth.py preflight` / `format`) detects the remote pointing to `unitaryfoundation/synthesis-challenge` and diffs against its `main` (e.g., `upstream/main`, falling back to `origin/main`). Only `make preflight` fetches it first, and it stops if the fetch fails. Pass `BASE=<ref>` to override the base ref.
 
-For the full rules, see [`../SUBMIT.md`](../SUBMIT.md) and [`../README.md`](../README.md).
+For the full rules, see [`../SUBMIT.md`](../SUBMIT.md), [`../README.md`](../README.md), and the tool-author conversion guide in [`../research/TOOL_AUTHORS_GUIDE.md`](../research/TOOL_AUTHORS_GUIDE.md).
+
+## 5. Other tracks and adapters
+
+- **Arithmetic (`mod-mul-12b`):** `uv run --frozen python starter/arithmetic_kernel.py`
+- **Block-encoding (H₄ Pauli-LCU):** `uv run --frozen python starter/be_pauli_lcu.py`
+- **Bound-checked formulas:** `uv run --frozen python starter/bound_formula.py --task <bound-task-id>`
+- **Qiskit / pytket / `RZ` conversion (no lockfile changes):** `uv run --with qiskit --with pygridsynth python starter/tool_adapters.py ops.json --out gates.json`

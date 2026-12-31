@@ -15,35 +15,38 @@ form of an orthogonal matrix: about 8.1 MB for FeMoco at 28 basis bits. A recipe
 cap of a gate list (the maintainer's decision of 2026-12-26, for the tighter FeMoco task), so up to 57 basis
 bits fit there.
 
-ONE CONSTRUCTION, `reflected-df-one-orbital-1`: double factorization with the reflection, one orbital
-rotated at a time, in the lean layout with select-swap lookups and no measurement. It is the circuit of
-`spikes/double_factorization.py` (`encode_reflected(..., one_orbital=True, lean=True)`) and of
-`fieldnotes/2026-12-26-block-encoding-model-against-built-circuits.md`, written here from declared data:
+TWO REGISTERED CONSTRUCTIONS (`REGISTRY` / `BUILDERS`):
 
-  bases     T = 1 + factors orbital bases U_0 (the one-body term) ... U_{T-1}, each as its n(n-1)/2 Givens
-            angles at `basis_bits` bits, in the order of `givens` below: angle = 2 pi v / 2^basis_bits.
-  outer     the alias table over t: alt (kt bits) and keep (outer coin bits) for each of 2^kt bins.
-  inner     for each t, the alias table over the orbital k: alt (ki - 1 bits) and keep (inner coin bits),
-            2^(ki - 1) bins each.
-  signs     per (t, k): whether the coefficient of n_k in factor t is negative, and whether it is nonzero;
-            per t: whether the factor's weight is negative (its sign rides on the first half).
-  lookups   the select-swap block bits s and the swap kind ("clean" or "kept") of the three lookups.
-  gradient  the Clifford+T word that prepares each qubit of the phase gradient register.
+1. `reflected-df-one-orbital-1`: double factorization with the reflection, one orbital rotated at a time,
+   in the lean layout with select-swap lookups and no measurement. It is the circuit of
+   `spikes/double_factorization.py` (`encode_reflected(..., one_orbital=True, lean=True)`) and of
+   `fieldnotes/2026-12-26-block-encoding-model-against-built-circuits.md`, written here from declared data:
 
-The angle word of label (t, k) is derived: column k of U_t is rebuilt from the declared angles, and the
-n - 1 Givens angles that turn orbital 0 onto it are quantised to `angle_bits` bits. That derivation uses
-floating point, made deterministic: every cos, sin and atan2 is computed by mpmath (pinned in uv.lock)
-and every other operation is an IEEE double operation in a fixed order, so the same recipe builds the
-same circuit on any machine. Whatever angles come out, the check proves the bound of the circuit built.
+     bases     T = 1 + factors orbital bases U_0 (the one-body term) ... U_{T-1}, each as its n(n-1)/2 Givens
+               angles at `basis_bits` bits, in the order of `givens` below: angle = 2 pi v / 2^basis_bits.
+     outer     the alias table over t: alt (kt bits) and keep (outer coin bits) for each of 2^kt bins.
+     inner     for each t, the alias table over the orbital k: alt (ki - 1 bits) and keep (inner coin bits),
+               2^(ki - 1) bins each.
+     signs     per (t, k): whether the coefficient of n_k in factor t is negative, and whether it is nonzero;
+               per t: whether the factor's weight is negative (its sign rides on the first half).
+     lookups   the select-swap block bits s and the swap kind ("clean" or "kept") of the three lookups.
+     gradient  the Clifford+T word that prepares each qubit of the phase gradient register.
 
-What a recipe can express: any entry of this construction, with any bases, tables, signs, bit widths
-and lookup layout, and so any factorization, truncation or shift the entrant computes, BLISS included
-(the shift enters the integrals the entrant factorizes; the verifier adds it to H from the declaration).
-What it cannot: any other construction, such as Pauli strings with select-swap, tensor hypercontraction,
-a whole-basis rotation, measured uncomputation (never admitted), a spin swap, or another adder. Those are
-entered as gate lists, if they fit, or need a construction of their own here. Adding one is a trusted
-change: a builder function, its name in BUILDERS, its data in the docstring, and tests that compare
-its circuits with an independent builder and with the check.
+   The angle word of label (t, k) is derived: column k of U_t is rebuilt from the declared angles, and the
+   n - 1 Givens angles that turn orbital 0 onto it are quantised to `angle_bits` bits. That derivation uses
+   floating point, made deterministic: every cos, sin and atan2 is computed by mpmath (pinned in uv.lock)
+   and every other operation is an IEEE double operation in a fixed order, so the same recipe builds the
+   same circuit on any machine. Whatever angles come out, the check proves the bound of the circuit built.
+
+2. `pauli-lcu-select-swap-1`: coherent alias-sampled PREPARE + select-swap Clifford SELECT over a packed
+   Pauli-string table (`sign`, `pauli_x`, `pauli_z` bits) with no phase-gradient register. Checked via the
+   non-staged walk in `block_encoding.check_entry` (trying both `majorana` and `fermion` forms and enforcing
+   `max_operations` incrementally).
+
+Other constructions (such as tensor hypercontraction, a whole-basis rotation, measured uncomputation, a spin
+swap, or another adder) must be entered as gate lists if they fit, or need a construction of their own here.
+Adding one is a trusted change: a builder function, its name in BUILDERS/REGISTRY, its data in the docstring,
+and tests that compare its circuits with an independent builder and with the check.
 """
 
 import base64

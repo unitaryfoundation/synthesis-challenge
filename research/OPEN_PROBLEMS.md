@@ -79,7 +79,7 @@ Closed or measured: `fieldnotes/2026-12-24-baseline-headroom.md` (words alone le
 
 ## Stretched N₂
 
-`molecular-evolution.n2-stretched-10q-uncontrolled-t0.64-eps1e-3`, 10 qubits, up to 2 ancillas. Only the baselines are on the board, and they are `general`.
+`molecular-evolution.n2-stretched-10q-uncontrolled-t0.64-eps1e-3`, 10 qubits, up to 2 ancillas.
 
 [//]: # (GENERATED:molecular-evolution.n2-stretched-10q-uncontrolled-t0.64-eps1e-3)
 - **To beat:** 2 Pareto points — 15,791 T, T-depth 4,726, 1 ancilla (`submissions/n2-excitation-sweeps/` (`instance_specific`)); 17,376 T, T-depth 5,206, 0 ancillas (`submissions/n2-stretched-10q-fitted-multirate-pauli-merging/` (`instance_specific`)).
@@ -150,7 +150,7 @@ The headroom fieldnote finds at most about 14% left from words; only fewer rotat
 
 ## Heisenberg chain, 100 qubits (checked by a bound)
 
-`lattice-evolution.heisenberg-chain-100q-t0.4-eps1e-3`. An entry is an explicit product formula ([`README.md`](../README.md#tasks-at-application-size)), so circuit optimisers cannot enter; since suite 0.16.0 its factors may hold local blocks of at most 10 qubits with up to 50 ancillas, so rotations can be shared within a block. The pilot's bond blocks reach 838,320 T and T-depth 13,454 with 50 ancillas (`fieldnotes/2026-12-25-certified-blocks-pilot.md`); no entry uses blocks yet.
+`lattice-evolution.heisenberg-chain-100q-t0.4-eps1e-3`. An entry is an explicit product formula ([`README.md`](../README.md#tasks-at-application-size)), so circuit optimisers cannot enter; since suite 0.16.0 its factors may hold local blocks of at most 10 qubits with up to 50 ancillas, so rotations can be shared within a block. The pilot's bond blocks reach 838,320 T and T-depth 13,454 with 50 ancillas (`fieldnotes/2026-12-25-certified-blocks-pilot.md`), now on the board as `submissions/heisenberg-chain-100q-bm4-local-blocks/`.
 
 [//]: # (GENERATED:lattice-evolution.heisenberg-chain-100q-t0.4-eps1e-3)
 - **To beat:** 2 Pareto points — 838,320 T, T-depth 13,454, 50 ancillas (`submissions/heisenberg-chain-100q-bm4-local-blocks/` (`instance_specific`)); 1,567,248 T, T-depth 25,968, 0 ancillas (`submissions/heisenberg-chain-100q-fitted-splitting/` (`instance_specific`)).
@@ -216,13 +216,12 @@ Closed or measured: `fieldnotes/2026-12-24-first-wave-size-families.md` (default
 
 Carried from issue 370, section D, which lists the candidate tasks left out for want of a verifier change or a rules decision. The maintainer decided on 2026-12-27 that every item below is to be taken up, item by item, each closing with its own issue or decision. None is a method this page's other sections cover, and none can be piloted until its blocker is settled:
 
-- **2D Heisenberg 10 x 10 and spinless t-V 10 x 10.** Need a work cap near 160 million units, against the 60 million of `suite/suite.json`; t-V needs over 150 million at expansion order 4 in the three group orders tried. Look again if the bound of `verify/certified.py` gets cheaper to compute; the patch-norm bound of issue 338 makes it tighter, not cheaper.
-- **A driven Heisenberg chain:** issue 309. arXiv:2506.08182 also has alpha-RuCl3 in a time-varying field; LANL's public generator (github.com/lanl-ansi/qc-applications) holds 19 published coupling sets at 48, 70 or 96 sites, but its field strength and time look like placeholders.
+- **Spinless t-V 10 x 10.** Needs a work cap over 150 million units at expansion order 4 in the three group orders tried. (2D Heisenberg 10 x 10 landed in `suite/suite.json` as `lattice-evolution.heisenberg-10x10-100q-t0.4-eps1e-3` with `max_work: 159000000`.)
+- **Alpha-RuCl3 in a time-varying field** (arXiv:2506.08182; issue 309). (The driven Heisenberg chain landed as `lattice-evolution.driven-heisenberg-chain-8q-t8-eps1e-3`.)
 - **An error per site at 100 qubits:** issue 281.
 - **epsilon = 1e-6 over Clifford+T.** Needs a tighter unitarity tolerance and a lower gate cap in the verifier, and a stated need from an application; the pilot argued mainly against the Clifford+Rz gate set and found the best textbook formula is a lookup (`fieldnotes/2026-12-23-high-precision-clifford-rz.md`).
 - **Hubbard away from half filling.** The hard regime is also 10% to 20% below half filling; it only makes a difference with a chemical potential or a sector-only error.
-- **Mixed-unitary variants:** issue 366. **Molecular block encodings at 50 or more orbitals:** issue 280.
-- **Arithmetic: 1/sqrt(x) at 10 bits, arcsin at 16 bits, modular arithmetic.** Needs a second trusted checker; the track was closed after three pilots (`fieldnotes/2026-12-24-v02-ten-bit-pilot.md`), and modular arithmetic was never piloted.
+- **Molecular block encodings at 50 or more orbitals:** issue 280. (Mixed-unitary variants landed in v0.9.0; the arithmetic track landed in v0.18.0 with `rsqrt-10b`, `rsqrt-16b`, `arcsin-16b`, and `mod-mul-12b`.)
 - **State preparation, Dicke states of weight 2.** Needs a second trusted checker; the note names it as the place where two methods may still compete (`fieldnotes/2026-12-23-v03-state-preparation.md`).
 - **Open-system (Lindblad) evolution** (arXiv:2509.02268). Needs a channel check, which issue 304 also discusses.
 

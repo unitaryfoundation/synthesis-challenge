@@ -253,7 +253,7 @@ def significance_verdict(candidate: dict, significance_frontier, bar: Fraction, 
         old = scored_points(point)
         if set(old) != set(new):
             raise ValueError("entries with different scored sizes cannot be compared")
-        if not all(fits_budget(new[s], old[s]) for s in new):
+        if not all(fits_budget(new[s], old[s]) or (names == BLOCK_AXES and new[s][2] < old[s][2]) for s in new):
             continue
         # Clearing the bar at a size keeps both axes within it there, so this only constrains the other sizes.
         if not all(_within_bar(new[s][i], old[s][i], bar) for s in new for i in (0, 1)):

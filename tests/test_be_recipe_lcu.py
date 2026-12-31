@@ -187,3 +187,59 @@ def test_pauli_lcu_108_qubit_scale_recipe_round_trips_and_fits_cap():
     assert len(roles["system"]) == n_qubits
     assert roles["n"] > n_qubits
     assert any(op[0] == "LOOKUP" for op in items)
+
+
+def test_pauli_lcu_recipe_passes_check_entry_on_integrals_target():
+    """Non-Z Pauli-LCU recipe must fall back from fermion to majorana on Integrals targets (#647)."""
+    import numpy as np
+    # 2 spatial orbitals (4 spin-orbitals): H = E_01 + E_10 = a_{0a}^dag a_{1a} + a_{0b}^dag a_{1b} + h.c.
+    h = np.array([[0.0, 1.0], [1.0, 0.0]], dtype=float)
+    g = np.zeros((2, 2, 2, 2), dtype=float)
+    target = be.Integrals(h, g, constant=0.0)
+    # Jordan-Wigner: 0.5 * (X0 Z1 X2 + Y0 Z1 Y2 + X1 Z2 X3 + Y1 Z2 Y3).
+    # In be_recipe's packed X/Z convention, X*Z carries phase (-i)^{#Y}, so Y*Y picks up -1 (canceled by sign bit).
+    terms = [
+        (0.5, (1 << 0) | (1 << 2), (1 << 1)),                         # +0.5 X0 Z1 X2
+        (-0.5, (1 << 0) | (1 << 2), (1 << 0) | (1 << 1) | (1 << 2)),  # +0.5 Y0 Z1 Y2
+        (0.5, (1 << 1) | (1 << 3), (1 << 2)),                         # +0.5 X1 Z2 X3
+        (-0.5, (1 << 1) | (1 << 3), (1 << 1) | (1 << 2) | (1 << 3)),  # +0.5 Y1 Z2 Y3
+    ]
+    layout, data, alpha = _pauli_lcu_recipe(terms, system_qubits=4, mu=2)
+    dec = {"alpha": alpha, "family": "pauli-lcu", "parameters": {"terms": len(terms)}}
+    tid = "block-encoding.lcu-integrals-test"
+    recipe_text = br.dumps(tid, dec, layout, data)
+    task = {"id": tid, "system_qubits": 4, "max_qubits": 100, "electrons": 1, "delta": 0.05}
+    r = be.check_entry(recipe_text, task, target)
+    assert r["passed"] and r["entry_form"] == "recipe", r.get("reason")
+
+    # Compare with the equivalent gate-list circuit: same resources and built_sha256.
+    ops = []
+    roles = br.build(layout, data, ops.append)
+    c = {**roles, "ops": ops}
+    assert r["resources"]["logical_qubits"] == be.resources(c)["logical_qubits"]
+    assert r["resources"]["t_per_use"] == be.resources(c)["t_per_use"]
+
+
+def test_non_df_recipe_enforces_max_operations_incrementally(monkeypatch):
+    """Non-DF recipe check stops emitting once max_operations is hit rather than materializing everything (#647)."""
+    terms = [(1.0, 0b01, 0b00), (1.0, 0b00, 0b01)]
+    layout, data, alpha = _pauli_lcu_recipe(terms, system_qubits=2, mu=2)
+    dec = {"alpha": alpha, "family": "pauli-lcu", "parameters": {}}
+    tid = "block-encoding.lcu-cap-test"
+    recipe_text = br.dumps(tid, dec, layout, data)
+    emitted = 0
+
+    def huge_builder(layout_, data_, sink):
+        nonlocal emitted
+        for _ in range(100_000):
+            emitted += 1
+            sink(("H", 0))
+        return {"n": 2, "block": (), "system": (0, 1), "pg": ()}
+
+    monkeypatch.setattr(br, "build", huge_builder)
+    task = {"id": tid, "system_qubits": 2, "max_qubits": 100, "max_operations": 10, "electrons": 1, "delta": 0.05}
+    r = be.check_entry(recipe_text, task, [("XI", 1.0), ("IZ", 1.0)])
+    assert not r["passed"]
+    assert "more operations" in r["reason"]
+    assert emitted == 11
+

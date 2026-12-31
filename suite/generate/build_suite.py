@@ -36,7 +36,7 @@ import hashlib
 import json
 import math
 import pathlib
-
+import re
 import sys
 from fractions import Fraction
 
@@ -903,10 +903,41 @@ def mixed_fields(task, suite):
 MAX_BOUND_ANCILLAS = 64  # a task checked by a bound allows its entries' blocks this many ancillas at most
 
 
+def task_epsilon(task, suite):
+    """The task's error tolerance epsilon, defaulting to suite['epsilon']."""
+    return float(task.get("epsilon", suite["epsilon"]))
+
+
+def epsilon_slug(eps):
+    """Canonical task-ID slug for epsilon: 1e-3, 1e-6, or plain decimal like 0.742."""
+    if eps <= 0:
+        raise ValueError(f"epsilon must be positive, got {eps!r}")
+    power = round(math.log10(eps))
+    if math.isclose(eps, 10.0 ** power, rel_tol=1e-12, abs_tol=0.0) and power < 0:
+        return f"1e-{(-power)}"
+    return f"{eps:g}"
+
+
+def check_epsilon_slug(tid, eps):
+    """Validate that an explicit -eps<...> slug in a task ID matches its epsilon value."""
+    m = re.search(r"-eps([0-9][0-9.eE+-]*)(?:$|-)", tid)
+    if not m:
+        return
+    slug = m.group(1)
+    try:
+        parsed = float(slug)
+    except ValueError as exc:
+        raise RuntimeError(f"{tid}: unparseable epsilon slug -eps{slug}") from exc
+    if not math.isclose(parsed, eps, rel_tol=1e-12, abs_tol=0.0):
+        raise RuntimeError(f"{tid}: task id slug -eps{slug} does not match epsilon = {eps:g}")
+
+
 def write_bound_task(task, suite, out_dir, manifest):
-    """A task checked by a provable bound (verify/certified.py). It is too large for any matrix, so the file holds
+    """A task whose circuit is a provable bound (verify/certified.py). It is too large for any matrix, so the file holds
     the terms and the caps, and none of the figures that need the spectrum."""
     tid, n, t = task["id"], task["system_qubits"], task["t"]
+    eps = task_epsilon(task, suite)
+    check_epsilon_slug(tid, eps)
     anc = task["max_ancillas"]
     if task["controlled"] or type(anc) is not int or not 0 <= anc <= MAX_BOUND_ANCILLAS:
         raise RuntimeError(f"{tid}: a task checked by a bound is uncontrolled, and its ancillas, for the local blocks of "
@@ -924,7 +955,7 @@ def write_bound_task(task, suite, out_dir, manifest):
         "check": "bound", "max_ancillas": anc, "max_terms": task["max_terms"], "max_work": task["max_work"],
         **({"patch_windows": task["patch_windows"]} if "patch_windows" in task else {}),
         **mixed_fields(task, suite),
-        "t": t, "epsilon": suite["epsilon"],
+        "t": t, "epsilon": eps,
         "lambda1_t": round(sum(abs(c) for p, c in terms if set(p) != {"I"}) * t, DERIVED_DECIMALS),
         "terms": [[p, c] for p, c in terms],
     }
@@ -933,7 +964,7 @@ def write_bound_task(task, suite, out_dir, manifest):
     manifest["tasks"][tid] = {
         "sha256": sha256_text(text), "track": task["track"], "role": task["role"], "target_qubits": n,
         "max_ancillas": anc, "check": "bound", "max_terms": task["max_terms"], "max_work": task["max_work"],
-        **mixed_fields(task, suite), "num_terms": len(terms), "t": t, "epsilon": suite["epsilon"],
+        **mixed_fields(task, suite), "num_terms": len(terms), "t": t, "epsilon": eps,
     }
     print(f"{tid}: n_tgt={n} terms={len(terms):3d} checked by a bound")
 
@@ -999,7 +1030,9 @@ def write_driven_task(task, suite, out_dir, manifest):
     integrator at twice the steps agrees within the sum of both bounds, and the identity misses the target by the
     non-triviality floor. There is no spectral rule, since H changes with time: the time is the task's own choice.
     """
-    tid, n, t, eps = task["id"], task["system_qubits"], task["t"], suite["epsilon"]
+    tid, n, t = task["id"], task["system_qubits"], task["t"]
+    eps = task_epsilon(task, suite)
+    check_epsilon_slug(tid, eps)
     if task["controlled"]:
         raise RuntimeError(f"{tid}: a driven task is uncontrolled")
     if f"-t{t:g}-" not in tid:
@@ -1111,6 +1144,8 @@ def main():
         else:
             terms = BUILDERS[task["model"]]()
         n_sys = task["system_qubits"]
+        eps = task_epsilon(task, suite)
+        check_epsilon_slug(tid, eps)
         H = hamiltonian_matrix(n_sys, terms)
         # Cross-check expm(-iHt) vs Hermitian eigendecomposition to certify reference target.
         t = task["t"]

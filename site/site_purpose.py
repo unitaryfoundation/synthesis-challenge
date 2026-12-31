@@ -267,13 +267,17 @@ def time_text(tasks, family, families, background):
     return f"t = {t}."
 
 
-def epsilon_text(tasks):
+def epsilon_text(tasks, suite_epsilon=0.001):
     task = tasks[0]
     eps, t = task["epsilon"], task["t"]
     power = round(math.log10(eps))
     shown = f"10<sup>&minus;{-power}</sup>" if math.isclose(eps, 10.0 ** power) and power < 0 else f"{eps:g}"
-    out = (f"&epsilon; = {shown} is the same on every task: the circuit may differ from the target by at most that, on the "
-           "worst input state.")
+    if math.isclose(eps, suite_epsilon, rel_tol=1e-12, abs_tol=0.0):
+        out = (f"&epsilon; = {shown} is the same on every task: the circuit may differ from the target by at most that, on the "
+               "worst input state.")
+    else:
+        out = (f"&epsilon; = {shown} is set for this task: the circuit may differ from the target by at most that, on the "
+               "worst input state.")
     if _is_molecular(task):
         energy = 1000 * eps / t
         where = ("about chemical accuracy" if abs(energy / CHEMICAL_ACCURACY - 1) < 0.1 else
@@ -332,8 +336,14 @@ def variant_text(tasks, family):
         out.append(f"{NUMBER[len(couplings)].capitalize()} couplings at a size, and the worst of them counting, keep a method "
                    "from being tuned to one coupling.")
     if task.get("check") == "bound":
-        out.append("With no ancillas and the T-depth set by a fixed layout of the rotations, what is ranked is the product "
-                   "formula, its number of steps and the precision of its words.")
+        anc = task.get("max_ancillas", 0)
+        if anc:
+            out.append(f"Up to {anc} ancilla{'' if anc == 1 else 's'} may be used by local blocks; with the T-depth of "
+                       "plain rotations set by a fixed layout, what is ranked is the product formula, its local blocks, "
+                       "its number of steps and the precision of its words.")
+        else:
+            out.append("With no ancillas and the T-depth set by a fixed layout of the rotations, what is ranked is the product "
+                       "formula, its number of steps and the precision of its words.")
     elif task["max_ancillas"]:
         out.append(f"Up to {task['max_ancillas']} ancilla{'' if task['max_ancillas'] == 1 else 's'}, so a circuit can trade "
                    "qubits for T-depth.")

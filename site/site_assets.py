@@ -145,7 +145,7 @@ background:rgba(255,255,255,.06)}}
 .topnav a:hover{{background:{HILITE};color:#111;border-color:{HILITE}}}
 .lbcta{{flex:0 0 auto;font-size:13px;font-weight:700;color:#fff;
 font-family:'Space Mono',ui-monospace,monospace;
-background:var(--ac);border:none;border-radius:8px;padding:8px 14px;
+background:{ACCENT};border:none;border-radius:8px;padding:8px 14px;
 text-decoration:none;cursor:pointer;transition:background .15s}}
 .lbcta:hover{{background:#5b21b6}}
 .herocta{{padding:9px 16px;font-size:14px;
@@ -283,7 +283,7 @@ table.board tr.open td{{color:#555}}
  font-variant-numeric:tabular-nums;overflow-wrap:anywhere}}
 .fignote{{font-size:12.5px;color:#555;overflow-wrap:anywhere}}
 a.anchor{{font-size:.8em;color:#999;text-decoration:none;margin-left:4px}}
-a.anchor:hover{{color:{ACCENT}}}
+a.anchor:hover{{color:var(--ac)}}
 .buildstamp{{max-width:1080px;margin:0 auto;padding:0 24px 12px;font-size:12.5px;color:var(--mut);text-align:center}}
 .buildstamp code{{background:none;padding:0}}
 /* The navigation's groups: a small label, then its links, kept together where the row wraps. */
@@ -337,7 +337,7 @@ header.hero .heroid{{font-size:13px;margin:4px 0 10px;overflow-wrap:anywhere}}
 .lvl.record{{background:{ACCENT};color:#fff;border-color:{ACCENT}}}
 .lvl.valid{{background:transparent}}
 .lvl.baseline{{background:#eee;color:#333}}
-.adv{{font-size:12px;color:{ACCENT};font-weight:700}}
+.adv{{font-size:12px;color:var(--ac);font-weight:700}}
 dl.facts{{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;font-size:14px}}
 dl.facts dt{{font-weight:700}}
 dl.facts .hint{{color:#666;margin-left:8px}}
@@ -347,9 +347,9 @@ dl.facts .hint{{color:#666;margin-left:8px}}
 .chartbox{{position:relative;overflow-x:auto;max-width:720px}}
 .chartbox .chart{{display:block;width:100%;min-width:600px}}
 .chart .ax{{stroke:#999;stroke-width:1}}
-.chart .run{{fill:none;stroke:{ACCENT};stroke-width:2}}
+.chart .run{{fill:none;stroke:var(--ac);stroke-width:2}}
 .chart .ref{{stroke:#555;stroke-width:1.5;stroke-dasharray:6 4}}
-.chart .pt{{fill:{ACCENT};stroke:#fff;stroke-width:2;paint-order:stroke}}
+.chart .pt{{fill:var(--ac);stroke:#fff;stroke-width:2;paint-order:stroke}}
 .chart .pt.sig{{fill:{HILITE};stroke:{DARK};stroke-width:1.5;paint-order:normal}}
 .scatter .hit{{fill:transparent}}
 .scatter .mark{{stroke:#fff;stroke-width:3;paint-order:stroke}}
@@ -408,6 +408,17 @@ dl.facts .hint{{color:#666;margin-left:8px}}
 .pic .atom.el-Li{{fill:var(--ac);fill-opacity:.22}}
 .pic .atom.el-Be{{fill:var(--ac);fill-opacity:.12}}
 .pic .atom.el-N{{fill:var(--mut);fill-opacity:.35}}
+.pic .curve{{fill:none;stroke:var(--ac);stroke-width:2;stroke-linejoin:round}}
+.pic .point{{fill:var(--ac)}}
+.pic .bit{{fill:var(--bg);stroke:var(--ink);stroke-width:1}}
+.pic .bit.full{{fill:var(--soft)}}
+.pic .frame{{fill:none;stroke:var(--ln);stroke-width:1}}
+.pic .heat{{fill:none;stroke:var(--ac);stroke-width:1;shape-rendering:crispEdges}}
+.pic .h1{{stroke-opacity:.16}}
+.pic .h2{{stroke-opacity:.36}}
+.pic .h3{{stroke-opacity:.62}}
+.pic .h4{{stroke-opacity:1}}
+.pic.thumb .bit{{stroke-width:.6}}
 .pic.thumb{{float:right;width:108px;margin:0 0 6px 10px}}
 .pic.thumb .el{{font-size:9.5px}}
 .pic.thumb .bond{{stroke-width:2}}
@@ -431,7 +442,7 @@ dl.facts .hint{{color:#666;margin-left:8px}}
 .chgsize:first-child{{margin-top:0}}
 .nobr{{white-space:nowrap}}
 a.term{{color:inherit;text-decoration:underline dotted;text-underline-offset:3px}}
-a.term:hover{{color:{ACCENT};text-decoration-style:solid}}
+a.term:hover{{color:var(--ac);text-decoration-style:solid}}
 table.trace{{border-collapse:collapse;font-size:14px;margin:12px 0}}
 table.trace th,table.trace td{{padding:5px 12px 5px 0;text-align:left;border-bottom:1px solid #e5e5e5}}
 table.trace .num{{text-align:center;font-variant-numeric:tabular-nums}}
@@ -528,32 +539,42 @@ header.topbar .topnav a{{font-size:12px;padding:4px 8px}}
  font-size:11px;cursor:pointer;vertical-align:middle}}
 .copyid:hover{{background:{HILITE};color:{DARK};border-color:{HILITE}}}
 @media(prefers-color-scheme:dark){{
- :root{{--ink:#e2e8f0;--mut:#94a3b8;--ln:#2d3748;--ac:#c4b5fd;--bg:#0b0f17;--soft:#131926}}
+ :root{{--ink:#f4f4f5;--mut:#a1a1aa;--ln:#2e2e32;--ac:#c4b5fd;--bg:#121212;--soft:#1a1a1d;color-scheme:dark}}
  body{{background:var(--bg);color:var(--ink)}}
  .statcard,.figstrip,.taskcard,.participate,.problem,.note,.fnbody{{
   background:var(--soft);border-color:var(--ln)}}
- .statcard p.statfig,.statcard p.statlabel,.figname,.fignum,.fignote,
- .statdl dt,.statrule,.participate p.hint,.problem p.hint,.fnmeta,.census,
- .taskcard p.target,.taskcard p.leader,.reference,.selfrep{{color:var(--ink)}}
- .statrule,.participate p.hint,.problem p.hint,.fnmeta,.statdl dt,.fignote,.selfrep{{color:var(--mut)}}
+ .statcard p.statfig,.statcard p.statlabel,.figname,.fignum,
+ .taskcard p.target,.taskcard p.leader,.reference,.census{{color:var(--ink)}}
+ .statrule,.statnote,.participate p.hint,.problem p.hint,.fnmeta,.statdl dt,.fignote,.selfrep,
+ .trackid code,dl.facts .hint,table.board tr.open td{{color:var(--mut)}}
  .board thead th{{background:var(--bg)}}
- .board tbody tr:hover{{background:#1e2636}}
+ .board tbody tr:nth-child(even){{background:rgba(255,255,255,.03)}}
+ .board tbody tr:hover{{background:#232327}}
  .board th,.board td,.mdtable th,.mdtable td,table.trace th,table.trace td,
  .fnindex li,.ref{{border-bottom-color:var(--ln)}}
- pre.quickstart,pre.cite,.problem pre{{background:#0f172a;border-color:var(--ln);color:var(--ink)}}
- .tagpill{{background:#1e2636;color:var(--ink);border-color:var(--ln)}}
+ .mdtable th{{border-bottom-color:var(--mut)}}
+ pre.quickstart,pre.cite,.problem pre{{background:#0d0d0f;border-color:var(--ln);color:var(--ink)}}
+ .tagpill{{background:#232327;color:var(--ink);border-color:var(--ln)}}
  .tagfilter button{{background:var(--soft);color:var(--ink);border-color:var(--ln)}}
- .tagfilter button.active{{background:var(--ac);color:#0b0f17;border-color:var(--ac)}}
+ .tagfilter button.active{{background:{ACCENT};color:#fff;border-color:{ACCENT}}}
  .badge{{background:#064e3b;color:#a7f3d0;border-color:#047857}}
- .lvl.baseline{{background:#1e2636;color:var(--ink)}}
+ table.board .recipe{{border-color:#047857}}
+ table.board .source{{border-color:var(--ln);color:var(--mut)}}
+ .lvl.baseline{{background:#232327;color:var(--ink);border-color:var(--ln)}}
+ .lvl.valid{{border-color:var(--ln)}}
+ dl.glossary dt:target,h2:target,h3:target,.fnindex li:target{{
+  background:rgba(255,255,0,.22);color:var(--ink)}}
+ .pipeline .gate,.pipeline .rot{{fill:var(--soft)}}
  .chart text{{fill:var(--mut)}}
  .chart .grid{{stroke:var(--ln)}}
- .chart .ax,.scatter .leader{{stroke:var(--mut)}}
+ .chart .ax,.chart .ref,.scatter .leader{{stroke:var(--mut)}}
  .scatter text.name{{fill:var(--ink);stroke:var(--bg)}}
  .chart .pt{{stroke:var(--bg)}}
+ .chart .pt.sig{{stroke:var(--bg)}}
  .scatter .mark{{stroke:var(--bg)}}
  .scatter .mark.front{{stroke:{HILITE}}}
- .copyid{{border-color:var(--ln);background:var(--soft);color:var(--ink)}}
+ .sizechart circle[fill="#fff"]{{fill:var(--bg)}}
+ main .copyid{{border-color:var(--ln);background:var(--soft);color:var(--ink)}}
  footer.foot{{background:linear-gradient(180deg,var(--soft),var(--bg))}}
 }}
 /* Stacked labelled metrics inside family entries table cells (issue #513). */

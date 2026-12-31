@@ -1,0 +1,41 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "block-encoding",
+ "task_ids": [
+  "block-encoding.femoco-reiher-108q-delta1e-2@0.18.0"
+ ],
+ "submission_id": "femoco-reiher-108q-delta1e-2-balanced-factors",
+ "authors": [
+  "@CYBELYSIA"
+ ],
+ "method": {
+  "name": "Balanced reflected factors with compensated rotation rounding",
+  "tags": [
+   "double-factorization",
+   "qrom-lookup"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "blob": true,
+  "sha256": "c0c5841bc3cff91549f8667b1c4b94f3929d6ffd78912c88de3fcdbe9e1fd1aa",
+  "size": 10351041,
+  "url": "https://github.com/CYBELYSIA/synthesis-challenge/releases/download/femoco-108q-df/8b9b9d55858be957f19d5f64d40eaefe64b312a2d727d7e61ab45a75cd7bf1e5.txt.gz",
+  "encoding": "gzip",
+  "compressed_sha256": "8b9b9d55858be957f19d5f64d40eaefe64b312a2d727d7e61ab45a75cd7bf1e5",
+  "compressed_size": 7757556
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6",
+  "agent_harness": "OpenAI CLI"
+ },
+ "training_regime": "instance_specific",
+ "builds_on": [
+  "baseline-be-femoco-reiher-108q-df-reflected"
+ ]
+}

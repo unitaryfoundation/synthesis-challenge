@@ -1,0 +1,41 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "block-encoding",
+ "task_ids": [
+  "block-encoding.femoco-reiher-108q-delta8e-4@0.18.0"
+ ],
+ "submission_id": "femoco-reiher-108q-delta8e-4-df-18-bit",
+ "authors": [
+  "@CYBELYSIA"
+ ],
+ "method": {
+  "name": "Reflected double factorization with finite orbital rotations",
+  "tags": [
+   "double-factorization",
+   "qrom-lookup"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "blob": true,
+  "sha256": "71d19d487e14f1292088742e9bb755c2fb83a39f021e65816f29fd4aa5b9afc9",
+  "size": 12935604,
+  "url": "https://github.com/CYBELYSIA/synthesis-challenge/releases/download/femoco-108q-df/09467f80a027a319265fccd8baf2bc27dfed009d01af012ffdfe3b9e1dfe7335.txt.gz",
+  "encoding": "gzip",
+  "compressed_sha256": "09467f80a027a319265fccd8baf2bc27dfed009d01af012ffdfe3b9e1dfe7335",
+  "compressed_size": 9650070
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6",
+  "agent_harness": "OpenAI CLI"
+ },
+ "training_regime": "instance_specific",
+ "builds_on": [
+  "baseline-be-femoco-reiher-108q-delta8e-4-df-reflected"
+ ]
+}

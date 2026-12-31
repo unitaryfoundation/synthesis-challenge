@@ -1,0 +1,43 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "lattice-evolution",
+ "task_ids": [
+  "lattice-evolution.hubbard-kagome-open-96q-t12.8-eps1e-3@0.18.0"
+ ],
+ "submission_id": "kagome96-fitted-exchange",
+ "authors": [
+  "@CYBELYSIA"
+ ],
+ "method": {
+  "name": "Fitted symmetric splitting with three-site hopping paths and shared phase rotations (539 steps, no ancillas)",
+  "tags": [
+   "higher-order-product",
+   "commuting-groups",
+   "error-budget-allocation",
+   "search"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "sha256": "efb762e0efe39765fa71d9a853dd908d1325a7914176bf5deeb3df5d77729074",
+  "size": 345148
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6",
+  "agent_harness": "OpenAI CLI",
+  "references": [
+   "doi:10.1016/S0377-0427(01)00492-7",
+   "ross2016optimal"
+  ]
+ },
+ "training_regime": "instance_specific",
+ "builds_on": [
+  "baseline-hubbard-kagome-open-96q-bm4-certified",
+  "hubbard-chain-100q-fitted-splitting"
+ ]
+}

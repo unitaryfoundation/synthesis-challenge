@@ -1442,7 +1442,7 @@ def arith_task_page(board, tid):
     spec = task["spec"]
     P = _shell(task_title(task), f"tasks/{tid}.html", prose(task["description"]), status, rel,
                description=task["description"], sub=tid)
-    P.append("<section class=facts><dl class=facts>"
+    P.append("<section class=facts>" + site_pictures.figure(task) + "<dl class=facts>"
              f"<dt>Task id</dt><dd><code>{esc(tid)}</code></dd>"
              f"<dt>Function</dt><dd>{esc(spec['function'])}</dd>"
              f"<dt>Bits</dt><dd>{esc(spec['input_bits'])}\u2192{esc(spec['output_bits'])}</dd>"
@@ -1461,8 +1461,7 @@ def arith_task_page(board, tid):
 # Keyed by substring match on task_id so revised or sibling task ids are also annotated transparently.
 DOCUMENTED_CAP_EXCLUSIONS = (
     ("n2-", "The 2-ancilla dense-op cap (680; 730 before suite 0.13.0) is below the 1,406–1,446 needed by general layered baselines (research/OPEN_PROBLEMS.md)."),
-    ("heisenberg-2d", "Bound-checked work cap admits only low expansion orders (order 4) within the runner budget."),
-    ("schwinger", "Bound-checked work cap admits only low expansion orders (order 4) within the runner budget."),
+    ("schwinger-truncated-100q-t0.38", "Bound-checked work cap (60M) admits only low expansion orders (order 4) within the runner budget."),
 )
 
 CAP_NEAR_BINDING = 0.80
@@ -1524,7 +1523,6 @@ def task_cap_headroom(tb, near_threshold=CAP_NEAR_BINDING):
         if not r.get("passed"):
             continue
         res = r.get("resources") or {}
-        err = r.get("error") or {}
         if "max_gates" in caps and _is_int(res.get("total_gates")):
             _record("gates", res["total_gates"], caps["max_gates"])
         if "max_dense_ops" in caps:
@@ -1535,11 +1533,15 @@ def task_cap_headroom(tb, near_threshold=CAP_NEAR_BINDING):
             if _is_int(used_dense) and _is_int(dcap):
                 _record("dense_ops", used_dense, dcap)
         if "max_terms" in caps:
-            used_terms = res.get("terms") if _is_int(res.get("terms")) else r.get("terms")
+            used_terms = res.get("terms")
+            if not _is_int(used_terms) and not res.get("blocks"):
+                rotations, steps = res.get("rotations"), res.get("steps")
+                if _is_int(rotations) and _is_int(steps) and steps > 0 and rotations % steps == 0:
+                    used_terms = rotations // steps
             if _is_int(used_terms):
                 _record("terms", used_terms, caps["max_terms"])
         if "max_work" in caps:
-            used_work = err.get("work") if _is_int(err.get("work")) else r.get("work")
+            used_work = r.get("bound_work")
             if _is_int(used_work):
                 _record("work", used_work, caps["max_work"])
 
@@ -1877,6 +1879,18 @@ def _block_details(task, tid, rel):
             ("Track", esc(task["track"]))]
     if isinstance(source, str):
         rows.append(("Integrals", f"<a href='{REPO}/{esc(source)}'>{esc(source)}</a>, which the task file copies inline"))
+    elif isinstance(task.get("data_sha256"), str):
+        sha = task["data_sha256"]
+        blobs = json.loads((ROOT / "suite" / "blobs.json").read_text(encoding="utf-8")).get("blobs", [])
+        pin = next((b for b in blobs if b.get("sha256") == sha), None)
+        if pin and pin.get("url"):
+            size = f"{pin['size'] / 1e6:.1f} MB" if isinstance(pin.get("size"), int) else "pinned size"
+            rows.append(("Integrals", f"<a href='{esc(pin['url'])}'>pinned data blob</a> "
+                         f"(<code>{esc(sha[:12])}&hellip;</code>, {esc(size)}), listed in "
+                         f"<a href='{REPO}/suite/blobs.json'>suite/blobs.json</a>"))
+        else:
+            rows.append(("Integrals", f"pinned data blob <code>{esc(sha[:12])}&hellip;</code> in "
+                         f"<a href='{REPO}/suite/blobs.json'>suite/blobs.json</a>"))
     rows.append(("Task file", f"<a href='{REPO}/suite/tasks/{esc(tid)}.json'>suite/tasks/{esc(tid)}.json</a>, which is "
                  "binding"))
     return ("<details class=more><summary>Electrons, encoding error, the integrals and the task file</summary>"
@@ -1900,8 +1914,6 @@ def block_task_page(board, tid):
     P.append(block_note(rel))
     worked = cheapest_reference({"baselines": tb["baselines"], "submissions": []}, axes)
     picture = site_pictures.figure(task)
-    if not picture and (why := site_pictures.block_missing_reason(task)):
-        picture = f"<p class=hint>{esc(why)}</p>"
     P.append(site_block.block(task, best=best_so_far(tb, axes, rel), worked_entry=worked[axes[0]]["id"] if worked else None,
                               rel=rel, picture=picture, purpose=site_purpose.rows([task], rel=rel)))
     P.append(_block_details(task, tid, rel))
@@ -2460,7 +2472,12 @@ def _citation():
     """(title, author) of the board as CITATION.cff gives them."""
     text = (ROOT / "CITATION.cff").read_text(encoding="utf-8")
     title = re.search(r'^title: "(.+)"$', text, re.M)[1]
-    author = re.search(r'^authors:\n  - name: "(.+)"$', text, re.M)[1]
+    block = re.search(r"^authors:\n((?:  .*\n)+)", text, re.M)[1]
+    names = []
+    for item in re.split(r"^  - ", block, flags=re.M)[1:]:
+        fields = dict(re.findall(r'^\s*([a-z-]+): "(.+)"$', "  " + item, re.M))
+        names.append(fields.get("name") or f"{fields['given-names']} {fields['family-names']}")
+    author = names[0] if len(names) == 1 else ", ".join(names[:-1]) + (", and " if len(names) > 2 else " and ") + names[-1]
     return title, author
 
 
@@ -2618,8 +2635,9 @@ def rules_page(board):
                  f"every file against its pin before it reads it. They come to {data['assets']:,} "
                  f"file{'s' if data['assets'] != 1 else ''} and {data['bytes'] / 1e6:,.1f} MB "
                  "(<code>data_release</code> in <a href='stats.json'>stats.json</a>).</p>")
-    P.append("<h2>Scope</h2><p>Unitary, ancilla-light compilation: measurement, feed-forward, catalysis and "
-             "mixed-unitary synthesis are outside the gate set. Qubitization does not fit the "
+    P.append("<h2>Scope</h2><p>Unitary, ancilla-light compilation: measurement, feed-forward and catalysis are outside "
+             "the gate set, and mixed-unitary synthesis is admitted only on the <code>-mixed</code> tasks. "
+             "Qubitization does not fit the "
              f"{suite['max_total_qubits']} qubits that a simulated circuit may use, ancillas included"
              + (", and a task checked by a bound takes explicit product formulas only" if bound else "") + "."
              + (" The <a href='#block-encoding'>block-encoding tasks</a> rank the block encodings that qubitization is "

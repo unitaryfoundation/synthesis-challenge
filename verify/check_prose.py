@@ -181,10 +181,11 @@ SCAFFOLDING = (
     # that prose naming a placeholder elsewhere (`submissions/<id>/`,
     # `task <task id>` in a verifier message) is not refused.
     ("unfilled pull request template placeholder", re.compile(
-        r"\*\*Task:\*\*\s*`<task id>`"
+        r"\*\*Task or family:\*\*\s*`<task or family id>`"
+        r"|\*\*Artifact kind:\*\*\s*`<circuit\.txt \|"
         r"|<what you did, in a sentence or two>"
         r"|AUTHOR=<your-github-login>"
-        r"|\b(?:T-count|T-depth|ancillas) <n>"
+        r"|<T-count / T-depth / ancillas;"
         r"|<none, or the model and tool")),
 )
 

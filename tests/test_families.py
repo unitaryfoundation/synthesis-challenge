@@ -238,6 +238,11 @@ def check_family_page_and_exports(site, board, receipt, by_size):
     csv_rows = [x for x in csv.DictReader((site / "leaderboard.csv").open()) if x["submission_id"] == "chain-a"]
     assert [(x["member"], x["t_count"], x["worst_at_size"]) for x in csv_rows] == [
         (x["member"], str(x["t_count"]), " ".join(x["worst_at_size"])) for x in rows]
+    b_rows = [x for x in json.loads((site / "leaderboard.json").read_text())["entries"] if x["submission_id"] == "chain-b"]
+    assert [x["member"] for x in b_rows] == list(MEMBERS)
+    assert all(x["scored"] is not None and x["on_frontier"] is True for x in b_rows)
+    b_csv = [x for x in csv.DictReader((site / "leaderboard.csv").open()) if x["submission_id"] == "chain-b"]
+    assert all(x["on_frontier"] == "True" and x["scored"] in ("True", "False") for x in b_csv)
     assert json.loads((site / "stats.json").read_text())["families"] == 1
 
 

@@ -2737,6 +2737,27 @@ def check_entry(text, task, target, *, staged=True, log=None, **kw):
     Every ranked figure comes from the circuit, never from the envelope.
     """
     import be_recipe
+    forms = kw.pop("forms", ("majorana", "fermion"))
+
+    def _certify_best_form(c, alpha):
+        res = None
+        last = None
+        for form in forms:
+            if form == "fermion" and not isinstance(target, Integrals):
+                continue
+            try:
+                r = certify(c, target, alpha, task["delta"], shift=shift, form=form, **kw)
+            except Refused as e:
+                if res is None and form == "fermion":
+                    raise
+                last = e
+                continue
+            if res is None or (r["passed"], -r["bound"]) > (res["passed"], -res["bound"]):
+                res = r
+        if res is None:
+            raise last
+        return res
+
     try:
         if isinstance(text, str) and text.startswith(be_recipe.MAGIC + "\n"):
             kind = "recipe"
@@ -2752,10 +2773,17 @@ def check_entry(text, task, target, *, staged=True, log=None, **kw):
                     log=log, max_operations=task.get("max_operations"), max_label_bits=task.get("max_label_bits"))
                 n = roles["n"]
             else:
+                max_ops = task.get("max_operations")
                 ops = []
-                roles = be_recipe.build(layout, data, ops.append)
+
+                def _append(op):
+                    if max_ops is not None and len(ops) >= max_ops:
+                        raise Refused("more operations than the task's cap")
+                    ops.append(op)
+
+                roles = be_recipe.build(layout, data, _append)
                 c = {**roles, "ops": ops}
-                res = certify(c, target, dec["alpha"], task["delta"], shift=shift, **kw)
+                res = _certify_best_form(c, dec["alpha"])
                 fig, sha, n = resources(c), built_sha256(tid, c, dec), c["n"]
         else:
             kind = "gates"
@@ -2765,21 +2793,7 @@ def check_entry(text, task, target, *, staged=True, log=None, **kw):
             need(len(c["system"]) == task["system_qubits"], f"{len(c['system'])} system qubits, not {task['system_qubits']}")
             need(len(c["ops"]) <= task.get("max_operations", len(c["ops"])), "more operations than the task's cap")
             shift = task_shift(dec, task)
-            res = None
-            for form in kw.pop("forms", ("majorana", "fermion")):
-                if form == "fermion" and not isinstance(target, Integrals):
-                    continue
-                try:
-                    r = certify(c, target, dec["alpha"], task["delta"], shift=shift, form=form, **kw)
-                except Refused as e:
-                    if res is None and form == "fermion":
-                        raise
-                    last = e
-                    continue
-                if res is None or (r["passed"], -r["bound"]) > (res["passed"], -res["bound"]):
-                    res = r
-            if res is None:
-                raise last
+            res = _certify_best_form(c, dec["alpha"])
             fig, sha, n = resources(c), built_sha256(tid, c, dec), c["n"]
         need(n <= task["max_qubits"], f"{n} qubits, more than the task's {task['max_qubits']}")
         need(res["label_bits"] <= task.get("max_label_bits", MAX_LABELS), "more label bits than the task's cap")

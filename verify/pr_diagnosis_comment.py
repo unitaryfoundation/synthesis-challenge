@@ -207,8 +207,10 @@ def _figures(size):
     return label + ", ".join(f"{frontier.AXIS_NAME[a]} {figs[a]}" for a in frontier.objectives(figs))
 
 
-def render_passing(items, head_sha, run_url):
+def render_passing(items, head_sha, run_url, missing_notes=()):
     lines = [MARKER, f"**Pull-request checks: passing** at `{head_sha[:7]}`.", ""]
+    missing_set = set(missing_notes)
+    missing_frontier = []
     for s in items:
         lines.append(f"- **`{s['submission_id']}`** on `{s['target']}`: {'; '.join(map(_figures, s['sizes']))}.")
         better = s["matched_or_beaten_by"]
@@ -220,6 +222,16 @@ def render_passing(items, head_sha, run_url):
         else:
             lines.append("  Provisional: would move the frontier. No entry on `main` matches or beats it "
                          "on every ranked figure.")
+            if s["submission_id"] in missing_set:
+                missing_frontier.append(s["submission_id"])
+    if missing_frontier:
+        ids = ", ".join(f"`notes/{sid}.md`" for sid in missing_frontier)
+        lines += [
+            "",
+            f"**Frontier-moving entry without a write-up yet:** consider adding {ids} (from `notes/TEMPLATE.md`) "
+            "to this PR branch. For large `unpublished` circuits that exceed the 32 KiB note cap, prefer committing "
+            "a follow-up rebuild recipe (`recipes/<id>.py`) after merge or linking a pinned public builder repo.",
+        ]
     lines += ["", f"As of [this run]({run_url}), from the verifier in its `checks` job. The frontier line is "
               "provisional: levels are set on `main` in merge order, so an entry merged first can change it. "
               "The board recomputes every figure on `main`.", ""]
@@ -340,7 +352,7 @@ def main():
                 gh("api", "-X", "PATCH", f"repos/{repo}/issues/comments/{cid}", "-F", "body=@-",
                    input_text=render([], head, "", resolved=True, note=note))
             return 0
-        body = render_passing(items, head, run_url)
+        body = render_passing(items, head, run_url, missing_notes=pr_missing_notes(repo, pr, items))
     else:
         log = gh("run", "view", run_id, "--repo", repo, "--log-failed")
         body = render(summary(log), head, run_url)
@@ -349,6 +361,22 @@ def main():
     else:
         gh("api", "-X", "POST", f"repos/{repo}/issues/{pr}/comments", "-F", "body=@-", input_text=body)
     return 0
+
+
+def pr_missing_notes(repo: str, pr: int, items):
+    """Submission ids from `items` lacking notes/<id>.md in the PR (best-effort; empty on API error)."""
+    try:
+        pages = json.loads(gh("api", f"repos/{repo}/pulls/{pr}/files?per_page=100", "--paginate", "--slurp"))
+    except (subprocess.CalledProcessError, ValueError):
+        return ()
+    if not isinstance(pages, list) or not all(isinstance(page, list) for page in pages):
+        return ()
+    present = {
+        f["filename"]
+        for page in pages if isinstance(page, list)
+        for f in page if isinstance(f, dict) and isinstance(f.get("filename"), str)
+    }
+    return tuple(s["submission_id"] for s in items if f"notes/{s['submission_id']}.md" not in present)
 
 
 if __name__ == "__main__":

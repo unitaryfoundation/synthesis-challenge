@@ -967,6 +967,7 @@ def resources(formula, n_qubits):
     out = {
         "t_count": t_count, "t_depth": formula.steps * depth_step, "ancillas": ancillas,
         "logical_qubits": qubits, "steps": formula.steps, "factors": len(formula.factors),
+        "terms": formula.declared_terms() if formula.has_blocks() else formula.terms(),
         "rotations": formula.steps * formula.terms(), "total_gates": formula.steps * formula.terms(),
         "toffoli_equivalents": t_count / 4, "logical_spacetime_volume": qubits * t_count / 4,
     }

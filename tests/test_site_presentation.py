@@ -194,7 +194,7 @@ def test_an_entry_page_opens_on_its_figures_and_ends_with_how_to_cite_it(built, 
     assert page.index("class=figstrip") < page.index("Verified resources")
     cite = page.split("<h2 id=cite>")[1]
     title = re.search(r'^title: "(.+)"$', (ROOT / "CITATION.cff").read_text(), re.M)[1]
-    assert f"Unitary Foundation, \u201c{html.escape(title)}\u201d, entry submissions/one/, board at commit {'a' * 40}" in cite
+    assert f"Ben Castanon, Matthew Coudron, Farrokh Labib, Mathys Rennela, Vincent Russo, and William J. Zeng, \u201c{html.escape(title)}\u201d, entry submissions/one/, board at commit {'a' * 40}" in cite
     assert f"{site_pages.REPO}/CITATION.cff" in cite
     # No share links: the board links out only where its content does.
     for host in ("twitter.com", "x.com/intent", "bsky.app", "linkedin.com"):

@@ -1,0 +1,39 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "lattice-evolution",
+ "task_ids": [
+  "lattice-evolution.hubbard-kagome-open-96q-t12.8-eps1e-3@0.18.0"
+ ],
+ "submission_id": "hubbard-kagome-96q-weighted-hopping",
+ "authors": [
+  "@CYBELYSIA"
+ ],
+ "method": {
+  "name": "Fitted symmetric product formula with three-site hopping paths and Hamming-weight parity-controlled phases (539 steps)",
+  "tags": [
+   "higher-order-product",
+   "commuting-groups",
+   "hamming-weight-phasing",
+   "error-budget-allocation",
+   "search"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "size": 344978,
+  "sha256": "3f7a83234ddced29f7c4e2a82d3c63385401881157ec1807f4e24802373c1ab6"
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6",
+  "agent_harness": "OpenAI CLI"
+ },
+ "training_regime": "instance_specific",
+ "builds_on": [
+  "baseline-hubbard-kagome-open-96q-bm4-certified"
+ ]
+}

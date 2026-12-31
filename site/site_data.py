@@ -294,6 +294,43 @@ def memoize_heavy(root=ROOT, *, cache_dir, cold=False, shard=None):
     return done
 
 
+def memoize_bound(root=ROOT, *, cache_dir, cold=False, shard=None, jobs=4):
+    """Verify non-heavy bound-checked formula entries missing from the memo, in parallel workers, and memoize them.
+
+    site.yml runs this in parallel matrix jobs before the board's build so bound verification scales horizontally
+    across runners and never crowds the build step's 28-minute ceiling.
+    """
+    root = pathlib.Path(root)
+    suite = verify.load_suite()
+    heavy = verify.heavy_task_ids(suite)
+    bound = {t["id"] for t in suite.get("tasks", []) if t.get("check") == "bound" and t["id"] not in heavy}
+    memo = board_memo.Memo(cache_dir, root, suite, memo_key_paths(), cold=cold)
+    dirs = [d for d in sorted((root / "submissions").glob("*/"))
+            if (d / verify.ENVELOPE_FILE).is_file() and verify.SUBMISSION_ID_RE.fullmatch(d.name)
+            and verify.entry_task_id(d) in bound]
+    if shard is not None:
+        import shards
+        import verify_changed
+        part = shards.split({d.name: verify_changed.sweep_cost(d) for d in dirs}, shard[1])[shard[0] - 1]
+        dirs = [d for d in dirs if d.name in part]
+    todo = [d for d in dirs if memo.lookup(d.name, d) is None]
+    if not todo:
+        return []
+    import worker_pool
+    done = []
+    if jobs and jobs > 1 and len(todo) > 1:
+        for d, receipt in zip(todo, worker_pool.map_verify(todo, jobs=jobs)):
+            print(f"verifying {d.name}", flush=True)
+            memo.store(d.name, receipt)
+            done.append(d.name)
+    else:
+        for d in todo:
+            print(f"verifying {d.name}", flush=True)
+            memo.store(d.name, verify.verify_submission_dir(d))
+            done.append(d.name)
+    return done
+
+
 def load_board(root=ROOT, *, cache_dir=None, jobs=None, cold=False, prune_memo=False):
     """Verify every submission under `root` and replay each task's levels, in merge order.
 

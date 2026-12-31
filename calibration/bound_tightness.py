@@ -54,7 +54,7 @@ def build_report(suite=None):
         if t.get("check") != "bound":
             continue
         model = t.get("model")
-        order = EXPANSION_BY_MODEL.get(model, DEFAULT_EXPANSION)
+        order = baselines.certified_expansion(t)
         known = KNOWN_RATIOS.get(model)
         ratio = known["exact_vs_bound_ratio"] if known else None
         tasks.append({

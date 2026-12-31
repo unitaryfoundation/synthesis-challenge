@@ -1,5 +1,5 @@
-name: Method idea or new task proposal
-description: A synthesis method someone could try, or a task or rule for a later suite version.
+name: Method idea or pre-pilot task idea
+description: Use this for pre-pilot method/task ideas (enhancement). Once a pilot fieldnote returns go, open a task-proposal issue instead.
 labels: [enhancement]
 body:
   - type: dropdown

@@ -65,6 +65,7 @@ def leaderboard_rows(board):
     general_frontier_of = {tid: set(tb.get("general_frontier", ())) for tid, tb in board["tasks"].items()}
     for e in board["entries"].values():
         tid = e["task_id"]
+        fid = e.get("family_id")
         r = e["receipt"]
         res = r.get("resources") or {}
         err = r.get("error") or {}
@@ -73,6 +74,15 @@ def leaderboard_rows(board):
         tags = method.get("tags") if isinstance(method.get("tags"), list) else []
         regime = env.get("training_regime")
         repository, revision = declared_source(env)
+        fb = board["families"].get(fid) if fid else None
+        if fb is not None:
+            on_frontier = e["id"] in fb["frontier"]
+            on_general_frontier = e["id"] in fb.get("general_frontier", ())
+            scored = any(m.get("scored") for m in fb["family"].get("members", ()))
+        else:
+            on_frontier = e["id"] in frontier_of.get(tid, set())
+            on_general_frontier = e["id"] in general_frontier_of.get(tid, set())
+            scored = board["tasks"][tid]["task"]["role"] == "scored" if tid in board["tasks"] else None
         row = {
             "task_id": tid,
             "submission_id": e["id"],
@@ -80,8 +90,8 @@ def leaderboard_rows(board):
             "baseline_class": e.get("baseline_class"),
             "level": e["level"],
             "board_advancing": bool(e.get("board_advancing")),
-            "on_frontier": e["id"] in frontier_of.get(tid, set()),
-            "on_general_frontier": e["id"] in general_frontier_of.get(tid, set()),
+            "on_frontier": on_frontier,
+            "on_general_frontier": on_general_frontier,
             "badges": list(e.get("badges") or []),
             "method_tags": [str(t) for t in tags],
             "training_regime": regime if isinstance(regime, str) else None,
@@ -98,13 +108,14 @@ def leaderboard_rows(board):
             "first_with_tags": list(e.get("first_with_tags") or []),
             "merged_at": e.get("merged_at"),
             **dict.fromkeys(FAMILY_FIELDS),
-            "scored": board["tasks"][tid]["task"]["role"] == "scored" if tid in board["tasks"] else None,
+            "scored": scored,
             "worst_at_size": [],
             **{a: res.get(a) for a in ROTATION_AXES},
             **{a: res.get(a) for a in BLOCK_FIELDS},
             "delta_target": err.get("delta_target"),
         }
-        rows.extend(_member_rows(e, board, row) if e.get("family_id") else [row])
+        # Family entries emit per-member rows only (never a separate aggregate row).
+        rows.extend(_member_rows(e, board, row) if fid else [row])
     return rows
 
 

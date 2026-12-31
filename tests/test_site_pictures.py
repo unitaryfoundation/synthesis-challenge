@@ -553,14 +553,71 @@ def test_a_hydrogen_chain_block_encoding_is_drawn_from_its_integrals_file():
         assert not re.search(r"T-count|T-depth|ancilla|gate", full), i
 
 
-def test_femoco_has_no_picture_yet_and_its_page_says_why():
-    task = dict(next(iter(BLOCK.values())), id="block-encoding.femoco-reiher-108q-delta1e-2", model="femoco_reiher",
-                system_qubits=108, hamiltonian_source=None)
-    assert site_pictures.figure(task) == "" and site_pictures.thumbnail(task) == ""
-    assert "no drawing yet" in site_pictures.block_missing_reason(task)
-    assert site_pictures.block_missing_reason(next(iter(BLOCK.values()))) == ""
-    empty = {"baselines": [], "submissions": [], "frontier": [], "cells": {}, "significance_frontier": []}
-    board = {"suite": SUITE, "entries": {}, "merged_order": [], "fieldnotes": [], "families": {},
-             "tasks": {task["id"]: {"id": task["id"], "task": task, "meta": {}, **empty}}}
-    page = site_pages.task_page(board, task["id"])
-    assert "no drawing yet" in page and "<figure class=picture>" not in page
+FEMOCO = {i: t for i, t in BLOCK.items() if t["model"].startswith("femoco")}
+ARITHMETIC = {i: t for i, t in ALL_TASKS.items() if t["track"] == "arithmetic"}
+
+
+def _check_drawing(svg):
+    assert re.match(r'<svg class="pic \w+" viewBox="0 0 [\d.]+ [\d.]+" width="[\d.]+" height="[\d.]+" role=img '
+                    r'aria-label="[^"]{20,}">', svg)
+    assert not re.search(r"#[0-9a-fA-F]{3,6}\b|fill=|stroke=|style=|href|<script|<title|None|nan", svg)
+    width, height = (float(v) for v in re.match(r'<svg [^>]*viewBox="0 0 ([\d.]+) ([\d.]+)"', svg).groups())
+    xs = [float(x) for x in re.findall(r" (?:x|cx|x1|x2)=(-?[\d.]+)", svg)]
+    ys = [float(y) for y in re.findall(r" (?:y|cy|y1|y2)=(-?[\d.]+)", svg)]
+    for x, y in re.findall(r"[ML\"](-?[\d.]+),(-?[\d.]+)", svg):
+        xs.append(float(x)), ys.append(float(y))
+    assert width <= site_pictures.W and 0 <= min(xs) and max(xs) <= width and 0 <= min(ys) and max(ys) <= height
+    classes = {n for q, b in re.findall(r'class=(?:"([^"]+)"|([\w-]+))', svg) for n in (q or b).split()}
+    assert all(f".{name}" in site_assets.SYNTH_CSS for name in classes - {"function", "integrals", "molecule", "orbitals"})
+
+
+def test_every_task_of_the_other_tracks_has_a_picture():
+    assert ARITHMETIC and FEMOCO
+    for i, task in {**BLOCK, **ARITHMETIC}.items():
+        full, small = site_pictures.figure(task), site_pictures.thumbnail(task)
+        assert full.startswith("<figure class=picture><svg") and small.startswith('<svg class="pic thumb"'), i
+        assert len(_label(small)) < 120, i
+        for svg in _drawings(full) + [small]:
+            _check_drawing(svg)
+        assert not re.search(r"T-count|T-depth|ancilla|gate", full), i
+
+
+def test_an_arithmetic_picture_is_drawn_from_the_tasks_function():
+    for i, task in ARITHMETIC.items():
+        s, points = task["spec"], site_pictures.function_points(task)
+        svg = _drawings(site_pictures.figure(task))[0]
+        assert svg.count('<rect class="bit" ') == s["input_bits"] and svg.count('<rect class="bit full" ') == s["output_bits"], i
+        if s["function"] == "mod_mul":
+            assert points == [(x, s["multiplier"] * x % s["modulus"]) for x in range(site_pictures.DOTS)], i
+            assert svg.count("<circle class=point") == site_pictures.DOTS, i
+            continue
+        letter, argument, shift, _, _ = site_pictures.ARGUMENTS[s["function"]]
+        assert f"{argument} = {letter} / 2^{shift}" in task["description"], i  # the scale typed is the task's
+        real = {"rsqrt": lambda a: 1 / math.sqrt(a), "arcsin": lambda a: 2 / math.pi * math.asin(math.exp(-a / 2))}
+        for x, y in points:
+            assert y / 2 ** s["output_bits"] == pytest.approx(real[s["function"]](x / 2 ** shift), abs=2 ** -s["output_bits"] * 2), i
+
+
+def test_a_femoco_picture_shows_the_exchange_integrals_of_the_pinned_data():
+    drawings = set()
+    for i, task in FEMOCO.items():
+        matrix, data = site_pictures.exchange(task), verify.task_data(task)
+        n = task["system_qubits"] // 2
+        assert len(matrix) == n == data["one_body"].shape[0] and all(len(row) == n for row in matrix), i
+        assert all(matrix[p][q] == matrix[q][p] for p in range(n) for q in range(n)), i
+        # (00|00) is the first of the packed integrals and (n-1 n-1|n-1 n-1) the last.
+        packed = data["two_body_unique"]
+        assert matrix[0][0] == abs(packed[0]) and matrix[-1][-1] == abs(packed[-1]), i
+        assert matrix[1][0] == abs(packed[2]), i  # (10|10)
+        svg = _drawings(site_pictures.figure(task))[0]
+        assert re.findall(r'class="heat h(\d)"', svg) == ["1", "2", "3", "4"], i
+        drawings.add(svg)
+    assert len(drawings) == 1  # the tasks differ in delta alone
+
+
+def test_an_arithmetic_task_page_shows_its_picture(board):
+    for i, task in ARITHMETIC.items():
+        one = {**board, "families": {}, "tasks": {i: {"id": i, "task": task, "meta": {}, "baselines": [],
+                                                     "submissions": [], "frontier": [], "cells": {},
+                                                     "significance_frontier": []}}}
+        assert site_pictures.figure(task) in site_pages.task_page(one, i), i

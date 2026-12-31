@@ -174,10 +174,15 @@ FORMULA = (f"H = &Sigma;{_SUB('pq')} h{_SUB('pq')} E{_SUB('pq')} + &frac12; &Sig
 
 def hamiltonian_text(task):
     n = orbitals(task)
+    sha = task.get("data_sha256")
+    if isinstance(sha, str):
+        where = ("The one-body integrals h and the two-body ones (pq|rs), in chemists' order, are stored in a pinned "
+                 f"external data blob in <code>suite/blobs.json</code> (SHA-256 <code>{sha[:12]}&hellip;</code>).")
+    else:
+        where = "The task file holds the one-body integrals h and the two-body ones (pq|rs), in chemists' order, inline."
     return (f"<span class=eq>{FORMULA}</span>, with E{_SUB('pq')} = &Sigma;{_SUB('&sigma;')} a{_DAG}{_SUB('p&sigma;')} "
-            f"a{_SUB('q&sigma;')}, over {n} spatial orbitals p, q, r, s and the two spins &sigma;, &tau;. The task file "
-            "holds the one-body integrals h and the two-body ones (pq|rs), in chemists' order, inline. H is taken with "
-            "its trace removed: the constant is left to the shift below.")
+            f"a{_SUB('q&sigma;')}, over {n} spatial orbitals p, q, r, s and the two spins &sigma;, &tau;. {where} "
+            "H is taken with its trace removed: the constant is left to the shift below.")
 
 
 QUBITS = ("System qubit 2p + &sigma; is orbital p with spin &sigma;, by the Jordan\u2013Wigner transformation with the "

@@ -1414,10 +1414,18 @@ CERTIFIED_EXPANSION = 6  # the order the bound is expanded to; one above the for
 CERTIFIED_EXPANSION_BY_MODEL = {"hubbard_grid": 4, "schwinger_truncated": 4, "schwinger_truncated_t14": 5,
                                 "hubbard_honeycomb": 4, "heisenberg_grid": 4, "heisenberg_grid_10x10": 4,
                                 "hubbard_kagome_open": 4}
+# Optional per-task and per-(task, formula_order) overrides for new tasks sharing a model with existing ones.
+CERTIFIED_EXPANSION_BY_TASK = {}
+CERTIFIED_EXPANSION_BY_TASK_FORMULA = {}
 
 
-def certified_expansion(task):
-    """The order a baseline's bound is expanded to on this task."""
+def certified_expansion(task, formula_order=None):
+    """The order a baseline's bound is expanded to on this task (and optionally for a formula order)."""
+    tid = task["id"]
+    if formula_order is not None and (tid, formula_order) in CERTIFIED_EXPANSION_BY_TASK_FORMULA:
+        return CERTIFIED_EXPANSION_BY_TASK_FORMULA[(tid, formula_order)]
+    if tid in CERTIFIED_EXPANSION_BY_TASK:
+        return CERTIFIED_EXPANSION_BY_TASK[tid]
     return CERTIFIED_EXPANSION_BY_MODEL.get(task["model"], CERTIFIED_EXPANSION)
 
 
@@ -1611,16 +1619,38 @@ SUPERSEDED_CERTIFIED = {"baseline-heisenberg-ring-100q-suzuki4-certified": 10996
 
 
 TIMED_CERTIFIED_MODELS = {"schwinger_truncated_t14"}
+# Existing bound task IDs whose committed baselines predate keeping -t<...>-eps<...> in every new baseline ID.
+LEGACY_CERTIFIED_TASK_IDS = frozenset({
+    "lattice-evolution.heisenberg-chain-100q-t0.4-eps1e-3",
+    "lattice-evolution.hubbard-chain-100q-t0.97-eps1e-3",
+    "lattice-evolution.heisenberg-ring-100q-t100-eps1e-3",
+    "lattice-evolution.ising-mixed-chain-100q-t50-eps1e-3",
+    "lattice-evolution.tfim-10x10-100q-t0.4-eps1e-3",
+    "lattice-evolution.hubbard-10x5-100q-t0.97-eps1e-3",
+    "lattice-evolution.schwinger-truncated-100q-t0.38-eps1e-3",
+    "lattice-evolution.schwinger-truncated-100q-t14-eps1e-3",
+    "lattice-evolution.hubbard-honeycomb-100q-t0.97-eps1e-3",
+    "lattice-evolution.hubbard-kagome-open-96q-t12.8-eps1e-3",
+    "lattice-evolution.heisenberg-6x6-36q-t0.4-eps1e-3",
+    "lattice-evolution.heisenberg-10x10-100q-t0.4-eps1e-3",
+})
 
 
 def certified_baseline_id(task, order, steps=None):
-    """The baseline's id; given its steps, a baseline that supersedes a committed one gets its own id."""
-    # The task's name without its time and epsilon: "-t" and a digit, so that a name such as "schwinger-truncated" stays.
+    """The baseline's id; given its steps, a baseline that supersedes a committed one gets its own id.
+
+    New tasks keep their full time and epsilon slugs so two tasks sharing a model (for example at different epsilon or
+    evolution time) never collide. Existing committed tasks listed in LEGACY_CERTIFIED_TASK_IDS keep their exact IDs.
+    """
     slug = task["id"].split(".", 1)[1]
-    if task.get("model") in TIMED_CERTIFIED_MODELS:
-        name = re.sub(r"-eps.*$", "", slug)
+    if task["id"] in LEGACY_CERTIFIED_TASK_IDS:
+        # The task's name without its time and epsilon: "-t" and a digit, so that a name such as "schwinger-truncated" stays.
+        if task.get("model") in TIMED_CERTIFIED_MODELS:
+            name = re.sub(r"-eps.*$", "", slug)
+        else:
+            name = re.sub(r"-t[0-9][0-9.]*-eps.*$", "", slug)
     else:
-        name = re.sub(r"-t[0-9][0-9.]*-eps.*$", "", slug)
+        name = slug
     sid = f"baseline-{name}-{_formula_slug(order)}-certified"
     if steps is None or SUPERSEDED_CERTIFIED.get(sid, steps) == steps:
         return sid

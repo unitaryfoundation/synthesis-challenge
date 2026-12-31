@@ -1705,8 +1705,18 @@ def submit_plan(root, sid, *, login, branch=None):
     prov = env.get("provenance", {})
     ai = " via ".join(x for x in (prov.get("agent_model"), prov.get("agent_harness")) if x) or "none"
     template = (root / ".github" / "pull_request_template.md").read_text(encoding="utf-8")
+    art = env.get("artifact")
+    if env.get("family_id"):
+        kind = "`circuit.<member>.txt` (family)"
+    elif isinstance(art, dict) and art.get("kind"):
+        kind = f"`{art['kind']}`"
+    elif isinstance(art, dict) and art.get("path"):
+        kind = f"`{Path(art['path']).name}`"
+    else:
+        kind = "`circuit.txt`"
     body = pr_body(template, {
-        "Task": f"`{task}`",
+        "Task or family": f"`{task}`",
+        "Artifact kind": kind,
         "Method": f"{env['method']['name']} (tags: {', '.join(env['method']['tags']) or 'none'}; training regime: "
                   f"{env.get('training_regime') or 'not declared'})",
         "Local check": f"`make preflight AUTHOR={login}` passed, and the verifier reports {_reported(e)}.",
@@ -1897,12 +1907,62 @@ def main(argv=None):
     p = sub.add_parser("hooks", help="install the git hooks (.githooks/pre-commit and pre-push)")
     p.set_defaults(fn=cmd_hooks)
 
+    p = sub.add_parser("recipe-init", help="scaffold recipes/<id>.py for a merged entry")
+    p.add_argument("id", help="merged submission id")
+    p.add_argument("--params", help="optional JSON file of final parameters to embed in the recipe")
+    p.add_argument("--verify", action="store_true", help="run recipes/rebuild.py <id> after writing")
+    p.set_defaults(fn=cmd_recipe_init)
+
     args = ap.parse_args(argv)
     if args.cmd == "preflight" and not args.offline and not args.author:
         ap.error("preflight needs --author <github login>, or --offline")
     if args.cmd == "preflight" and args.pr_number is not None and args.pr_number < 0:
         ap.error("--pr-number must be non-negative")
     return args.fn(args)
+
+
+def recipe_init(sid, params_path=None, root=ROOT):
+    """Write a self-contained recipes/<sid>.py scaffold and return its path."""
+    root = pathlib.Path(root)
+    env_path = root / "submissions" / sid / "submission.json"
+    if not env_path.is_file():
+        raise FileNotFoundError(f"{env_path} does not exist")
+    env = json.loads(env_path.read_text(encoding="utf-8"))
+    task_id = (env.get("task_ids") or [None])[0]
+    if not task_id:
+        raise ValueError(f"{sid!r} has no task_ids[0]")
+    task_id = task_id.partition("@")[0]
+    params_repr = "{}"
+    if params_path:
+        params_data = json.loads(pathlib.Path(params_path).read_text(encoding="utf-8"))
+        params_repr = repr(params_data)
+    out_path = root / "recipes" / f"{sid}.py"
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(
+        f'"""Deterministic rebuild recipe for submissions/{sid}/."""\n\n'
+        f'TASK = {task_id!r}\n'
+        f'PARAMS = {params_repr}\n\n\n'
+        'def build(task, baselines, synth):\n'
+        '    """Return (n_qubits, gates), a Formula, ("arithmetic", ...), ("block-encoding", ...), ("be-recipe", ...), or canonical str."""\n'
+        '    raise NotImplementedError("replace with deterministic build logic using PARAMS")\n',
+        encoding="utf-8",
+    )
+    return out_path
+
+
+def cmd_recipe_init(args):
+    try:
+        out_path = recipe_init(args.id, args.params, ROOT)
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    print(f"wrote {out_path.relative_to(ROOT)}")
+    print("Note: recipes/ lands in a separate follow-up PR after the submission merges (not inside a submission PR).")
+    print(f"Verify locally with: uv run --frozen --group dev python recipes/rebuild.py {args.id}")
+    if args.verify:
+        import subprocess
+        return subprocess.call([sys.executable, str(ROOT / "recipes" / "rebuild.py"), args.id])
+    return 0
 
 
 if __name__ == "__main__":

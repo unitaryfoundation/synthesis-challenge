@@ -22,11 +22,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # The entries of the tasks suite.json marks heavy_check (FeMoco: about 20 minutes and 6.3 GB a check), verified
-  # here one at a time when the memo lacks their receipts, so that the build below, with its four workers and its
-  # 28-minute limit, finds them memoized. With a warm memo this job takes a minute. Its memo files reach the build
-  # as an artifact of this run, so they arrive on any ref; on main the cache keeps them too.
+  setup-shards:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      heavy_matrix: ${{ steps.compute.outputs.heavy_matrix }}
+      bound_matrix: ${{ steps.compute.outputs.bound_matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: compute
+        run: |
+          echo "heavy_matrix=$(python3 verify/shards.py --mode heavy --jobs 1 --min-shards 2 --max-shards 6)" >> "$GITHUB_OUTPUT"
+          echo "bound_matrix=$(python3 verify/shards.py --mode bound --jobs 4 --target-seconds 360 --min-shards 3 --max-shards 8)" >> "$GITHUB_OUTPUT"
+
+  # The entries of the tasks suite.json marks heavy_check (FeMoco: ~5-6 min staged-check median and ~6.3 GB RAM each;
+  # cold non-staged checks can be slower), verified here one at a time when the memo lacks their receipts, so that the
+  # build below finds them memoized. With a warm memo each job takes a minute.
   heavy:
+    needs: setup-shards
     name: heavy ${{ matrix.shard }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
@@ -34,8 +49,7 @@ jobs:
       contents: read
     strategy:
       fail-fast: false
-      matrix:
-        shard: [1/2, 2/2]
+      matrix: ${{ fromJSON(needs.setup-shards.outputs.heavy_matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -81,8 +95,64 @@ jobs:
           path: ~/.cache/synthesis-challenge/blobs
           key: blobs-${{ hashFiles('suite/blobs.json') }}
 
+  # Non-heavy bound-checked formulas (synthesis-formula 1/2), sharded across runners so a certified.py change never
+  # crowds site.yml's 28-minute build step.
+  bound:
+    needs: setup-shards
+    name: bound ${{ matrix.shard }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.setup-shards.outputs.bound_matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - name: restore the pinned blobs
+        id: blobs
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/synthesis-challenge/blobs
+          key: blobs-${{ hashFiles('suite/blobs.json') }}
+          restore-keys: blobs-
+      - run: uv sync --frozen --no-dev
+      - name: restore the board receipt memo (main only)
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/board-memo
+          key: board-memo-bound-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            board-memo-
+      - name: verify the bound formula entries into the memo
+        timeout-minutes: 25
+        run: |
+          uv run --frozen --no-dev python site/build.py --bound-only --shard ${{ matrix.shard }} --jobs 4 --cache-dir build/board-memo
+          mkdir -p build/board-memo
+          echo "receipts of the bound entries, memoized by site.yml's bound job" > build/board-memo/bound-job.txt
+      - name: hand the memo to the build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: board-memo-bound-${{ strategy.job-index }}
+          path: build/board-memo
+          if-no-files-found: error
+          retention-days: 1
+      - name: save the pinned blobs
+        if: always() && steps.blobs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/synthesis-challenge/blobs
+          key: blobs-${{ hashFiles('suite/blobs.json') }}
+
   build:
-    needs: heavy
+    needs: [heavy, bound]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -123,6 +193,12 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: board-memo-heavy-*
+          merge-multiple: true
+          path: build/board-memo
+      - name: take the bound entries' receipts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: board-memo-bound-*
           merge-multiple: true
           path: build/board-memo
       # Below the job's limit, so a slow build fails this step rather than timing out the job:

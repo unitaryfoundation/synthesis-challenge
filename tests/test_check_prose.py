@@ -214,10 +214,11 @@ TEMPLATE = ROOT / ".github" / "pull_request_template.md"
 
 # What a contributor writes in place of each placeholder of the template.
 TEMPLATE_FILLS = {
-    "`<task id>`": "`molecular-evolution.h2-4q-uncontrolled-t1.5-eps1e-3`",
+    "`<task or family id>`": "`molecular-evolution.h2-4q-uncontrolled-t1.5-eps1e-3`",
+    "`<circuit.txt | synthesis-formula 1/2 | block-encoding recipe | circuit.<member>.txt (family) | synthesis-arithmetic 1 | blob-pinned artifact>`": "`circuit.txt`",
     "<what you did, in a sentence or two>": "Second-order Trotter with commuting groups, synthesized with gridsynth.",
     "<your-github-login>": "octocat",
-    "T-count <n>, T-depth <n>, ancillas <n>": "T-count 120, T-depth 60, ancillas 0",
+    "<T-count / T-depth / ancillas; α × T / T-depth / logical qubits; or AND-count / AND-depth / ancillas>": "T-count 120, T-depth 60, ancillas 0",
     "<none, or the model and tool, also recorded in provenance.agent_model and provenance.agent_harness>": "none",
 }
 

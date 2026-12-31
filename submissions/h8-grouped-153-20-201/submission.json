@@ -1,0 +1,39 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "block-encoding",
+ "task_ids": [
+  "block-encoding.h8-chain-sto3g-16q-delta1e-2@0.18.0"
+ ],
+ "submission_id": "h8-grouped-153-20-201",
+ "authors": [
+  "@Sasatds"
+ ],
+ "method": {
+  "name": "Simultaneous low-space reduction and degree-constrained early thresholds",
+  "tags": [
+   "pauli-lcu",
+   "qrom-lookup",
+   "symmetry-reduction"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "sha256": "14d9a878b569aa0188dd9df82363b6fce588cad14d9db044eabf7c39c0c87dec",
+  "size": 167099
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6.3 Astra",
+  "agent_harness": "Codex"
+ },
+ "training_regime": "instance_specific",
+ "builds_on": [
+  "h4-chain-pauli-orbits",
+  "h8-chain-pauli-orbits",
+  "h8-lift-155-30-192"
+ ]
+}

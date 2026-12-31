@@ -23,7 +23,14 @@ def job(name):
 
 
 def matrix(name):
-    return re.search(r"^        shard: \[(.+)\]$", job(name), re.M).group(1).split(", ")
+    cmd = {
+        "unit": ["--mode", "unit", "--jobs", "1", "--target-seconds", "720", "--min-shards", "3", "--max-shards", "12"],
+        "sweep": ["--mode", "sweep", "--jobs", "4", "--target-seconds", "360", "--min-shards", "3", "--max-shards", "12"],
+        "heavy": ["--mode", "heavy", "--jobs", "1", "--min-shards", "2", "--max-shards", "6"],
+    }[name]
+    out = subprocess.run([sys.executable, str(ROOT / "verify" / "shards.py"), *cmd],
+                         cwd=ROOT, capture_output=True, text=True, check=True)
+    return json.loads(out.stdout)["shard"]
 
 
 def collect(*args):
@@ -39,7 +46,17 @@ def collect(*args):
 def test_the_workflow_runs_every_shard_once(name):
     listed = matrix(name)
     assert listed == [f"{k}/{len(listed)}" for k in range(1, len(listed) + 1)]
+    assert f"matrix: ${{{{ fromJSON(needs.scope.outputs.{name}_matrix) }}}}" in job(name)
     assert "--shard ${{ matrix.shard }}" in job(name) and "fail-fast: false" in job(name)
+
+
+def test_shard_count_scales_to_budget_and_caps():
+    weights = {f"t{i}": 200.0 for i in range(10)}
+    n = shards.shard_count(weights, target_seconds=600.0, min_shards=2, max_shards=12)
+    parts = shards.split(weights, n)
+    assert max(sum(weights[k] for k in p) for p in parts) <= 600.0
+    assert shards.shard_count(weights, target_seconds=1.0, min_shards=2, max_shards=5) == 5
+    assert shards.shard_count({}, target_seconds=600.0, min_shards=2, max_shards=5) == 2
 
 
 def test_every_test_runs_in_exactly_one_shard():
