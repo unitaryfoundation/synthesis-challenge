@@ -3,6 +3,11 @@ name: mirror-blob
 # Maintainer-triggered: mirror a contributor's large-entry ("blob": true) artifact
 # from their public GitHub release into this repository's release before merging
 # the pull request (issue #484, step 4). Never overwrites an existing asset.
+# Then it re-runs the failed jobs of the pull request's newest failed pr-checks run at
+# its current head, so the checks see the mirror with no second manual step (issue #643).
+# Mirroring stays a maintainer's dispatch: a trigger fired by a fork's pull request that
+# uploads would hold a write-capable token for that pull request, and would host a
+# stranger's bytes on this repository's release with no person deciding to.
 on:
   workflow_dispatch:
     inputs:
@@ -25,7 +30,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
-      contents: write
+      contents: write       # upload the hash-verified asset to this repository's release
+      actions: write        # re-run the failed pr-checks jobs once it is there
       pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -37,7 +43,7 @@ jobs:
           PR_NUMBER: ${{ inputs.pr_number }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
-          args=(--pr-number "$PR_NUMBER" --repo "$GITHUB_REPOSITORY")
+          args=(--pr-number "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --rerun-failed-checks)
           if [ "$DRY_RUN" = "true" ]; then
             args+=(--dry-run)
           fi

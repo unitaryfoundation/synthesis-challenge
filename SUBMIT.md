@@ -195,7 +195,7 @@ uv run --frozen python cli/synth.py check-rz <task id> --gates rotations.json
      }
      ```
      For an uncompressed upload, omit `"encoding"`, `"compressed_sha256"`, and `"compressed_size"`. An optional `"tag"` names the target release tag on this repository (default: `data`).
-  4. **Mirror before merge.** Pull-request checks verify mirror-first from this repository's release and may fall back to your `artifact.url` on HTTP 404. Before merging, a maintainer runs the `mirror-blob` workflow (`.github/workflows/mirror-blob.yml`, backed by `verify/mirror_blob.py`), which fetches your asset, verifies every hash and size, and uploads `<sha256>.txt` (or `<compressed_sha256>.txt.gz`) to this repository's release without `--clobber`. On `main` and in weekly `reverify.yml`, only this repository's mirrored release is trusted. Existing task baselines pinned in `suite/blobs.json` continue to omit `url`.
+  4. **Mirror before merge.** Pull-request checks verify mirror-first from this repository's release and may fall back to your `artifact.url` on HTTP 404. Before merging, a maintainer runs the `mirror-blob` workflow (`.github/workflows/mirror-blob.yml`, backed by `verify/mirror_blob.py`), which fetches your asset, verifies every hash and size, and uploads `<sha256>.txt` (or `<compressed_sha256>.txt.gz`) to this repository's release without `--clobber`. It then re-runs the failed jobs of your pull request's checks, so nothing is left for you to do. On `main` and in weekly `reverify.yml`, only this repository's mirrored release is trusted. Existing task baselines pinned in `suite/blobs.json` continue to omit `url`.
 
 ### Family entries
 

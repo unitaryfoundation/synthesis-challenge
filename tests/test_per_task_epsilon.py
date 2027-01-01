@@ -95,7 +95,7 @@ def test_per_task_and_per_formula_expansion_override(monkeypatch):
             {"id": new_task["id"], "model": "tfim_grid", "check": "bound", "max_work": 100, "max_terms": 100},
         ]
     })
-    by_id = {row["task_id"]: row["max_expansion_order"] for row in report["tasks"]}
+    by_id = {row["task_id"]: row["reference_formula_expansion_order"] for row in report["tasks"]}
     assert by_id[old_task["id"]] == baselines.CERTIFIED_EXPANSION
     assert by_id[new_task["id"]] == 7
 

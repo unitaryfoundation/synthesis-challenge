@@ -114,11 +114,23 @@ WITHHELD = ("Figures are not posted for a pull request that changes `.github/`: 
             "so they could come from anywhere.")
 
 
+def is_mirror_only(lines):
+    """True when at least one FAIL line is present and every FAIL line is only waiting for repository blob mirroring."""
+    fails = [line for line in lines if re.match(r"^\s*FAIL\b", line)]
+    if not fails:
+        return False
+    return all("queued for repository mirroring" in f or "is not yet mirrored" in f for f in fails)
+
+
 def render(lines, head_sha, run_url, resolved=False, note=""):
     if resolved:
         return (f"{MARKER}\n**Pull-request checks: passing** at `{head_sha[:7]}`. The earlier failures are resolved."
                 + (f" {note}" if note else "") + "\n")
     body = "\n".join(lines) or "(no check summary found in the log; open the run for details)"
+    if is_mirror_only(lines):
+        return (f"{MARKER}\n**Circuit verified and passing — waiting on repository blob mirror "
+                f"(maintainer/bot infrastructure, nothing to run locally)** at `{head_sha[:7]}`. "
+                f"[The run]({run_url}) has the full log.\n\n```text\n{body}\n```\n")
     return (f"{MARKER}\n**Pull-request checks failed** at `{head_sha[:7]}`. "
             f"[The run]({run_url}) has the full log.\n\n```text\n{body}\n```\n\n"
             "Run `make preflight AUTHOR=<your login>` locally to reproduce. SUBMIT.md lists what each check refuses.\n")

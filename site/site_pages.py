@@ -534,8 +534,8 @@ def entry_row(e, rel="", *, axes=frontier.OBJECTIVES, show_tags=False, about="",
         res = {}  # its figures are on other axes, shown on its task's page
     badges = badge_chips(e)
     if pauli_layer_note:
-        flag = ("<span class=badge title='Weakly dominated under schedule-independent Pauli layers "
-                "(pulling all Cliffords to the end); does not imply gate reordering'>"
+        flag = ("<span class=badge title='Weakly dominated under Pauli rotation layers "
+                "(assumes measurement and feed-forward, not ranked); does not imply gate reordering'>"
                 f"{esc(pauli_layer_note)}</span>")
         badges = f"{badges} {flag}" if badges else flag
     lvl_cell = level_chip(e) + (f" {badges}" if badges else "")
@@ -1496,7 +1496,8 @@ def task_cap_headroom(tb, near_threshold=CAP_NEAR_BINDING):
     frontier_ids = list(tb.get("frontier") or [])
 
     caps = {}
-    for k in ("max_gates", "max_dense_ops", "max_terms", "max_work", "max_ancillas"):
+    for k in ("max_gates", "max_dense_ops", "max_terms", "max_work", "max_ancillas",
+              "max_qubits", "max_operations", "max_label_bits", "max_ops"):
         if k in task and task[k] is not None:
             caps[k] = task[k]
 
@@ -1528,6 +1529,9 @@ def task_cap_headroom(tb, near_threshold=CAP_NEAR_BINDING):
         if not r.get("passed"):
             continue
         res = r.get("resources") or {}
+        be_info = r.get("block_encoding") or {}
+        be_struct = be_info.get("structure") or {}
+        arith_info = r.get("arithmetic") or {}
         if "max_gates" in caps and _is_int(res.get("total_gates")):
             _record("gates", res["total_gates"], caps["max_gates"])
         if "max_dense_ops" in caps:
@@ -1549,10 +1553,21 @@ def task_cap_headroom(tb, near_threshold=CAP_NEAR_BINDING):
             used_work = r.get("bound_work")
             if _is_int(used_work):
                 _record("work", used_work, caps["max_work"])
+        if "max_qubits" in caps:
+            used_qubits = res.get("logical_qubits") if _is_int(res.get("logical_qubits")) else arith_info.get("qubits")
+            if _is_int(used_qubits):
+                _record("qubits", used_qubits, caps["max_qubits"])
+        if "max_operations" in caps and _is_int(res.get("operations")):
+            _record("operations", res["operations"], caps["max_operations"])
+        if "max_label_bits" in caps and _is_int(be_struct.get("label_bits")):
+            _record("label_bits", be_struct["label_bits"], caps["max_label_bits"])
+        if "max_ops" in caps and _is_int(arith_info.get("op_count")):
+            _record("ops", arith_info["op_count"], caps["max_ops"])
 
     exclusions = []
+    design_notes = []
     if task.get("max_ancillas") == 0:
-        exclusions.append("Ancilla cap is 0: excludes ancilla-assisted and Hamming-weight phasing methods.")
+        design_notes.append("Ancilla cap is 0: ancilla-assisted and Hamming-weight phasing methods do not apply.")
     for needle, note in DOCUMENTED_CAP_EXCLUSIONS:
         if needle in tid.lower():
             exclusions.append(note)
@@ -1564,6 +1579,7 @@ def task_cap_headroom(tb, near_threshold=CAP_NEAR_BINDING):
         "max_utilization": round(max_util, 4) if max_util is not None else None,
         "near_binding": bool(max_util is not None and max_util >= near_threshold),
         "exclusions": exclusions,
+        "design_notes": design_notes,
     }
 
 
@@ -1593,7 +1609,8 @@ def cap_headroom_html(tb, near_threshold=CAP_NEAR_BINDING):
     parts = ["<h2 id=cap-headroom>Cap headroom</h2>"]
     peak = info["frontier_peak"]
     if peak:
-        labels = {"gates": "Gates", "dense_ops": "Dense ops", "terms": "Terms", "work": "Bound work"}
+        labels = {"gates": "Gates", "dense_ops": "Dense ops", "terms": "Terms", "work": "Bound work",
+                  "qubits": "Qubits", "operations": "Operations", "label_bits": "Label bits", "ops": "Ops"}
         rows = "".join(
             f"<tr><td data-label=Cap>{labels.get(k, esc(k))}</td>"
             f"<td class=num data-label='Frontier peak'>{num(v['used'])}</td>"
@@ -1614,6 +1631,9 @@ def cap_headroom_html(tb, near_threshold=CAP_NEAR_BINDING):
     if info["exclusions"]:
         items = "".join(f"<li>{esc(x)}</li>" for x in info["exclusions"])
         parts.append(f"<p><b>Method exclusions from caps:</b></p><ul>{items}</ul>")
+    if info["design_notes"]:
+        items = "".join(f"<li>{esc(x)}</li>" for x in info["design_notes"])
+        parts.append(f"<p><b>Task design notes:</b></p><ul>{items}</ul>")
     return "".join(parts)
 
 
@@ -1632,10 +1652,12 @@ def bound_quality_html(task, path=BOUND_TIGHTNESS_PATH):
                 "<code>calibration/bound_tightness.json</code>.</p>")
     pw = row.get("patch_windows")
     pw_text = f"{pw['shape']}, width {pw['width']}" if isinstance(pw, dict) else "none"
-    order = row.get("max_expansion_order")
-    order_flag = " (capped below default order 6 by max_work)" if row.get("cap_limits_expansion") else ""
-    ratio = row.get("exact_vs_bound_ratio")
-    ratio_text = (esc(ratio) if ratio else "unknown (no matched small-instance measurement)")
+    order = row.get("reference_formula_expansion_order", row.get("max_expansion_order"))
+    ratio = row.get("bound_over_exact_ratio", row.get("exact_vs_bound_ratio"))
+    if row.get("ratio_status") == "channel_check":
+        ratio_text = "channel check (no matched half-diamond measurement yet)"
+    else:
+        ratio_text = (esc(ratio) if ratio else "unknown (no matched small-instance measurement)")
     ref = row.get("reference_note")
     src_date = row.get("ratio_source_date")
     if ref:
@@ -1647,16 +1669,16 @@ def bound_quality_html(task, path=BOUND_TIGHTNESS_PATH):
         "<h2 id=bound-quality>Bound quality</h2>"
         "<p>Rankings on this task use a certified commutator bound, not exact error.</p>"
         "<dl class=facts>"
-        f"<dt>Exact vs bound ratio</dt><dd>{ratio_text}</dd>"
+        f"<dt>Bound / exact ratio</dt><dd>{ratio_text}</dd>"
         f"<dt>Ratio source</dt><dd>{source_html}</dd>"
         f"<dt>Patch windows</dt><dd>{esc(pw_text)}</dd>"
-        f"<dt>Max expansion order</dt><dd>{esc(order)}{esc(order_flag)}</dd>"
+        f"<dt>Reference expansion order</dt><dd>{esc(order)}</dd>"
         "</dl>"
     )
 
 
 STEP_CLIFF_NOTES = {
-    "molecular-evolution.beh2-10q-uncontrolled-t0.65-eps1e-3": (
+    "molecular-evolution.beh2-stretched-10q-uncontrolled-t0.48-eps1e-3": (
         "one-step floor dominates the frontier",
         "2026-12-26-beh2-10q-pilot",
     ),
@@ -2466,7 +2488,7 @@ def entry_strip(board, e, rel="../"):
     extra = ""
     pl = mine.get("pauli_layers")
     if isinstance(pl, int) and not isinstance(pl, bool) and not e.get("family_id"):
-        extra = f" Pauli layers: {num(pl)} (schedule-independent, not ranked)."
+        extra = f" Pauli rotation layers: {num(pl)} (assumes measurement, not ranked)."
         if pl_note := pauli_layer_matches(b["baselines"] + b["submissions"]).get(e["id"]):
             extra += f" {esc(pl_note[0].upper() + pl_note[1:])} (weakly dominated under Pauli layers)."
     return ("<section class=figstrip aria-label='Ranked figures'><div class=figcells>" + "".join(cells) + "</div>"

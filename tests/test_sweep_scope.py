@@ -156,8 +156,8 @@ def test_the_memo_key_and_memo_key_paths_name_the_same_files(tmp_path, monkeypat
     assert {"uv.lock", "pyproject.toml", ".python-version"} <= set(paths)
     ctx = board_memo.Context(ROOT, verify.load_suite(), paths)
     menv = ctx.environment
-    assert set(menv) == {"inputs_sha256", "python", "machine", "numpy", "scipy"}
-    others = [p for p in paths if p not in verify.VERIFIER_FILES]
+    assert set(menv) == {"inputs_sha256", "python", "machine", "numpy", "scipy", "mpmath"}
+    others = [p for p in paths if p not in verify.VERIFIER_FILES and p not in board_memo.ENV_EXCLUDED_FILES]
     assert list(menv["inputs_sha256"]) == others
     assert all(menv["inputs_sha256"][p] == verify.sha256_file(ROOT / p) for p in others)
     # The key itself: the entry's files, the verifier files and that environment, nothing else. An entry the key

@@ -614,13 +614,20 @@ def load_board(root=ROOT, *, cache_dir=None, jobs=None, cold=False, prune_memo=F
     }
 
 
+RELEASE_ASSET_WARN_THRESHOLD = 500
+
+
 def data_release():
     """{"assets", "bytes"} of the files pinned in suite/blobs.json, the board's data kept outside git.
 
     Counted from the pins, with no network at build time (verify/blobs.py, release_usage).
     """
     usage = blobs.release_usage(verify.SUITE_DIR / "blobs.json")
-    return {"assets": usage["assets"], "bytes": usage["bytes"]}
+    out = {"assets": usage["assets"], "bytes": usage["bytes"]}
+    if usage["assets"] > RELEASE_ASSET_WARN_THRESHOLD:
+        out["warning"] = (f"release has {usage['assets']} assets (>{RELEASE_ASSET_WARN_THRESHOLD}); "
+                          "GitHub caps releases at 1,000 assets")
+    return out
 
 
 def is_block_encoding(task):

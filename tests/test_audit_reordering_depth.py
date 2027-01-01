@@ -100,7 +100,7 @@ def test_entry_strip_shows_pauli_layers_and_witness():
         "merged_order": ["same-pl"],
     }
     strip = site_pages.entry_strip(board, same_pl)
-    assert "Pauli layers: 3" in strip
+    assert "Pauli rotation layers: 3 (assumes measurement, not ranked)" in strip
     assert "Same Pauli layers as base" in strip
     assert "ordering-only" not in strip
 
