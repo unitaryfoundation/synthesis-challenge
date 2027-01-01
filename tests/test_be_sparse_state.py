@@ -1,4 +1,4 @@
-"""Tests for verify/be_sparse_state.py sparse-state check and Pauli-string FOQCS-LCU builder (#459)."""
+"""Tests for spikes/be_sparse_state.py sparse-state check and Pauli-string FOQCS-LCU builder (#459)."""
 
 import pathlib
 import sys
@@ -7,7 +7,7 @@ from mpmath import mpf
 import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "verify"))
+sys.path.insert(0, str(ROOT / "spikes"))
 
 import be_sparse_state as bss  # noqa: E402
 

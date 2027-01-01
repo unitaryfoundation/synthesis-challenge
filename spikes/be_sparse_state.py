@@ -346,6 +346,48 @@ def run(name, build, break_sign=False):
     print(f"   ||B_check - B_dense||_max {mp.nstr(max_diff(dense_from_pauli(r['B'], n), B_dense), 5)}")
 
 
+def validate_pauli_target(terms, n_qubits):
+    """Validate a lattice block-encoding Pauli-string target: list of (pauli_str, coeff) pairs (#459)."""
+    if not isinstance(terms, (list, tuple)) or not terms:
+        raise ValueError("terms must be a non-empty list of (pauli, coeff) pairs")
+    seen = {}
+    for item in terms:
+        if not isinstance(item, (list, tuple)) or len(item) != 2:
+            raise ValueError("each term must be a (pauli, coeff) pair")
+        s, c = item
+        if not isinstance(s, str) or len(s) != n_qubits or any(ch not in "IXYZ" for ch in s):
+            raise ValueError(f"invalid Pauli string {s!r} for {n_qubits} qubits")
+        if isinstance(c, bool) or not isinstance(c, (int, float)) or not math.isfinite(c):
+            raise ValueError(f"invalid coefficient {c!r} for term {s!r}")
+        seen[s] = seen.get(s, 0.0) + float(c)
+    return [(s, c) for s, c in seen.items() if c != 0.0]
+
+
+def build_foqcs_lcu_unary(terms, n_qubits):
+    """Build a one-hot rotation-tree PREPARE + Clifford SELECT for a Pauli-string target (#459).
+
+    Returns (m_ancillas, n_qubits, prepare, select, normalized_terms, alpha).
+    Handles arbitrary signed real coefficients by absorbing each sign into SELECT.
+    """
+    clean = validate_pauli_target(terms, n_qubits)
+    if not clean:
+        raise ValueError("target Hamiltonian has no non-zero Pauli terms")
+    alpha = math.fsum(abs(c) for _, c in clean)
+    K = len(clean)
+    a = [math.sqrt(abs(c) / alpha) for _, c in clean]
+    r = [0.0] * (K + 1)
+    for x in range(K - 1, -1, -1):
+        r[x] = math.sqrt(r[x + 1] ** 2 + a[x] ** 2)
+    prepare, select = [], []
+    for x, (chars, c) in enumerate(clean):
+        theta = 2.0 * math.atan2(a[x], r[x + 1])
+        prepare.append(("cRy", theta, [(y, 0) for y in range(x)], x))
+        pauli = {q: ch for q, ch in enumerate(chars) if ch != "I"}
+        sign = _I if c >= 0 else -_I
+        select.append(([(x, 1)], pauli, sign))
+    return K, n_qubits, prepare, select, clean, alpha
+
+
 if __name__ == "__main__":
     run("binary tree, 2 ancillas", binary_demo)
     run("one-hot tree, 6 ancillas, 6 terms", unary_demo)

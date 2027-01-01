@@ -16,6 +16,7 @@ Most contributions are submissions: see [`SUBMIT.md`](SUBMIT.md). This file cove
   The manifest diff shows exactly which trusted files changed, so a reviewer sees them at a glance, and the `checks` job fails if a trusted file drifts from its pin.
 - **Dependabot.** Once a month Dependabot opens one grouped pull request that updates the pinned actions (`.github/dependabot.yml`). The workflows are pinned files, so its checks fail until a maintainer checks out its branch, re-pins `verify/validator_manifest.json` with the command above and pushes the result.
 - **No mixing.** A pull request may change trusted paths or add a submission, never both. The one exception is a maintainer changing the suite together with its baselines; see [Adding a task](#adding-a-task).
+- **No unwired prototypes in `verify/`.** Modules under `verify/` are either part of the live `verify/verify.py` closure (and listed in `verify.VERIFIER_FILES`) or pinned standalone `check_*`/CI helper scripts. Experimental prototypes belong in `spikes/`; `tests/test_trusted_closure.py` enforces this.
 
 Run the tests before opening a pull request:
 
