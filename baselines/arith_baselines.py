@@ -128,8 +128,8 @@ def rebuild(ids=None):
             continue
         env = json.loads((d / verify.ENVELOPE_FILE).read_text())
         rec = env["recipe"]
-        if rec.get("numpy") != version("numpy"):
-            raise SystemExit(f"{d.name}: recorded numpy {rec.get('numpy')!r} is not installed ({version('numpy')})")
+        if rec.get("numpy") != version("numpy"):  # recorded at creation; the entry is immutable, the rebuild decides
+            print(f"{d.name}: recorded with numpy {rec.get('numpy')!r}, rebuilding with {version('numpy')}", flush=True)
         task, _ = verify.load_task(env["task_ids"][0].partition("@")[0])
         got = reproduces(task, rec, (d / verify.CIRCUIT_FILE).read_text())
         print(f"{d.name}: {got or 'DIFFERS'}", flush=True)

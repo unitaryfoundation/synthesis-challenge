@@ -2035,8 +2035,9 @@ def rebuild(ids=None, write=False, workers=1, skip_mixed=False):
         accepted_versions = verify.accepted_suite_versions(suite)
         if rec.get("check") == "arithmetic":  # the arithmetic track's own builders, from the pilots' recipes
             import arith_baselines
-            if rec.get("numpy") != version("numpy"):
-                raise SystemExit(f"{d.name}: recorded numpy {rec.get('numpy')!r} is not installed")
+            if rec.get("numpy") != version("numpy"):  # recorded at creation; the entry is immutable, the rebuild decides
+                print(f"{d.name}: recorded with numpy {rec.get('numpy')!r}, rebuilding with {version('numpy')}",
+                      flush=True)
             task, _ = verify.load_task(env["task_ids"][0].partition("@")[0])
             got = arith_baselines.reproduces(task, rec, (d / verify.CIRCUIT_FILE).read_text())
             print(f"{d.name}: {got or 'DIFFERS'}", flush=True)
@@ -2058,9 +2059,13 @@ def rebuild(ids=None, write=False, workers=1, skip_mixed=False):
         if "mixed_from" in rec and skip_mixed:
             continue
         if "mixed_from" in rec:
-            if {k: rec.get(k) for k in _versions()} != _versions():
-                raise SystemExit(f"{d.name}: recorded pygridsynth and scipy {[rec.get(k) for k in _versions()]} are "
-                                 "not those installed")
+            # pygridsynth decides the gate words, so it must match; scipy is recorded at creation and the entry is
+            # immutable, so a later scipy is reported and the byte-for-byte rebuild decides.
+            if rec.get("pygridsynth") != version("pygridsynth"):
+                raise SystemExit(f"{d.name}: recorded pygridsynth {rec.get('pygridsynth')!r} is not installed")
+            if rec.get("scipy") != version("scipy"):
+                print(f"{d.name}: recorded with scipy {rec.get('scipy')!r}, rebuilding with {version('scipy')}",
+                      flush=True)
             task, _ = verify.load_task(env["task_ids"][0].partition("@")[0])
             _, files = mixed_submission(task, {**suite, "version": env["challenge_version"]},
                                         {k: v for k, v in rec.items()}, env["provenance"]["source_revision"],
