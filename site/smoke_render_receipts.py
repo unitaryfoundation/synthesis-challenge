@@ -51,6 +51,7 @@ def smoke_render_receipts(receipts_dir, submissions_dir):
         fid = receipt.get("family_id")
         ent = {
             "id": sid,
+            "merge_index": len(entries),
             "task_id": tid,
             "family_id": fid,
             "baseline": bool(env.get("baseline")),
@@ -84,7 +85,13 @@ def smoke_render_receipts(receipts_dir, submissions_dir):
             if fid not in families:
                 families[fid] = {
                     "id": fid,
-                    "family": families_by_id[fid],
+                    "family": {
+                        **families_by_id[fid],
+                        "members": [
+                            {**m, "task": verify.load_task(m["task_id"])[0]}
+                            for m in families_by_id[fid].get("members", [])
+                        ],
+                    },
                     "baselines": [],
                     "submissions": [],
                     "frontier": [],

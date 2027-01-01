@@ -190,7 +190,12 @@ def test_smoke_render_receipts_renders_added_entries(tmp_path):
     sdir.mkdir()
     assert smoke_render_receipts.smoke_render_receipts(rdir, sdir) == 0
     for sid, ent in board["entries"].items():
-        (rdir / f"{sid}.json").write_text(json.dumps(ent["receipt"]), encoding="utf-8")
+        rcpt = {**ent["receipt"]}
+        if ent.get("family_id"):
+            rcpt["family_id"] = ent["family_id"]
+        elif ent.get("task_id"):
+            rcpt["task_id"] = ent["task_id"]
+        (rdir / f"{sid}.json").write_text(json.dumps(rcpt), encoding="utf-8")
         ed = sdir / sid
         ed.mkdir()
         (ed / "submission.json").write_text(json.dumps(ent["envelope"]), encoding="utf-8")
