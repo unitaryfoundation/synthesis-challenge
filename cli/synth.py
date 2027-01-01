@@ -506,9 +506,15 @@ def significance_points(task_id, entries):
     """
     task, _ = verify.load_task(task_id)
     entries = [{**e, "task_role": task["role"]} for e in entries]
+    suite = verify.load_suite()
     start, merged = frontier.merge_sequence(entries, _site_data()._git_added_order(ROOT))
-    _, points = frontier.replay(start, merged, verify.load_suite()["significance_bar"])
+    _, points = frontier.replay(start, merged, suite["significance_bar"], rule_for_entry=_rule_lookup(ROOT, suite))
     return frontier.board_order(points)
+
+
+def next_rule(root, suite):
+    """The significance rule an entry merged next is judged by: the one in force after every rule boundary."""
+    return _rule_lookup(root, suite)({"submission_id": None})
 
 
 def _merge_sorted(entries, order):
@@ -521,7 +527,7 @@ def _merge_sorted(entries, order):
                   key=lambda e: (index.get(e["submission_id"], len(index)), e["submission_id"]))
 
 
-def targets(entries, points, max_ancillas, bar, *, cells=None):
+def targets(entries, points, max_ancillas, bar, *, cells=None, rule=None):
     """What a new entry has to reach, per ancilla budget k.
 
     `advance` lists the frontier with ancillas <= k: a circuit with k ancillas
@@ -529,12 +535,14 @@ def targets(entries, points, max_ancillas, bar, *, cells=None):
     `significant` lists boxes: T-count and T-depth at or under both limits
     clears the bar against `witness`. `sure` says the whole box also moves the
     frontier; if it is false, a circuit in the box still has to be checked
-    against `advance`.
+    against `advance`. `rule` is the significance rule the new entry is judged by
+    (`next_rule`); under `eps_dominance_5`, as on the arithmetic track, a box has a
+    limit on all three axes (`_arith_boxes`).
     """
     bar = frontier.exact_bar(bar)
     out = {}
     cells = frontier.cell_frontiers(entries, max_ancillas) if cells is None else cells
-    arith = any(frontier.axes_of(p) == frontier.ARITHMETIC_AXES for p in points)
+    arith = rule == "eps_dominance_5" or any(frontier.axes_of(p) == frontier.ARITHMETIC_AXES for p in points)
     for k, cell in cells.items():
         boxes = []
         for p in points:
@@ -567,7 +575,8 @@ def _arith_boxes(p, points, cell, bar):
     names = frontier.axes_of(p)
     boxes = []
     for i, axis in enumerate(names):
-        corner = tuple(int((1 - bar) * x) if j == i else x for j, x in enumerate(v))
+        corner = tuple(_floor((1 - bar) * Fraction(x), double=isinstance(x, float)) if j == i else x
+                       for j, x in enumerate(v))
         if corner[i] >= v[i]:
             continue  # a figure too small to be cut by the bar
         near = any(all(Fraction(q) <= (1 + bar) * c for q, c in zip(frontier.vector(o), corner)) for o in points)
@@ -584,6 +593,7 @@ def cmd_targets(args):
         sys.exit("targets covers single tasks only; `frontier` shows a family's entries at each size")
     wanted = [_load_task_or_exit(args.task_id)[0]["id"]] if args.task_id else [t["id"] for t in suite["tasks"]]
     by_task = _scan_task_entries(ROOT, task_id=args.task_id)
+    rule = next_rule(ROOT, suite)
     result = []
     for tid in wanted:
         task, _ = verify.load_task(tid)
@@ -591,14 +601,14 @@ def cmd_targets(args):
         cells = _cells(task, by_task[tid]) if (_is_block(task) or _is_arith(task)) else None
         result.append({"task_id": tid, "role": task["role"],
                        "cells": targets(by_task[tid], points, task.get("max_ancillas"), suite["significance_bar"],
-                                        cells=cells)})
+                                        cells=cells, rule=rule)})
     if args.json:
         print(json.dumps({"significance_bar": suite["significance_bar"], "note": LOCAL_NOTE, "tasks": result}, indent=1))
         return 0
     print(f"({LOCAL_NOTE})")
     for r in result:
         print(f"\n{r['task_id']} ({r['role']})")
-        count, depth, _ = _axes(verify.load_task(r["task_id"])[0])
+        count, depth, width = _axes(verify.load_task(r["task_id"])[0])
         letter = {"t_count": "T", "alpha_x_t": "aT", "and_count": "AND"}.get(count, "R")
         name = f"{frontier.AXIS_NAME[count]} or {frontier.AXIS_NAME[depth]}"
         unit = "logical qubits" if count == "alpha_x_t" else "ancillas"
@@ -614,13 +624,14 @@ def cmd_targets(args):
             print(f"    to move the frontier, beat each of these on {name}:")
             for e in cell["advance"]:
                 print(f"      {letter}={_num(e[count]):>7}  D={e[depth]:>7,}  {e['submission_id']}")
+            three = any(f"max_{width}" in b for b in cell["significant"])  # eps-dominance boxes
             if cell["significant"]:
                 print("    for a significant record, reach "
-                      + ("all three limits" if count == "and_count" else "both limits") + " of any line:")
+                      + ("all three limits" if three else "both limits") + " of any line:")
             for b in cell["significant"]:
-                if count == "and_count":  # eps-dominance: all three limits, and no point within the bar
-                    print(f"      {letter}<={_num(b['max_and_count']):>6}  D<={b['max_and_depth']:>6,}  "
-                          f"anc<={b['max_ancillas']:>5,}  against {b['witness']}"
+                if three:  # eps-dominance: all three limits, and no point within the bar
+                    print(f"      {letter}<={_num(b[f'max_{count}']):>6}  D<={b[f'max_{depth}']:>6,}  "
+                          f"{'q' if width == 'logical_qubits' else 'anc'}<={b[f'max_{width}']:>5,}  against {b['witness']}"
                           + ("" if b["sure"] else "  (and move the frontier, with no entry within the bar)"))
                     continue
                 print(f"      {letter}<={_num(b[f'max_{count}']):>6}  D<={b[f'max_{depth}']:>6,}  against {b['witness']}"

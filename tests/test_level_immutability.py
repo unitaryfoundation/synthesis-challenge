@@ -83,8 +83,8 @@ def test_git_rule_lookup_keeps_pre_632_entries_on_current_board_5():
     lookup = site_data.significance_rule_lookup(ROOT)
     # h4-reto-d10-91q existed before PR #632 (341d729)
     assert lookup({"submission_id": "h4-reto-d10-91q"}) == "current_board_5"
-    # A hypothetical newly merged entry gets the rule after PR 632
-    assert lookup({"submission_id": "hypothetical-brand-new-entry-xyz"}) == "current_board_5_be_budget"
+    # A hypothetical newly merged entry gets the newest rule: suite 0.19.0's eps_dominance_5 (#571)
+    assert lookup({"submission_id": "hypothetical-brand-new-entry-xyz"}) == "eps_dominance_5"
 
 
 def _git_repo(tmp_path):
