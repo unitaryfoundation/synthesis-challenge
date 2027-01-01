@@ -1,0 +1,37 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "lattice-evolution",
+ "task_ids": [
+  "lattice-evolution.hubbard-chain-100q-t0.97-eps1e-3@0.18.0"
+ ],
+ "submission_id": "hubbard100-eight-step-hopping-blocks",
+ "authors": [
+  "@CYBELYSIA"
+ ],
+ "method": {
+  "name": "Eight steps with local hopping blocks",
+  "tags": [
+   "higher-order-product",
+   "commuting-groups",
+   "error-budget-allocation"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "size": 67494,
+  "sha256": "28b8d226e63ae4ec9f449b9485ada3319601edc0a1211ae138d1330a8fd4b34c"
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6",
+  "agent_harness": "OpenAI CLI"
+ },
+ "training_regime": "instance_specific",
+ "builds_on": [
+  "hubbard-chain-100q-bm4-local-blocks"
+ ]
+}

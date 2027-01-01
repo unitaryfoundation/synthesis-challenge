@@ -1,0 +1,49 @@
+name: site-resume
+
+# Auto-resume a failed or timed-out `site` push build on main once per head_sha,
+# picking up the partial receipt memo saved by the failed run (if: always()).
+on:
+  workflow_run:
+    workflows: [site]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  resume:
+    if: >-
+      github.repository == 'unitaryfoundation/synthesis-challenge' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.event == 'push' &&
+      contains(fromJSON('["failure", "timed_out", "cancelled"]'), github.event.workflow_run.conclusion)
+    concurrency:
+      group: site-resume
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: dispatch site once for this main SHA
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          # Avoid loops: dispatch only if no workflow_dispatch site run already exists for HEAD_SHA
+          # and HEAD_SHA is still the tip of main.
+          tip="$(gh api "repos/${REPO}/commits/main" --jq .sha)"
+          if [ "$tip" != "$HEAD_SHA" ]; then
+            echo "main has moved past ${HEAD_SHA} (now ${tip}); not resuming"
+            exit 0
+          fi
+          already="$(gh api "repos/${REPO}/actions/workflows/site.yml/runs?branch=main&head_sha=${HEAD_SHA}&per_page=20" \
+            --jq '[.workflow_runs[] | select(.event == "workflow_dispatch")] | length')"
+          if [ "$already" -gt 0 ]; then
+            echo "site was already auto-resumed for ${HEAD_SHA}; not dispatching again"
+            exit 0
+          fi
+          echo "Dispatching site.yml on main to resume ${HEAD_SHA} from partial memo"
+          gh api -X POST "repos/${REPO}/actions/workflows/site.yml/dispatches" -f ref=main

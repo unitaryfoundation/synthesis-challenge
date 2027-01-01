@@ -77,7 +77,7 @@ def test_cap_pressure_report_computes_per_ancilla_and_bound_caps():
     assert schw["frontier_peak"]["terms"] == {"used": 400, "cap": 1000, "headroom": 600, "utilization": 0.4}
     assert schw["frontier_peak"]["work"] == {"used": 30_000_000, "cap": 60_000_000, "headroom": 30_000_000, "utilization": 0.5}
     assert schw["near_binding"] is False
-    assert any("Ancilla cap is 0" in x for x in schw["exclusions"])
+    assert any("Ancilla cap is 0:" in x for x in schw["design_notes"])
     assert any("order 4" in x for x in schw["exclusions"])
 
     assert report["near_binding_tasks"] == ["chem.n2-4q-t1.0-eps1e-3"]

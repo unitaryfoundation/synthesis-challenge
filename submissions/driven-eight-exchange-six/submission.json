@@ -1,0 +1,36 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "lattice-evolution",
+ "task_ids": [
+  "lattice-evolution.driven-heisenberg-chain-8q-t8-eps1e-3@0.18.0"
+ ],
+ "submission_id": "driven-eight-exchange-six",
+ "authors": [
+  "@CYBELYSIA"
+ ],
+ "method": {
+  "name": "Six exchange sweeps for the driven eight-site chain",
+  "tags": [
+   "time-quadrature",
+   "commuting-groups",
+   "term-ordering",
+   "search"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "size": 34076,
+  "sha256": "dd868f921ca830542f167821514b39e9ef05969278c3fb7973a85c142c8c9bea"
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6",
+  "agent_harness": "OpenAI CLI"
+ },
+ "training_regime": "instance_specific",
+ "builds_on": []
+}

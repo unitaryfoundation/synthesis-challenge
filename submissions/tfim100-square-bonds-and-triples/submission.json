@@ -1,0 +1,37 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "lattice-evolution",
+ "task_ids": [
+  "lattice-evolution.tfim-10x10-100q-t0.4-eps1e-3@0.18.0"
+ ],
+ "submission_id": "tfim100-square-bonds-and-triples",
+ "authors": [
+  "@CYBELYSIA"
+ ],
+ "method": {
+  "name": "Ising bonds on squares and field phases on triples",
+  "tags": [
+   "commuting-groups",
+   "hamming-weight-phasing",
+   "phase-gadget-optimization"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "size": 47026,
+  "sha256": "8eba0132f89f75559a572b480c3b99147ad1cd97b49f714921a3a3bc9a81e8db"
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6",
+  "agent_harness": "OpenAI CLI"
+ },
+ "training_regime": "instance_specific",
+ "builds_on": [
+  "tfim-10x10-100q-fitted-splitting"
+ ]
+}

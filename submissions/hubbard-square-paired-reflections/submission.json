@@ -1,0 +1,37 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "lattice-evolution",
+ "task_ids": [
+  "lattice-evolution.hubbard-2x2-8q-uncontrolled-t0.26-eps1e-3@0.18.0"
+ ],
+ "submission_id": "hubbard-square-paired-reflections",
+ "authors": [
+  "@CYBELYSIA"
+ ],
+ "method": {
+  "name": "Paired reflections for the four-site Hubbard square",
+  "tags": [
+   "commuting-groups",
+   "phase-gadget-optimization",
+   "unitary-synthesis"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "size": 6294,
+  "sha256": "bdd2b4422d944cde5141320b93cd48fb3ff3e81029fc5c31ee33439d5e19a972"
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6",
+  "agent_harness": "OpenAI CLI"
+ },
+ "training_regime": "instance_specific",
+ "builds_on": [
+  "hubbard-2x2-8q-ffft-splitting-word-choice"
+ ]
+}

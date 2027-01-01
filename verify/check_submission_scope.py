@@ -87,6 +87,14 @@ CRITICAL_FILES = {
     "pyproject.toml",  # pins the verifier's dependencies
     "uv.lock",
 }
+# Board-only metadata JSON files loaded by site/site_data.py (never by verify/verify.py).
+# Updating them still re-pins verify/validator_manifest.json, but PR CI can run fast targeted tests
+# instead of the full unit shard matrix.
+METADATA_ONLY_DATA = {
+    "site/confirmed_tags.json",
+    "site/baseline_provenance.json",
+}
+METADATA_ONLY_FILES = METADATA_ONLY_DATA | {"verify/validator_manifest.json"}
 
 
 def _diff_names(diff_filter, base, root):
@@ -192,6 +200,14 @@ def classify(files):
     """
     reasons = [f for f in files if is_critical(f)]
     return (1 if reasons else 0), reasons
+
+
+def is_metadata_only(files):
+    """Return True when a PR edits only board-only metadata JSON files (plus optional manifest re-pin)."""
+    if not files:
+        return False
+    fset = set(files)
+    return fset <= METADATA_ONLY_FILES and bool(fset & METADATA_ONLY_DATA)
 
 
 def outside_surface(files):
@@ -332,11 +348,18 @@ def main(argv):
     if trusted_mode:
         argv = [a for a in argv if a != "--trusted-changed"]
 
+    metadata_mode = "--metadata-only" in argv
+    if metadata_mode:
+        argv = [a for a in argv if a != "--metadata-only"]
+
     files = changed_files(base, root)
     if files is None:
         return 1
     if trusted_mode:
         print("true" if classify(files)[0] == 1 else "false")
+        return 0
+    if metadata_mode:
+        print("true" if is_metadata_only(files) else "false")
         return 0
     if classify_mode:
         tier, reasons = classify(files)

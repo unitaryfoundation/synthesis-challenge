@@ -1,0 +1,36 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "authors": [
+  "@CYBELYSIA"
+ ],
+ "method": {
+  "name": "Two factored products for the 12-bit multiplier",
+  "tags": [
+   "peephole-optimization",
+   "search"
+  ]
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6",
+  "agent_harness": "OpenAI CLI"
+ },
+ "challenge_version": "0.18.0",
+ "track_id": "arithmetic",
+ "submission_id": "mod-mul-12b-shared-product-pair",
+ "task_ids": [
+  "arithmetic.mod-mul-12b@0.18.0"
+ ],
+ "artifact": {
+  "path": "circuit.txt",
+  "kind": "synthesis-circuit",
+  "sha256": "34da0c7c09b85cea1624cd122b961a09593fce07cf895fab0695e64ec222e694",
+  "size": 16723
+ },
+ "builds_on": [
+  "mod-mul-12b-early-release"
+ ],
+ "training_regime": "instance_specific"
+}

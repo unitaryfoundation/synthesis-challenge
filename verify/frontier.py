@@ -175,77 +175,104 @@ def _cleared_axes(new, old, bar: Fraction, names):
     return axes
 
 
-def significance_verdict(candidate: dict, significance_frontier, bar: Fraction):
+SIGNIFICANCE_RULES = (
+    "current_board_5",
+    "current_board_5_be_budget",
+    "arithmetic_eps_dominance",
+    "eps_dominance_5",
+)
+DEFAULT_SIGNIFICANCE_RULE = "current_board_5"
+# First-parent merge commits on main that changed significance semantics for newly merged entries.
+# Entries already present on main before a boundary commit keep the rule in force when they merged.
+RULE_BOUNDARIES = (
+    ("341d72948171266ac23ccacce526b6a3e2da0938", "current_board_5_be_budget"),
+)
+
+
+def _eps_dominance_verdict(candidate, significance_frontier, bar: Fraction, names, new):
+    nv = new[None]
+    for point in significance_frontier:
+        ov = scored_points(point)[None]
+        if all(_within_bar(ov[i], nv[i], bar) for i in range(3)):
+            pid = point.get("submission_id", "unknown")
+            return {
+                "is_significant": False,
+                "witness": None,
+                "advances_by": [],
+                "witnesses": {},
+                "reason": f"within {bar} on all three axes of {pid}",
+            }
+    witness, reason, best, witnesses = None, None, 0, {}
+    for point in significance_frontier:
+        ov = scored_points(point)[None]
+        if not all(nv[i] <= ov[i] for i in range(3)):
+            continue
+        axes = [
+            (names[i], f"{AXIS_NAME[names[i]]} {nv[i]} <= {1 - bar} x {ov[i]}")
+            for i in range(3) if _cuts_by_bar(nv[i], ov[i], bar)
+        ]
+        pid = point.get("submission_id", "unknown")
+        if len(axes) > best:
+            witness, reason, best = pid, axes[0][1], len(axes)
+        for a, _ in axes:
+            witnesses.setdefault(a, pid)
+    if witness is None:
+        return {
+            "is_significant": False,
+            "witness": None,
+            "advances_by": [],
+            "witnesses": {},
+            "reason": "does not weakly dominate and cut any significance frontier point by the bar",
+        }
+    return {
+        "is_significant": True,
+        "witness": witness,
+        "reason": reason,
+        "advances_by": [a for a in names if a in witnesses],
+        "witnesses": {a: witnesses[a] for a in names if a in witnesses},
+    }
+
+
+def significance_verdict(candidate: dict, significance_frontier, bar: Fraction, *, rule=None):
     """Whether a candidate clears the bar against the significance frontier.
 
     This is the bar only: `replay` also requires a significant record to be
     board-advancing when it merges.
 
+    `rule` selects a named rule from `SIGNIFICANCE_RULES` (never read from
+    `candidate`). When omitted, arithmetic axes use `arithmetic_eps_dominance`
+    and all other axes use `DEFAULT_SIGNIFICANCE_RULE` (`current_board_5`).
+
     Returns {"is_significant", "witness", "reason", "advances_by", "witnesses"}.
     For a family, `advances_at` maps each of those axes to the sizes where it
     clears the bar, against any point.
-    `advances_by` lists, in the order of the ranked axes, every axis on which the candidate
-    clears the bar against some significance frontier point that fits its budget;
-    `witnesses` maps each of those axes to the first such point, so every listed
-    axis has its own supporting point. `witness` is the point that clears the
-    most axes (the first one on a tie), and `reason` gives its first cleared axis.
     """
     bar = exact_bar(bar)
     if not candidate.get("passed"):
         return {"is_significant": False, "witness": None, "reason": "not a valid entry", "advances_by": []}
     names = _same_axes([candidate, *significance_frontier])
     new = scored_points(candidate)
-    if names == ARITHMETIC_AXES:
-        # Dense arithmetic trade-off frontiers use eps-dominance (issue #462):
+    if rule is None:
+        rule = "arithmetic_eps_dominance" if names == ARITHMETIC_AXES else DEFAULT_SIGNIFICANCE_RULE
+    if rule not in SIGNIFICANCE_RULES:
+        raise ValueError(f"unknown significance rule: {rule!r}")
+    if names == ARITHMETIC_AXES or rule in ("arithmetic_eps_dominance", "eps_dominance_5"):
+        # Dense trade-off frontiers use eps-dominance (issues #462 / #571):
         # no existing frontier point may be within `bar` on all three axes, and
         # the candidate must be <= on all three axes and cut >= 1 axis by `bar`.
-        nv = new[None]
-        for point in significance_frontier:
-            ov = scored_points(point)[None]
-            if all(_within_bar(ov[i], nv[i], bar) for i in range(3)):
-                pid = point.get("submission_id", "unknown")
-                return {
-                    "is_significant": False,
-                    "witness": None,
-                    "advances_by": [],
-                    "witnesses": {},
-                    "reason": f"within {bar} on all three axes of {pid}",
-                }
-        witness, reason, best, witnesses = None, None, 0, {}
-        for point in significance_frontier:
-            ov = scored_points(point)[None]
-            if not all(nv[i] <= ov[i] for i in range(3)):
-                continue
-            axes = [
-                (names[i], f"{AXIS_NAME[names[i]]} {nv[i]} <= {1 - bar} x {ov[i]}")
-                for i in range(3) if _cuts_by_bar(nv[i], ov[i], bar)
-            ]
-            pid = point.get("submission_id", "unknown")
-            if len(axes) > best:
-                witness, reason, best = pid, axes[0][1], len(axes)
-            for a, _ in axes:
-                witnesses.setdefault(a, pid)
-        if witness is None:
-            return {
-                "is_significant": False,
-                "witness": None,
-                "advances_by": [],
-                "witnesses": {},
-                "reason": "does not weakly dominate and cut any significance frontier point by the bar",
-            }
-        return {
-            "is_significant": True,
-            "witness": witness,
-            "reason": reason,
-            "advances_by": [a for a in names if a in witnesses],
-            "witnesses": {a: witnesses[a] for a in names if a in witnesses},
-        }
+        if None in new:
+            return _eps_dominance_verdict(candidate, significance_frontier, bar, names, new)
+    # Preserves #632's reading of #573 for entries merged after 341d729: for block-encoding
+    # tasks, `fits_budget(new, old) or new[2] < old[2]` holds for every pair, so the qubit
+    # budget does not limit block-encoding significance under `current_board_5_be_budget`.
+    allow_be_smaller_budget = (rule == "current_board_5_be_budget")
     witness, reason, best, witnesses, sizes = None, None, 0, {}, {}
     for point in significance_frontier:
         old = scored_points(point)
         if set(old) != set(new):
             raise ValueError("entries with different scored sizes cannot be compared")
-        if not all(fits_budget(new[s], old[s]) or (names == BLOCK_AXES and new[s][2] < old[s][2]) for s in new):
+        if not all(fits_budget(new[s], old[s]) or (allow_be_smaller_budget and names == BLOCK_AXES and new[s][2] < old[s][2])
+                   for s in new):
             continue
         # Clearing the bar at a size keeps both axes within it there, so this only constrains the other sizes.
         if not all(_within_bar(new[s][i], old[s][i], bar) for s in new for i in (0, 1)):
@@ -327,7 +354,7 @@ def merge_sequence(entries, order):
             sorted(rest, key=lambda e: (index.get(e["submission_id"], len(index)), e["submission_id"])))
 
 
-def replay(baselines, merged, bar):
+def replay(baselines, merged, bar, *, rule=None, rule_for_entry=None):
     """Judge merged submissions for one task or family in merge order.
 
     `baselines` are the baseline receipts in place before the first entry.
@@ -386,7 +413,8 @@ def replay(baselines, merged, bar):
                            "advances_by": [], "witnesses": {},
                            "reason": f"no significant records on a {entry['task_role']} task"}
             continue
-        v = significance_verdict(entry, pareto_frontier(base_ok + accepted), bar)
+        entry_rule = rule_for_entry(entry) if rule_for_entry is not None else rule
+        v = significance_verdict(entry, pareto_frontier(base_ok + accepted), bar, rule=entry_rule)
         significant = v["is_significant"] and advancing
         if significant:
             accepted.append(entry)

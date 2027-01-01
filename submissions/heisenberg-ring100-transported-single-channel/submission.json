@@ -1,0 +1,39 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "lattice-evolution",
+ "task_ids": [
+  "lattice-evolution.heisenberg-ring-100q-t100-eps1e-3-mixed@0.18.0"
+ ],
+ "submission_id": "heisenberg-ring100-transported-single-channel",
+ "authors": [
+  "@CYBELYSIA"
+ ],
+ "method": {
+  "name": "Heisenberg ring as a single channel",
+  "tags": [
+   "higher-order-product",
+   "commuting-groups",
+   "symmetry-reduction",
+   "error-budget-allocation",
+   "search"
+  ]
+ },
+ "artifact": {
+  "path": "circuit.txt",
+  "kind": "synthesis-circuit",
+  "sha256": "e12a12a2270f65f0e08035893b7903ca9a6123efd1fbdbc05487f90bc2836630",
+  "size": 354775
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6",
+  "agent_harness": "OpenAI CLI"
+ },
+ "training_regime": "instance_specific",
+ "builds_on": [
+  "ring100-transported-fields"
+ ]
+}

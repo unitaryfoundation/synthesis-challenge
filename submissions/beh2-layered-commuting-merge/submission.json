@@ -1,0 +1,36 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "molecular-evolution",
+ "task_ids": [
+  "molecular-evolution.beh2-stretched-10q-uncontrolled-t0.48-eps1e-3@0.18.0"
+ ],
+ "submission_id": "beh2-layered-commuting-merge",
+ "authors": [
+  "@CYBELYSIA"
+ ],
+ "method": {
+  "name": "Commuting phase merge for a stretched molecule",
+  "tags": [
+   "rotation-merging",
+   "peephole-optimization"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "size": 49648,
+  "sha256": "3db554d4fc4b688672d2dd59d88397c969dcc6d494117f0855b8e7c4fe42be12"
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6",
+  "agent_harness": "OpenAI CLI"
+ },
+ "training_regime": "instance_specific",
+ "builds_on": [
+  "beh2-stretched-10q-layered-pairs-group-exponentials"
+ ]
+}

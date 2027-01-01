@@ -125,7 +125,8 @@ def test_every_entry_is_on_the_path_it_was_picked_for(tree):
     for sid in ENTRIES:
         _, _, deps = board_memo.dependencies(tree / "submissions" / sid, sid, ctx)
         assert "whole" not in deps["verifier"], sid
-        runs[sid] = {f for f in board_memo.PATH_MODULES if isinstance(deps["verifier"][f], str)}
+        runs[sid] = {f for f in board_memo.PATH_MODULES
+                     if isinstance(deps["verifier"][f], str) or deps["verifier"][f][0] == "reachable"}
     assert runs == {EXACT: set(), EXACT_B: set(), FAMILY: set(), MIXED: {"verify/mixtures.py"},
                     BOUND: {"verify/certified.py", "verify/mixtures.py"}}
 
@@ -164,7 +165,14 @@ def test_a_change_to_a_tasks_caps_recomputes_only_its_entries(tree, tmp_path):
 def test_a_change_to_a_verifier_module_recomputes_the_entries_whose_path_runs_it(tree, tmp_path, rel, expected):
     cache = tmp_path / "memo"
     warm(tree, cache)
-    append(tree / rel)
+    if rel == "verify/frontier.py":
+        fp = tree / rel
+        fp.write_text(fp.read_text().replace('OBJECTIVES = ("t_count", "t_depth", "ancillas")',
+                                             'OBJECTIVES = ("t_count", "ancillas", "t_depth")', 1))
+    elif rel in ("verify/certified.py", "verify/mixtures.py"):
+        append(tree / rel, "\n_MEMO_SENTINEL = 1\n")
+    else:
+        append(tree / rel)
     assert build(tree, cache)[1] == expected
 
 
@@ -281,10 +289,13 @@ def test_suite_fields_a_receipt_reads_recompute_the_entries_that_read_them(tree,
 def test_the_environment_recomputes_every_entry(tree, tmp_path, monkeypatch):
     cache = tmp_path / "memo"
     warm(tree, cache)
+    # Dev-only lockfile changes do not invalidate verified receipts.
     append(tree / "uv.lock")
-    assert build(tree, cache)[1] == ALL
+    assert build(tree, cache)[1] == set()
     real = board_memo.environment
     monkeypatch.setattr(board_memo, "environment", lambda r, p: {**real(r, p), "numpy": "0.0.0"})
+    assert build(tree, cache)[1] == ALL
+    monkeypatch.setattr(board_memo, "environment", lambda r, p: {**real(r, p), "mpmath": "0.0.0"})
     assert build(tree, cache)[1] == ALL
     # A file added to memo_key_paths is in every key.
     monkeypatch.setattr(board_memo, "environment", real)
@@ -295,6 +306,34 @@ def test_the_environment_recomputes_every_entry(tree, tmp_path, monkeypatch):
     assert build(tree, cache)[1] == ALL
     extra.write_text("two\n")
     assert build(tree, cache)[1] == ALL
+
+
+def test_frontier_replay_edit_and_dead_certified_helper_keep_memo_valid(tree, tmp_path):
+    cache = tmp_path / "memo"
+    warm(tree, cache)
+    # Editing replay / adding an uncalled helper in frontier.py keeps every receipt valid.
+    append(tree / "verify" / "frontier.py", "\ndef _unused_rule_helper():\n    return 42\n")
+    assert build(tree, cache)[1] == set()
+    # Adding an uncalled helper at the end of certified.py keeps every receipt valid.
+    append(tree / "verify" / "certified.py", "\ndef _unused_certified_helper():\n    return 99\n")
+    assert build(tree, cache)[1] == set()
+    # Changing frontier.OBJECTIVES (which verify.py actually reads) invalidates every entry.
+    fp = tree / "verify" / "frontier.py"
+    src = fp.read_text()
+    old = 'OBJECTIVES = ("t_count", "t_depth", "ancillas")'
+    new = 'OBJECTIVES = ("t_count", "ancillas", "t_depth")'
+    assert old in src
+    fp.write_text(src.replace(old, new, 1))
+    assert build(tree, cache)[1] == ALL
+
+
+def test_the_names_verify_py_reads_from_frontier_are_in_always_sliced_modules():
+    tree = ast.parse((ROOT / "verify" / "verify.py").read_text())
+    used = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "frontier":
+            used.add(node.attr)
+    assert used <= set(board_memo.ALWAYS_SLICED_MODULES["verify/frontier.py"])
 
 
 def test_a_misplaced_or_stale_memo_file_is_never_served(tree, tmp_path):
@@ -344,7 +383,7 @@ def test_cold_recomputes_everything_and_prune_keeps_only_what_was_used(tree, tmp
     assert verified == ALL
     assert memo.prune() == 1
     assert len(list(cache.glob("*.json"))) == len(ENTRIES)
-    append(tree / "verify" / "certified.py")
+    append(tree / "verify" / "certified.py", "\n_MEMO_SENTINEL = 1\n")
     _, verified, memo = build(tree, cache)
     assert verified == {BOUND} and memo.prune() == 1
 
@@ -377,7 +416,7 @@ def test_a_reused_receipt_equals_a_fresh_one_after_changes_it_does_not_depend_on
         assert list(reused[sid]) == list(fresh) and reused[sid]["suite_version"] == "9.9.9"
 
     # A module the exact path does not run changes.
-    append(tree / "verify" / "certified.py")
+    append(tree / "verify" / "certified.py", "\n_MEMO_SENTINEL = 1\n")
     memo = board_memo.Memo(cache, tree, verify.load_suite(), site_data.memo_key_paths())
     assert memo.lookup(BOUND, tree / "submissions" / BOUND) is None
     reused = memo.lookup(EXACT, tree / "submissions" / EXACT)
@@ -558,3 +597,81 @@ def test_the_keys_the_memo_narrows_are_read_where_it_says():
         "heavy_task_ids": {"tasks"},                     # which CI step verifies an entry, never its receipt
         "verify_circuit": {"version"},
     }
+
+
+def test_adding_unused_method_tag_keeps_memo_keys(tree, tmp_path):
+    cache = tmp_path / "memo"
+    warm(tree, cache)
+    edit_suite(tree, lambda s: s["method_tags"].update({"unused-new-tag-for-test": "never used by existing entries"}))
+    _, verified, _ = build(tree, cache)
+    assert verified == set()
+
+
+
+def test_the_reachable_roots_are_every_name_a_verifier_file_reads():
+    """The roots of certified.py and mixtures.py are scanned from every verifier file, not only verify.py: the scan
+    finds the names read today, and gives up (the module then in every key whole) on a read it cannot follow."""
+    reads = {rel: board_memo.verifier_reads(rel) for rel in board_memo.REACHABLE_MODULES}
+    assert None not in reads.values(), "a verifier file reaches a path module in a way the scan cannot follow"
+    assert "rotation" in reads["verify/mixtures.py"]            # certified.py, for a mixture term's error
+    assert "_window_matrix" in reads["verify/certified.py"]     # local_blocks.py
+    for rel in VERIFIER_MODULES:
+        for node in ast.walk(ast.parse((ROOT / rel).read_text())):
+            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in (
+                    "certified", "mixtures") and f"verify/{node.value.id}.py" != rel:
+                assert node.attr in reads[f"verify/{node.value.id}.py"], (rel, node.attr)
+
+
+@pytest.mark.parametrize("line", ["import mixtures as mx\n", "from mixtures import *\n",
+                                  "def _f():\n    return getattr(mixtures, 'rotation')\n"])
+def test_a_read_the_scan_cannot_follow_puts_the_module_in_every_key_whole(tree, line):
+    append(tree / "verify" / "verify.py", "\n" + line)
+    assert board_memo.verifier_reads("verify/mixtures.py") is None
+    ctx = board_memo.Context(tree, verify.load_suite(), site_data.memo_key_paths())
+    assert "verify/mixtures.py" not in ctx.reachable_digests
+    _, _, deps = board_memo.dependencies(tree / "submissions" / BOUND, BOUND, ctx)
+    assert deps["verifier"]["verify/mixtures.py"] == ctx.vhashes["verify/mixtures.py"]
+
+
+BOUND_MIXED = "baseline-tfim-10x10-100q-suzuki4-certified-mixed"  # a formula with mixtures, checked by a bound
+
+
+def test_an_edit_to_mixtures_rotation_changes_the_key_of_a_mixed_bound_entry(tree):
+    shutil.copytree(ROOT / "submissions" / BOUND_MIXED, tree / "submissions" / BOUND_MIXED)
+
+    def keys():
+        ctx = board_memo.Context(tree, verify.load_suite(), site_data.memo_key_paths())
+        return {sid: board_memo.dependencies(tree / "submissions" / sid, sid, ctx)[0] for sid in (BOUND_MIXED, EXACT)}
+
+    before = keys()
+    path = tree / "verify" / "mixtures.py"
+    src = path.read_text()
+    old = "return complex(math.cos(c), -math.sin(c)), 0j, 0j, complex(math.cos(c), math.sin(c))"
+    assert old in src
+    path.write_text(src.replace(old, "return complex(math.cos(c), math.sin(c)), 0j, 0j, complex(math.cos(c), -math.sin(c))"))
+    after = keys()
+    assert after[BOUND_MIXED] != before[BOUND_MIXED]
+    assert after[EXACT] == before[EXACT]  # a path that never runs mixtures.py holds only its interface
+
+
+def test_the_bound_shards_verify_in_the_worker_pool_and_memoize_what_they_verify(tree, tmp_path, monkeypatch):
+    """site.yml's bound jobs run memoize_bound with jobs > 1: it must hand verify_submission_dir to the pool.
+
+    The pool is replaced by a serial stand-in, so no entry is verified for real, but the call is the one site.yml
+    makes. A call to a pool function that does not exist once broke every bound shard on main.
+    """
+    import worker_pool
+    other = "baseline-heisenberg-6x6-36q-bm4-certified"
+    shutil.copytree(ROOT / "submissions" / other, tree / "submissions" / other)
+    calls = []
+
+    def serial(fn, items, jobs, check=None):
+        calls.append((fn, [pathlib.Path(d).name for d in items], jobs))
+        return (fake_receipt(d) for d in items)
+
+    monkeypatch.setattr(worker_pool, "map_in_processes", serial)
+    cache = tmp_path / "memo"
+    done = site_data.memoize_bound(tree, cache_dir=cache, jobs=2)
+    assert sorted(done) == sorted([BOUND, other])
+    assert calls == [(verify.verify_submission_dir, sorted([BOUND, other]), 2)]
+    assert site_data.memoize_bound(tree, cache_dir=cache, jobs=2) == []  # the second run finds both in the memo

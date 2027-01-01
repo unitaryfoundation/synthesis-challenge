@@ -1583,7 +1583,9 @@ def read_entry_circuit(path, raw_env: bytes, *, allow_upstream: bool = False):
                 "given by hash must include artifact.url pointing to a GitHub release asset (issue #484)")
     release = blobs.default_release(SUITE_DIR / "blobs.json")
     try:
-        entry, upstream = blobs.artifact_pin(art, release, max_uncompressed=MAX_RECIPE_BYTES)
+        entry, upstream = blobs.artifact_pin(
+            art, release, max_uncompressed=MAX_RECIPE_BYTES, min_uncompressed=blobs.MIN_CONTRIBUTOR_BLOB_BYTES,
+        )
     except ValueError as e:
         return str(e)
     try:

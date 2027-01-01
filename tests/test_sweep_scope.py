@@ -126,9 +126,11 @@ def test_the_workflow_runs_the_sweep_on_the_steps_answer():
     assert "    if: needs.scope.outputs.sweep == 'true'\n" in sweep_job
     tests_job = WORKFLOW.split("\n  tests:\n", 1)[1].split("\n  checks:\n", 1)[0]
     assert "SWEEP_NEEDED: ${{ needs.scope.outputs.sweep }}" in tests_job
-    assert 'case "$DATA_ONLY/$SWEEP_NEEDED" in' in tests_job
-    assert "false/false) unit=success sweep=skipped ;;" in tests_job
-    assert "false/true) unit=success sweep=success ;;" in tests_job
+    assert "METADATA_ONLY: ${{ needs.scope.outputs.metadata_only }}" in tests_job
+    assert 'case "$DATA_ONLY/$METADATA_ONLY/$SWEEP_NEEDED" in' in tests_job
+    assert "false/true/false) metadata=success unit=skipped sweep=skipped ;;" in tests_job
+    assert "false/false/false) metadata=skipped unit=success sweep=skipped ;;" in tests_job
+    assert "false/false/true) metadata=skipped unit=success sweep=success ;;" in tests_job
 
 
 def test_the_memo_key_and_memo_key_paths_name_the_same_files(tmp_path, monkeypatch):
@@ -154,8 +156,8 @@ def test_the_memo_key_and_memo_key_paths_name_the_same_files(tmp_path, monkeypat
     assert {"uv.lock", "pyproject.toml", ".python-version"} <= set(paths)
     ctx = board_memo.Context(ROOT, verify.load_suite(), paths)
     menv = ctx.environment
-    assert set(menv) == {"inputs_sha256", "python", "machine", "numpy", "scipy"}
-    others = [p for p in paths if p not in verify.VERIFIER_FILES]
+    assert set(menv) == {"inputs_sha256", "python", "machine", "numpy", "scipy", "mpmath"}
+    others = [p for p in paths if p not in verify.VERIFIER_FILES and p not in board_memo.ENV_EXCLUDED_FILES]
     assert list(menv["inputs_sha256"]) == others
     assert all(menv["inputs_sha256"][p] == verify.sha256_file(ROOT / p) for p in others)
     # The key itself: the entry's files, the verifier files and that environment, nothing else. An entry the key

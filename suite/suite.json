@@ -1547,7 +1547,14 @@
   "pauli-lcu": "A linear combination of Pauli strings: PREPARE over the coefficients, SELECT over the strings.",
   "double-factorization": "The two-body term written as a sum of squares of one-body operators, each rotated to its own orbital basis (von Burg et al., arXiv:2007.14460).",
   "electron-number-shift": "A declared f(N) or O (N - N0), such as BLISS (arXiv:2412.01338), that vanishes or is a constant on the task's electron number.",
-  "qrom-lookup": "Data loaded by unary iteration or select-swap lookups (Babbush et al., arXiv:1805.03662; Low, Kliuchnikov and Schaeffer, arXiv:1812.00954)."
+  "qrom-lookup": "Data loaded by unary iteration or select-swap lookups (Babbush et al., arXiv:1805.03662; Low, Kliuchnikov and Schaeffer, arXiv:1812.00954).",
+  "polynomial-approximation": "Piecewise polynomial or minimax approximation evaluated by arithmetic, with or without table seeding.",
+  "shift-and-add": "Digit-recurrence, CORDIC-like or shift-and-add evaluation without general multipliers.",
+  "parallel-prefix": "Parallel-prefix, carry-lookahead, Brent-Kung or Kogge-Stone style carry computation networks.",
+  "carry-save": "Carry-save, compressor-tree or signed-digit row reduction before a final carry propagate.",
+  "modular-arithmetic": "Modular reduction, pseudo-Mersenne folding, Montgomery or Barrett reduction, or modular add/multiply structure.",
+  "lookup-compression": "Boolean/prefix compression, shared-prefix or dyadic merging, table factorization or address symmetry reduction beyond plain unary-iteration select-swap.",
+  "tensor-hypercontraction": "Tensor hypercontraction (THC) factorization of two-body Hamiltonians used in block encoding."
  },
  "method_tags_status": "tags are filters, never ranked; a submission's method.tags must come from this list",
  "families": [

@@ -1,0 +1,37 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "lattice-evolution",
+ "task_ids": [
+  "lattice-evolution.heisenberg-chain-100q-t0.4-eps1e-3@0.18.0"
+ ],
+ "submission_id": "heisenberg100-six-step-bond-blocks",
+ "authors": [
+  "@CYBELYSIA"
+ ],
+ "method": {
+  "name": "Six steps with local Heisenberg exchange blocks",
+  "tags": [
+   "higher-order-product",
+   "commuting-groups",
+   "error-budget-allocation"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "size": 159960,
+  "sha256": "eac683d2b43a4897dde9f39409cbc91a41da183b3ce1e2445c6a74ce9eedc867"
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6",
+  "agent_harness": "OpenAI CLI"
+ },
+ "training_regime": "instance_specific",
+ "builds_on": [
+  "heisenberg-chain-100q-bm4-local-blocks"
+ ]
+}

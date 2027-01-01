@@ -34,6 +34,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       data_only: ${{ steps.scope.outputs.data_only }}
+      metadata_only: ${{ steps.scope.outputs.metadata_only }}
       trusted_changed: ${{ steps.scope.outputs.trusted_changed }}
       slow_baselines: ${{ steps.scope.outputs.slow_baselines }}
       sweep: ${{ steps.sweep.outputs.sweep }}
@@ -55,6 +56,7 @@ jobs:
             pull_request) base_rev="origin/$BASE" ;;
             *)
               echo "data_only=false" >> "$GITHUB_OUTPUT"
+              echo "metadata_only=false" >> "$GITHUB_OUTPUT"
               echo "trusted_changed=false" >> "$GITHUB_OUTPUT"
               echo "slow_baselines=true" >> "$GITHUB_OUTPUT"
               exit 0 ;;
@@ -62,12 +64,24 @@ jobs:
           files=$(git diff --name-only --no-renames "$base_rev"...HEAD)
           if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -qvE '^(submissions/|notes/[a-z0-9][a-z0-9-]*\.md$|fieldnotes/[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9][a-z0-9-]*\.md$)'; then
             echo "data_only=true" >> "$GITHUB_OUTPUT"
+            echo "metadata_only=false" >> "$GITHUB_OUTPUT"
             echo "trusted_changed=false" >> "$GITHUB_OUTPUT"
             echo "slow_baselines=false" >> "$GITHUB_OUTPUT"
             echo "Data-only PR (submissions, entry notes, or dated fieldnotes): skipping Python self-tests (verified by the trusted checks job)." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           echo "data_only=false" >> "$GITHUB_OUTPUT"
+          metadata=$(python3 verify/check_submission_scope.py --metadata-only --root . --base "$base_rev")
+          case "$metadata" in
+            true|false) echo "metadata_only=$metadata" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::could not classify metadata-only paths: $metadata"; exit 1 ;;
+          esac
+          if [ "$metadata" = "true" ]; then
+            echo "trusted_changed=false" >> "$GITHUB_OUTPUT"
+            echo "slow_baselines=false" >> "$GITHUB_OUTPUT"
+            echo "Metadata-only PR (site/confirmed_tags.json or site/baseline_provenance.json + manifest): running targeted metadata tests instead of unit shards." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           if printf '%s\n' "$files" | grep -qE '^(baselines/|verify/|suite/|tests/test_verifier\.py$|tests/test_family_baselines\.py$|conftest\.py$)'; then
             echo "slow_baselines=true" >> "$GITHUB_OUTPUT"
           else
@@ -114,10 +128,29 @@ jobs:
           echo "sweep_matrix=$(python3 verify/shards.py --mode sweep --jobs 4 --target-seconds 360 --min-shards 3 --max-shards 12)" >> "$GITHUB_OUTPUT"
           echo "heavy_matrix=$(python3 verify/shards.py --mode heavy --jobs 1 --min-shards 2 --max-shards 6)" >> "$GITHUB_OUTPUT"
 
+  metadata:
+    needs: scope
+    if: needs.scope.outputs.metadata_only == 'true'
+    name: metadata tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - run: uv sync --frozen
+      - name: validator integrity
+        run: uv run --frozen python verify/check_validator_integrity.py
+      - name: targeted metadata tests
+        run: uv run --frozen pytest tests/test_site_credits.py tests/test_baseline_provenance.py -q
+
   # Runners split dynamically by verify/shards.py from measured durations and entry counts.
   unit:
     needs: scope
-    if: needs.scope.outputs.data_only == 'false'
+    if: needs.scope.outputs.data_only == 'false' && needs.scope.outputs.metadata_only == 'false'
     name: unit ${{ matrix.shard }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -254,7 +287,7 @@ jobs:
   # The required check. always(): GitHub counts a skipped required job as passed,
   # so this one must run, and fail, when a job it needs failed or never ran.
   tests:
-    needs: [scope, unit, sweep, heavy, site-smoke]
+    needs: [scope, metadata, unit, sweep, heavy, site-smoke]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -263,17 +296,20 @@ jobs:
         env:
           SCOPE: ${{ needs.scope.result }}
           DATA_ONLY: ${{ needs.scope.outputs.data_only }}
+          METADATA_ONLY: ${{ needs.scope.outputs.metadata_only }}
           SWEEP_NEEDED: ${{ needs.scope.outputs.sweep }}
+          METADATA: ${{ needs.metadata.result }}
           UNIT: ${{ needs.unit.result }}
           SWEEP: ${{ needs.sweep.result }}
           HEAVY: ${{ needs.heavy.result }}
           SITE_SMOKE: ${{ needs.site-smoke.result }}
         run: |
-          case "$DATA_ONLY/$SWEEP_NEEDED" in
-            true/false) unit=skipped sweep=skipped ;;
-            false/false) unit=success sweep=skipped ;;
-            false/true) unit=success sweep=success ;;
-            *) unit=unknown sweep=unknown ;;
+          case "$DATA_ONLY/$METADATA_ONLY/$SWEEP_NEEDED" in
+            true/false/false) metadata=skipped unit=skipped sweep=skipped ;;
+            false/true/false) metadata=success unit=skipped sweep=skipped ;;
+            false/false/false) metadata=skipped unit=success sweep=skipped ;;
+            false/false/true) metadata=skipped unit=success sweep=success ;;
+            *) metadata=unknown unit=unknown sweep=unknown ;;
           esac
           rc=0
           expect() {
@@ -284,6 +320,7 @@ jobs:
             fi
           }
           expect scope "$SCOPE" success
+          expect metadata "$METADATA" "$metadata"
           expect unit "$UNIT" "$unit"
           expect sweep "$SWEEP" "$sweep"
           expect heavy "$HEAVY" "$sweep"

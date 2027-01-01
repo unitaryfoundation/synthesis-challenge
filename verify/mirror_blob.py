@@ -8,7 +8,11 @@ If an asset with the same name already exists on the release, it is verified aga
 
 Stdlib only (plus `gh` for reading PR envelopes and uploading release assets).
 
-    python3 verify/mirror_blob.py --pr-number N [--repo OWNER/NAME] [--dry-run]
+    python3 verify/mirror_blob.py --pr-number N [--repo OWNER/NAME] [--rerun-failed-checks] [--dry-run]
+
+With `--rerun-failed-checks`, it then re-runs the failed jobs of the pull request's newest failed pr-checks run,
+so the checks see the mirror without a second manual step (issue #643). Uploading an asset triggers no
+`pull_request` event, and failed jobs never re-run by themselves.
 """
 
 import argparse
@@ -103,23 +107,60 @@ def mirror_entry(entry, upstream, repo, *, dry_run=False):
         return True
 
 
+def should_rerun_pr_checks(pr_head_sha, run_head_sha, on_release):
+    """True only when this PR's blobs are on the release now and the failed run still tests the PR's head.
+
+    `on_release` counts the PR's unpinned blob artifacts that were mirrored now or found mirrored already: a
+    maintainer dispatching again for a PR mirrored earlier still gets its stale failed checks re-run.
+    """
+    return bool(on_release > 0 and pr_head_sha and run_head_sha and pr_head_sha == run_head_sha)
+
+
+def latest_failed_pr_checks_run(repo, head_sha):
+    """(run id, head SHA) of the newest failed pull_request run of pr-checks.yml at `head_sha`, or None."""
+    out = _run(["gh", "api", f"repos/{repo}/actions/workflows/pr-checks.yml/runs?event=pull_request"
+                f"&head_sha={head_sha}&per_page=20"])
+    runs = [r for r in json.loads(out).get("workflow_runs") or []
+            if isinstance(r, dict) and r.get("conclusion") == "failure" and r.get("head_sha") == head_sha
+            and isinstance(r.get("id"), int)]
+    if not runs:
+        return None
+    newest = max(runs, key=lambda r: (r.get("run_number") or 0, r.get("run_attempt") or 0))
+    return newest["id"], newest["head_sha"]
+
+
+def rerun_failed_jobs(repo, run_id, *, dry_run=False):
+    """Request GitHub Actions to re-run failed jobs of workflow run `run_id`."""
+    if dry_run:
+        print(f"dry-run: would rerun failed jobs of {repo} run {run_id}")
+        return
+    _run(["gh", "api", "-X", "POST", f"repos/{repo}/actions/runs/{run_id}/rerun-failed-jobs"])
+    print(f"ok    triggered rerun-failed-jobs for run {run_id}")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--pr-number", type=int, required=True)
     ap.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY"))
+    ap.add_argument("--rerun-failed-checks", action="store_true",
+                    help="once the PR's blobs are on the release, re-run the failed jobs of its newest failed "
+                         "pr-checks run, if that run tested the PR's current head")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args(argv)
     if not args.repo:
         print("error: --repo or GITHUB_REPOSITORY is required", file=sys.stderr)
         return 2
 
+    # An artifact names its release with its own `tag` (verify/blobs.py); the verifier looks for the mirror there,
+    # so this script uploads there too and never picks another release for it.
     release = blobs.default_release()
     pinned = blobs.load_pins()
     found = pr_blob_envelopes(args.repo, args.pr_number)
     if not found:
         print(f"no added submission.json files in PR #{args.pr_number}")
         return 0
-    mirrored = 0
+    mirrored = on_release = 0
+    pr_head_sha = found[0][1]
     for path, head_sha in found:
         raw = fetch_pr_envelope(args.repo, path, head_sha)
         art = layout.blob_artifact(raw)
@@ -129,14 +170,21 @@ def main(argv=None):
             print(f"skip  {path}: already pinned in suite/blobs.json")
             continue
         try:
-            entry, upstream = blobs.artifact_pin(art, release)
+            entry, upstream = blobs.artifact_pin(art, release, min_uncompressed=blobs.MIN_CONTRIBUTOR_BLOB_BYTES)
             if mirror_entry(entry, upstream, args.repo, dry_run=args.dry_run):
                 mirrored += 1
+            on_release += 1
         except (blobs.BlobError, ValueError, subprocess.CalledProcessError) as e:
             detail = getattr(e, "stderr", None) or str(e)
             print(f"FAIL  {path}: {detail.strip()}", file=sys.stderr)
             return 1
     print(f"done: {mirrored} artifact(s) mirrored for PR #{args.pr_number}")
+    if args.rerun_failed_checks:
+        run = latest_failed_pr_checks_run(args.repo, pr_head_sha)
+        if run and should_rerun_pr_checks(pr_head_sha, run[1], on_release):
+            rerun_failed_jobs(args.repo, run[0], dry_run=args.dry_run)
+        else:
+            print(f"skip  rerun: {'no failed pr-checks run at ' + pr_head_sha[:12] if not run else 'no blob on the release'}")
     return 0
 
 

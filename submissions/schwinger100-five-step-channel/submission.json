@@ -1,0 +1,38 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "lattice-evolution",
+ "task_ids": [
+  "lattice-evolution.schwinger-truncated-100q-t0.38-eps1e-3-mixed@0.18.0"
+ ],
+ "submission_id": "schwinger100-five-step-channel",
+ "authors": [
+  "@CYBELYSIA"
+ ],
+ "method": {
+  "name": "Five-step mixed Schwinger evolution",
+  "tags": [
+   "higher-order-product",
+   "commuting-groups",
+   "mixed-unitary",
+   "error-budget-allocation"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "size": 1948445,
+  "sha256": "515f039dbf7931cce7ae4b2bbe0bc5afd4334b4381a1ffd825faddf2ed78e8a8"
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6",
+  "agent_harness": "OpenAI CLI"
+ },
+ "training_regime": "instance_specific",
+ "builds_on": [
+  "baseline-schwinger-truncated-100q-bm4-certified-mixed"
+ ]
+}

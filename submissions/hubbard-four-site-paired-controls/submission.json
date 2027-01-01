@@ -1,0 +1,37 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "lattice-evolution",
+ "task_ids": [
+  "lattice-evolution.hubbard-1x4-8q-controlled-t0.28-eps1e-3@0.18.0"
+ ],
+ "submission_id": "hubbard-four-site-paired-controls",
+ "authors": [
+  "@CYBELYSIA"
+ ],
+ "method": {
+  "name": "Concurrent controls for paired hopping rotations",
+  "tags": [
+   "commuting-groups",
+   "phase-gadget-optimization",
+   "unitary-synthesis"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "size": 10929,
+  "sha256": "7fd4c93b27304b11891a4a8fe33e13c1fe75178589a35bf8f2766304f70ca652"
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6",
+  "agent_harness": "OpenAI CLI"
+ },
+ "training_regime": "instance_specific",
+ "builds_on": [
+  "hubbard-1x4-8q-dst-splitting-mitm"
+ ]
+}

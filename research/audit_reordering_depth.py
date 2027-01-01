@@ -129,7 +129,7 @@ def _load_board_from_repo(cache_dir: pathlib.Path | None = None) -> dict:
     if str(ROOT / "site") not in sys.path:
         sys.path.insert(0, str(ROOT / "site"))
     import site_data  # noqa: E402
-    return site_data.build_board(cache_dir=cache_dir)
+    return site_data.load_board(cache_dir=cache_dir)
 
 
 def main(argv: list[str] | None = None) -> int:

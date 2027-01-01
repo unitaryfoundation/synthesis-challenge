@@ -51,3 +51,27 @@ def test_pr_template_covers_all_artifact_kinds():
     tpl = (ROOT / ".github" / "pull_request_template.md").read_text(encoding="utf-8")
     for token in ("circuit.txt", "synthesis-formula", "block-encoding", "circuit.<member>.txt", "synthesis-arithmetic", "blob"):
         assert token in tpl, f"PR template missing artifact kind {token!r}"
+
+
+def test_measurement_rules_state_arithmetic_exception():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    faq = (ROOT / "FAQ.md").read_text(encoding="utf-8")
+    assert "Measurement, feed-forward and catalysis are outside the gate set." not in readme
+    assert "The board forbids measurement and feed-forward" not in faq
+    assert "arithmetic" in readme and "AND_UNC" in readme
+    assert "ANDDG" in faq and "AND_UNC" in faq and "and_gadgets" in faq
+
+
+def test_arith_task_page_explains_measurement_and_costing():
+    import sys
+    sys.path.insert(0, str(ROOT / "site"))
+    import site_pages
+
+    suite = json.loads((ROOT / "suite" / "suite.json").read_text(encoding="utf-8"))
+    tid = next(t["id"] for t in suite["tasks"] if t.get("track") == "arithmetic")
+    task = json.loads((ROOT / "suite" / "tasks" / f"{tid}.json").read_text(encoding="utf-8"))
+    board = {"suite": suite, "tasks": {tid: {"task": task, "baselines": [], "submissions": []}}}
+    html = site_pages.arith_task_page(board, tid)
+    for token in ("measurement", "AND_UNC", "and_count", "and_depth"):
+        assert token in html, f"arith_task_page missing {token!r}"
+

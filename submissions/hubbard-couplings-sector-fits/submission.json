@@ -1,0 +1,64 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "lattice-evolution",
+ "family_id": "lattice-evolution.hubbard-chain-couplings-t0.97-eps1e-3",
+ "task_ids": [
+  "lattice-evolution.hubbard-chain-4q-u2-t0.97-eps1e-3@0.18.0",
+  "lattice-evolution.hubbard-chain-4q-u4-t0.97-eps1e-3@0.18.0",
+  "lattice-evolution.hubbard-chain-4q-u6-t0.97-eps1e-3@0.18.0",
+  "lattice-evolution.hubbard-chain-6q-u2-t0.97-eps1e-3@0.18.0",
+  "lattice-evolution.hubbard-chain-6q-u4-t0.97-eps1e-3@0.18.0",
+  "lattice-evolution.hubbard-chain-6q-u6-t0.97-eps1e-3@0.18.0",
+  "lattice-evolution.hubbard-chain-8q-u2-t0.97-eps1e-3@0.18.0",
+  "lattice-evolution.hubbard-chain-8q-u4-t0.97-eps1e-3@0.18.0",
+  "lattice-evolution.hubbard-chain-8q-u6-t0.97-eps1e-3@0.18.0",
+  "lattice-evolution.hubbard-chain-10q-u2-t0.97-eps1e-3@0.18.0",
+  "lattice-evolution.hubbard-chain-10q-u4-t0.97-eps1e-3@0.18.0",
+  "lattice-evolution.hubbard-chain-10q-u6-t0.97-eps1e-3@0.18.0"
+ ],
+ "submission_id": "hubbard-couplings-sector-fits",
+ "authors": [
+  "@CYBELYSIA"
+ ],
+ "method": {
+  "name": "Sector-fitted hopping for three interaction strengths",
+  "tags": [
+   "higher-order-product",
+   "symmetry-reduction",
+   "commuting-groups",
+   "search"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit-family",
+  "path": ".",
+  "sha256": "2af9a7a6a1efab4ab1f542a6acfd20da5144706dff4f8afe993b386851954251",
+  "files": {
+   "circuit.10q-u2.txt": "1a30666209199cb38c9c0bdbeaec120b2ed8de3f7e6629003fce8b11c0d53202",
+   "circuit.10q-u4.txt": "958d97c4dcf546d6141a9716cb53e16efb12f33a64a62e8c2d221866f937209c",
+   "circuit.10q-u6.txt": "834990632d5fa2dee02ac1ac4ca27c5890ce7f9866e5104618dca38c476bef96",
+   "circuit.4q-u2.txt": "cb7863e2985df39277e02b211c4a29c25818ffa8307e0dbc4a403a90b4e9aec2",
+   "circuit.4q-u4.txt": "2d2bf30dd588f4635c938aa898234e274179e45de82291abe199c3c859324d33",
+   "circuit.4q-u6.txt": "ca3e604fb132e88e64fae6305c49e5e288ebd2f76dcb2ccf853872d43248d0ef",
+   "circuit.6q-u2.txt": "a92136d16aa91fa460f920b49f84f761d72c3f2551fa100beb23d61f8eeb3ffd",
+   "circuit.6q-u4.txt": "4a6b8ac83cdcfac3802b4a24fd23349b769fb320efea5a6d3c3cf502a621542f",
+   "circuit.6q-u6.txt": "1a1b9a3480bde837cae75353a92a6ecd6dbe75627ca98e453186916ccfd2ce7c",
+   "circuit.8q-u2.txt": "a9ba7fbfd43a9d1314915788a1c30f7e47e57c34445598e03e2c6064899d1d1f",
+   "circuit.8q-u4.txt": "850e10c3be7c166f2ed3b04a9165ea99038051d2617b45d7cc61893234526170",
+   "circuit.8q-u6.txt": "651e95929efbe9b9a0c7d55c3ecbd58273d3a92c466ab481ba5503a7db3cc4c9"
+  }
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6",
+  "agent_harness": "OpenAI CLI"
+ },
+ "training_regime": "instance_specific",
+ "builds_on": [
+  "baseline-hubbard-chain-couplings-bm4-even-odd-hopping-parallel",
+  "hubbard-chain-family-fitted-splitting"
+ ]
+}

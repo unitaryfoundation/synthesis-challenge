@@ -1,0 +1,40 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "lattice-evolution",
+ "task_ids": [
+  "lattice-evolution.hubbard-10x5-100q-t0.97-eps1e-3-mixed@0.18.0"
+ ],
+ "submission_id": "hubbard-rectangle100-tuned-single-channel",
+ "authors": [
+  "@CYBELYSIA"
+ ],
+ "method": {
+  "name": "Hubbard rectangle as a single channel",
+  "tags": [
+   "higher-order-product",
+   "commuting-groups",
+   "symmetry-reduction",
+   "hamming-weight-phasing",
+   "error-budget-allocation",
+   "search"
+  ]
+ },
+ "artifact": {
+  "path": "circuit.txt",
+  "kind": "synthesis-circuit",
+  "sha256": "68dc5f5adedaf31976ddb56feece6ffc73e5e4236c7cd88a641f11d243557ce2",
+  "size": 660175
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6",
+  "agent_harness": "OpenAI CLI"
+ },
+ "training_regime": "instance_specific",
+ "builds_on": [
+  "hubbard-10x5-100q-tuned-layers"
+ ]
+}

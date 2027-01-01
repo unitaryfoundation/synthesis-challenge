@@ -22,7 +22,7 @@ def test_block_encoding_fewer_logical_qubits_can_witness_cost_win():
         "baseline": False,
         "resources": {"alpha_x_t": 1242.08, "t_depth": 30, "logical_qubits": 74},
     }
-    levels, _ = frontier.replay([base], [cand], bar="0.05")
+    levels, _ = frontier.replay([base], [cand], bar="0.05", rule="current_board_5_be_budget")
     res = levels["h4-chain-pauli-orbits"]
     assert res["level"] == "significant_record"
     assert res["significance_witness"] == base["submission_id"]

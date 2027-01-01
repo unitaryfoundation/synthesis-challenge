@@ -11,6 +11,7 @@ Only the verifier's receipt (cli/synth.py new ... --dry-run on the gates written
 Methods. On an uncontrolled task:
 - `ncf-rzaxis`: research/kit/ncf.py, each merged unitary as an axis word and a gridsynth rotation;
 - `ncf-trasyn`: the same with Trasyn (arXiv:2503.15843), the paper's synthesiser, if it is importable;
+- `ncf-quicksynth`: the same with QuickSynth (https://github.com/ParityQC/quicksynth) on Clifford+T, if it is importable;
 - `per-term`: one gridsynth word per Pauli rotation in task-file order, the paper's gridsynth baseline;
 - `kit-groups`: the kit's diagonalised commuting groups, for reference.
 On a controlled task:
@@ -64,6 +65,11 @@ ROWS = [
     (HUBBARD_1X4, "kit-controlled", "S2", 8, 1.3239003678587493e-05),
     (HUBBARD_1X4, "halving", "O4", 1, 5.509619725490644e-05),
     (HUBBARD_1X4, "halving", "S4", 1, 5.790193987904957e-05),
+    # fieldnotes/2027-01-01-ncf-with-quicksynth.md; these need QuickSynth, so they come last.
+    (HUBBARD_2X2, "ncf-quicksynth", "S2", 7, 1.0080661131042976e-05),
+    (HUBBARD_2X2, "ncf-quicksynth", "S2", 8, 9.826895219653142e-06),
+    (HEISENBERG, "ncf-quicksynth", "S2", 6, 7.799802178729649e-06),
+    (HEISENBERG, "ncf-quicksynth", "S2", 7, 1.2345214418306374e-05),
 ]
 
 
@@ -99,12 +105,33 @@ def trasyn_fuse(budgets=((13, 13, 13), (13, 13, 13, 13)), samples=2000):
     return make
 
 
+def quicksynth_fuse():
+    """QuickSynth on Clifford+T: one word per merged unitary, its distance checked here as well."""
+    import quicksynth
+
+    letters = {"t": ("Tdg",), "s": ("Sdg",), "T": ("T",), "S": ("S",), "H": ("H",), "X": ("X",), "Y": ("Y",), "Z": ("Z",)}
+    solver = quicksynth.QuickSynth(gateset="clifford_t")
+    cache = {}
+
+    def make(U, precision):
+        key = (tuple(round(v, 12) for v in U.ravel().view(float)), precision)
+        if key not in cache:
+            word = tuple(g for c in solver.synthesise(U, precision).gates for g in letters[c])
+            err = ncf.distance(U, ncf.word_matrix(word))
+            if err > precision * (1 + 1e-6):
+                raise ValueError(f"QuickSynth's word is {err!r} from its target, above {precision!r}")
+            cache[key] = word
+        return cache[key]
+    return make
+
+
 def build(task, method, steps, precision, synth=None, formula=FORMULA):
     synth = synth or (EXACT if precision is None else rotations.GridSynth())
     fuse = ncf.exact if precision is None else None
-    if method in ("ncf-rzaxis", "ncf-trasyn"):
+    if method in ("ncf-rzaxis", "ncf-trasyn", "ncf-quicksynth"):
         if fuse is None:
-            fuse = ncf.rz_axis(synth) if method == "ncf-rzaxis" else trasyn_fuse()
+            fuse = {"ncf-rzaxis": lambda: ncf.rz_axis(synth), "ncf-trasyn": trasyn_fuse,
+                    "ncf-quicksynth": quicksynth_fuse}[method]()
         return ncf.circuit(task, fuse, synth, formula=formula, steps=steps, precision=precision)
     if method == "per-term":
         return ncf.circuit(task, ncf.exact, synth, formula=formula, steps=steps, precision=precision,

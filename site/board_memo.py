@@ -21,7 +21,8 @@ path (`dependencies`):
     hash and the data file of each of its tasks (verify/blobs.py);
   - verify/certified.py and verify/mixtures.py (PATH_MODULES), on a path that never runs them: only the names the
     other paths read from them. certified.py runs for a task checked by a bound and for a formula file; mixtures.py
-    for those, for a task with mixtures and for a circuit file with a "{" in it.
+    for those, for a task with mixtures and for a circuit file with a "{" in it. On a path that runs one, the
+    top-level code reachable from every name any other verifier file reads from it (`verifier_reads`).
 
 An entry that cannot be read that far (an unreadable envelope, an unknown family, a circuit without its task
 line) depends on every verifier file whole, as every entry did before.
@@ -54,15 +55,18 @@ import envelope_schema  # noqa: E402
 import layout  # noqa: E402
 import verify  # noqa: E402
 
-# 5: every receipt computed with one BLAS thread (verify/blas_threads.py, issue #429). A format-4 file was computed
-# with a thread per core in the main process and is never served again, so the first build after the change is cold.
-MEMO_FORMAT = 5
+# 6: frontier.py sliced to names verify.py reads, certified.py/mixtures.py hashed by reachable top-level AST on
+# formula paths, and runtime environment hashes Python/numpy/scipy/mpmath instead of whole uv.lock/pyproject.toml.
+MEMO_FORMAT = 6
 SUITE_FILE = "suite/suite.json"
 MANIFEST_FILE = "suite/tasks/MANIFEST.json"
 PINS_FILE = "schemas/PINS.json"
 BLOBS_FILE = "suite/blobs.json"
 SCHEMA_NAME = "submission.schema.json"
 RUNTIME = ("python", "machine", "numpy", "scipy")
+# Lockfile remains in memo_key_paths() so sweep_scope.py still triggers CI sweep/heavy checks,
+# but is excluded from receipt memo keys so dev-only dependency bumps do not invalidate verified receipts.
+ENV_EXCLUDED_FILES = frozenset({"uv.lock"})
 
 # A verifier module that only some paths run, with every name verify.py reads from it on the others: certified.py
 # is read on every path for its magic line, the kind of a parsed formula and the class of one, mixtures.py for the
@@ -71,6 +75,14 @@ PATH_MODULES = {
     "verify/certified.py": ("MAGIC", "MAGICS", "KIND", "Formula"),
     "verify/mixtures.py": ("Mixture",),
 }
+# Names verify/verify.py reads from modules that are always imported but whose other code (e.g. frontier.replay)
+# never runs inside verification.
+ALWAYS_SLICED_MODULES = {
+    "verify/frontier.py": ("OBJECTIVES", "AXES", "ARITHMETIC_AXES", "BLOCK_AXES", "AXIS_NAME", "objectives"),
+}
+# Modules held, on a path that runs them, by the top-level code reachable from the names the other verifier files
+# read from them (`verifier_reads`), so an edit to a helper nothing calls keeps every key.
+REACHABLE_MODULES = ("verify/certified.py", "verify/mixtures.py")
 
 # Top-level keys of suite.json that no verifier module reads: they describe the suite to people and to the board.
 # A key not listed here, a new one included, is in every key whole.
@@ -96,18 +108,132 @@ def _digest(obj) -> str:
     return _sha(json.dumps(obj, sort_keys=True).encode("utf-8"))
 
 
+def reachable_source_digest(source: str, roots) -> str | None:
+    """SHA-256 of the AST of top-level statements and definitions reachable from `roots`.
+
+    Uncalled top-level helper functions/classes are excluded so adding or editing dead helpers does not bust
+    receipt memos. Returns None on SyntaxError so callers fall back to the whole-file hash.
+    """
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return None
+    defs = {}
+    always = []
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            defs.setdefault(node.name, []).append(node)
+        else:
+            always.append(node)
+    root_set = set(roots)
+    reachable_nodes = list(always)
+    seen_defs = set()
+    queue = [name for name in root_set if name in defs]
+    for node in always:
+        for sub in ast.walk(node):
+            if isinstance(sub, ast.Name) and sub.id in defs:
+                queue.append(sub.id)
+    while queue:
+        name = queue.pop()
+        if name in seen_defs:
+            continue
+        seen_defs.add(name)
+        for dnode in defs.get(name, ()):
+            reachable_nodes.append(dnode)
+            for sub in ast.walk(dnode):
+                if isinstance(sub, ast.Name) and sub.id in defs and sub.id not in seen_defs:
+                    queue.append(sub.id)
+    # Preserve source order for determinism.
+    reachable_ids = {id(n) for n in reachable_nodes}
+    ordered = [ast.dump(n, include_attributes=False) for n in tree.body if id(n) in reachable_ids]
+    return _digest(ordered)
+
+
+def _named_ast_digest(source: str, names) -> str | None:
+    """SHA-256 of the AST of top-level assignments and defs whose names are reachable from `names`."""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return None
+    by_name = {}
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            by_name.setdefault(node.name, []).append(node)
+        elif isinstance(node, ast.Assign):
+            for t in node.targets:
+                if isinstance(t, ast.Name):
+                    by_name.setdefault(t.id, []).append(node)
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            by_name.setdefault(node.target.id, []).append(node)
+    seen = set()
+    queue = [n for n in names if n in by_name]
+    picked_ids = set()
+    while queue:
+        name = queue.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        for node in by_name.get(name, ()):
+            picked_ids.add(id(node))
+            for sub in ast.walk(node):
+                if isinstance(sub, ast.Name) and sub.id in by_name and sub.id not in seen:
+                    queue.append(sub.id)
+    ordered = [ast.dump(n, include_attributes=False) for n in tree.body if id(n) in picked_ids]
+    return _digest(ordered)
+
+
+def verifier_reads(rel, root=None):
+    """The names the other verifier files read from the module `rel`, or None when the scan cannot tell.
+
+    A read is `<module>.<name>` or `from <module> import <name>`, in any verifier file but the module itself (its own
+    calls are followed by `reachable_source_digest`). The scan gives up, and the module is then in every key whole,
+    when a verifier file does not parse, imports the module under another name or with `*`, or uses the module
+    object other than to read a name from it (passed to getattr, bound to another name, ...).
+    """
+    root = pathlib.Path(root or verify.ROOT)
+    stem = pathlib.Path(rel).stem
+    reads = set()
+    for other in verify.VERIFIER_FILES:
+        if other == rel or not other.endswith(".py"):
+            continue
+        try:
+            tree = ast.parse((root / other).read_text(encoding="utf-8"))
+        except (OSError, SyntaxError, ValueError):
+            return None
+        attr_values = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == stem:
+                attr_values.add(id(node.value))
+                reads.add(node.attr)
+            elif isinstance(node, ast.Import):
+                if any(a.name == stem and a.asname not in (None, stem) for a in node.names):
+                    return None
+            elif isinstance(node, ast.ImportFrom):
+                if node.module == stem and not node.level:
+                    for a in node.names:
+                        if a.name == "*":
+                            return None
+                        reads.add(a.name)
+                elif any(a.name == stem and a.asname not in (None, stem) for a in node.names):
+                    return None
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Name) and node.id == stem and id(node) not in attr_values:
+                return None
+    return tuple(sorted(reads))
+
+
 def environment(root, key_paths) -> dict:
-    """The runtime and every file of `key_paths` that is not a verifier file, read from `root` or this checkout."""
+    """The runtime and every file of `key_paths` that is not a verifier file or excluded lockfile."""
     inputs = {}
     for rel in key_paths:
-        if rel in verify.VERIFIER_FILES:
+        if rel in verify.VERIFIER_FILES or rel in ENV_EXCLUDED_FILES:
             continue
         path = pathlib.Path(root) / rel
         if not path.is_file():
             path = ROOT / rel
         inputs[rel] = verify.sha256_file(path) if path.is_file() else None
     return {"inputs_sha256": inputs, "python": platform.python_version(), "machine": platform.machine(),
-            "numpy": version("numpy"), "scipy": version("scipy")}
+            "numpy": version("numpy"), "scipy": version("scipy"), "mpmath": version("mpmath")}
 
 
 def legacy_environment(root, key_paths) -> dict:
@@ -204,6 +330,24 @@ class Context:
             iface = interface(module, names) if module is not None else None
             if rel in verify.VERIFIER_FILES and iface is not None and module_is_inert(source):
                 self.interfaces[rel] = iface
+        self.always_slices = {}
+        for rel, names in ALWAYS_SLICED_MODULES.items():
+            if rel not in verify.VERIFIER_FILES:
+                continue
+            source = (verify.ROOT / rel).read_text(encoding="utf-8")
+            if module_is_inert(source):
+                digest = _named_ast_digest(source, names)
+                if digest is not None:
+                    self.always_slices[rel] = digest
+        self.reachable_digests = {}
+        for rel in REACHABLE_MODULES:
+            roots = verifier_reads(rel) if rel in verify.VERIFIER_FILES else None
+            if roots is None:
+                continue
+            source = (verify.ROOT / rel).read_text(encoding="utf-8")
+            digest = reachable_source_digest(source, roots)
+            if digest is not None:
+                self.reachable_digests[rel] = digest
         self.whole = {f: self.vhashes[f] for f in verify.VERIFIER_FILES}
 
 
@@ -337,6 +481,10 @@ def dependencies(d, sid, ctx):
                 verifier[f] = ["pins", {sha: ctx.blob_pins.get(sha) for sha in scope["blobs"]}]
             elif f in ctx.interfaces and not scope["runs"].get(f, True):
                 verifier[f] = ["interface", ctx.interfaces[f]]
+            elif f in ctx.always_slices:
+                verifier[f] = ["slice", ctx.always_slices[f]]
+            elif f in ctx.reachable_digests:
+                verifier[f] = ["reachable", ctx.reachable_digests[f]]
             else:
                 verifier[f] = ctx.vhashes[f]
     deps = {"memo": MEMO_FORMAT, "sid": sid, "circuit_sha256": circuit_sha, "envelope_sha256": _sha(env_raw),
