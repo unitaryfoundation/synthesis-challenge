@@ -411,6 +411,7 @@ def test_the_workflow_flags_exactly_the_paths_the_scope_check_calls_trusted(tmp_
     ) else "false"
     assert flags == {
         "data_only": "false",
+        "metadata_only": "false",
         "trusted_changed": "true" if S.is_critical(path) else "false",
         "slow_baselines": want_slow,
     }
@@ -419,6 +420,16 @@ def test_the_workflow_flags_exactly_the_paths_the_scope_check_calls_trusted(tmp_
 def test_a_submission_alone_is_data_only_in_the_workflow(tmp_path):
     assert _workflow_flags(tmp_path, _entry("alice-1")) == {
         "data_only": "true",
+        "metadata_only": "false",
+        "trusted_changed": "false",
+        "slow_baselines": "false",
+    }
+
+
+def test_confirmed_tags_alone_is_metadata_only_in_the_workflow(tmp_path):
+    assert _workflow_flags(tmp_path, {"site/confirmed_tags.json": "{}\n"}) == {
+        "data_only": "false",
+        "metadata_only": "true",
         "trusted_changed": "false",
         "slow_baselines": "false",
     }

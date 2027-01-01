@@ -1,0 +1,38 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "lattice-evolution",
+ "task_ids": [
+  "lattice-evolution.heisenberg-chain-100q-t0.4-eps1e-3-mixed@0.18.0"
+ ],
+ "submission_id": "heisenberg100-seven-step-mixtures",
+ "authors": [
+  "@CYBELYSIA"
+ ],
+ "method": {
+  "name": "Redistribution of mixed Heisenberg rotations",
+  "tags": [
+   "higher-order-product",
+   "commuting-groups",
+   "mixed-unitary",
+   "error-budget-allocation"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "size": 1467048,
+  "sha256": "07e0ef4acd8bcfc84fbc537fd5be83e722eae0b4d03cc03e9cdc57eed858bf59"
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6",
+  "agent_harness": "OpenAI CLI"
+ },
+ "training_regime": "instance_specific",
+ "builds_on": [
+  "baseline-heisenberg-chain-100q-bm4-certified-mixed"
+ ]
+}

@@ -1,0 +1,35 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "arithmetic",
+ "task_ids": [
+  "arithmetic.rsqrt-10b@0.18.0"
+ ],
+ "submission_id": "rsqrt-10b-compact-carry",
+ "authors": [
+  "@CYBELYSIA"
+ ],
+ "method": {
+  "name": "Six-bit row selection and lifetime-shared carry logic",
+  "tags": [
+   "qrom-lookup"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "size": 25579,
+  "sha256": "834dbed35b8c360f224d0c884f0f72fdea0c550246a9bd99b6d1f8566264302c"
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6",
+  "agent_harness": "OpenAI CLI"
+ },
+ "training_regime": "instance_specific",
+ "builds_on": [
+  "rsqrt-10b-pivot-lifetime"
+ ]
+}

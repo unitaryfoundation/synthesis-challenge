@@ -1,4 +1,4 @@
-"""Tests for TermMixture and sub-circuit mixing-lemma bounds in verify/mixtures.py (#465)."""
+"""Tests for TermMixture and sub-circuit mixing-lemma bounds in spikes/term_mixtures.py (#465)."""
 
 import math
 import pathlib
@@ -9,21 +9,23 @@ import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "verify"))
+sys.path.insert(0, str(ROOT / "spikes"))
 
 import mixtures  # noqa: E402
+import term_mixtures as tm_mod  # noqa: E402
 
 
 def test_term_mixture_gcd_and_validation():
-    tm = mixtures.TermMixture.from_pairs([(4, "a"), (6, "b")])
+    tm = tm_mod.TermMixture.from_pairs([(4, "a"), (6, "b")])
     assert tm == ((2, "a"), (3, "b"))
     assert tm.total == 5
     assert tm.probabilities == (0.4, 0.6)
     with pytest.raises(ValueError):
-        mixtures.TermMixture.from_pairs([(1, "only-one")])
+        tm_mod.TermMixture.from_pairs([(1, "only-one")])
     with pytest.raises(ValueError):
-        mixtures.TermMixture.from_pairs([(0, "a"), (1, "b")])
+        tm_mod.TermMixture.from_pairs([(0, "a"), (1, "b")])
     with pytest.raises(ValueError):
-        mixtures.TermMixture.from_pairs([(True, "a"), (1, "b")])
+        tm_mod.TermMixture.from_pairs([(True, "a"), (1, "b")])
 
 
 def test_matches_single_qubit_word_delta():
@@ -31,9 +33,9 @@ def test_matches_single_qubit_word_delta():
     m = mixtures.from_pairs([(3, "HT"), (5, "SHT")])
     expected = mixtures.delta(W, m)
 
-    tm = mixtures.TermMixture.from_pairs(list(m))
+    tm = tm_mod.TermMixture.from_pairs(list(m))
     err_fn = lambda w: [x - w0 for x, w0 in zip(mixtures.aligned(W, mixtures.matrix(w)), W)]
-    b, a2, bound = mixtures.term_mixture_components(err_fn, tm)
+    b, a2, bound = tm_mod.term_mixture_components(err_fn, tm)
     assert math.isclose(bound, expected, rel_tol=1e-14, abs_tol=1e-15)
     assert b >= 0.0 and a2 >= 0.0
 
@@ -57,8 +59,8 @@ def test_multi_qubit_qdrift_tail_bound_is_sound():
         # Integer weights approximating p = theta / phi
         n2 = max(1, round(1000 * theta / phi))
         n1 = max(1, 1000 - n2)
-        tm = mixtures.TermMixture.from_pairs([(n1, U1), (n2, U2)])
-        b, a2, bound = mixtures.term_mixture_components(
+        tm = tm_mod.TermMixture.from_pairs([(n1, U1), (n2, U2)])
+        b, a2, bound = tm_mod.term_mixture_components(
             lambda U: U - W, tm, norm_fn=lambda M: float(np.linalg.norm(M, 2))
         )
         # Check exact Choi trace-distance bound (<= 0.5 * ||Phi - W||_diamond) via Kraus sum on maximally entangled state
@@ -76,6 +78,6 @@ def test_multi_qubit_qdrift_tail_bound_is_sound():
 
 
 def test_sequence_diamond_bound():
-    assert math.isclose(mixtures.sequence_diamond_bound(1e-4, [2e-4, 3e-4]), 6e-4)
+    assert math.isclose(tm_mod.sequence_diamond_bound(1e-4, [2e-4, 3e-4]), 6e-4)
     with pytest.raises(ValueError):
-        mixtures.sequence_diamond_bound(-1e-6, [1e-4])
+        tm_mod.sequence_diamond_bound(-1e-6, [1e-4])

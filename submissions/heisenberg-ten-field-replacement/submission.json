@@ -1,0 +1,38 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "lattice-evolution",
+ "task_ids": [
+  "lattice-evolution.heisenberg-10q-uncontrolled-t0.11-eps1e-3@0.18.0"
+ ],
+ "submission_id": "heisenberg-ten-field-replacement",
+ "authors": [
+  "@CYBELYSIA"
+ ],
+ "method": {
+  "name": "A field-word substitution for the ten-site chain",
+  "tags": [
+   "rotation-merging",
+   "unitary-synthesis",
+   "peephole-optimization",
+   "search"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "size": 10156,
+  "sha256": "5745f12a16b61e6bcbb93f7ce995ffc5a290baf891802b68cae54d08c055f26d"
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6",
+  "agent_harness": "OpenAI CLI"
+ },
+ "training_regime": "instance_specific",
+ "builds_on": [
+  "heisenberg-10q-parity-blocks-word-choice"
+ ]
+}

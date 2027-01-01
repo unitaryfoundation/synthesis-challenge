@@ -1,0 +1,20 @@
+{
+ "about": "External non-entry code, tool, and recipe contributors credited alphabetically on contributors.html (never ranked). Read deterministically by site/site_pages.py without live API calls during site builds.",
+ "contributors": [
+  {
+   "handle": "@balax-24",
+   "category": "code_and_tools",
+   "prs": [286]
+  },
+  {
+   "handle": "@dantebo3010",
+   "category": "code_and_tools",
+   "prs": [145]
+  },
+  {
+   "handle": "@ZuhalSicim",
+   "category": "code_and_tools",
+   "prs": [100, 441, 453]
+  }
+ ]
+}

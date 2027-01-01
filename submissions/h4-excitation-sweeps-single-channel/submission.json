@@ -1,0 +1,36 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "molecular-evolution",
+ "task_ids": [
+  "molecular-evolution.h4-chain-8q-uncontrolled-t0.62-eps1e-3-mixed@0.18.0"
+ ],
+ "submission_id": "h4-excitation-sweeps-single-channel",
+ "authors": [
+  "@CYBELYSIA"
+ ],
+ "method": {
+  "name": "H4 excitation sweeps as a single channel",
+  "tags": [
+   "commuting-groups",
+   "phase-gadget-optimization"
+  ]
+ },
+ "artifact": {
+  "path": "circuit.txt",
+  "kind": "synthesis-circuit",
+  "sha256": "23136d24dc5f6ac1a46c132ee19b639426c6044a85d37af831a0a773d92f1c61",
+  "size": 106783
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6",
+  "agent_harness": "OpenAI CLI"
+ },
+ "training_regime": "instance_specific",
+ "builds_on": [
+  "h4-excitation-sweeps"
+ ]
+}

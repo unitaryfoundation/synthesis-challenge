@@ -129,7 +129,7 @@ def main(argv=None):
             print(f"skip  {path}: already pinned in suite/blobs.json")
             continue
         try:
-            entry, upstream = blobs.artifact_pin(art, release)
+            entry, upstream = blobs.artifact_pin(art, release, min_uncompressed=blobs.MIN_CONTRIBUTOR_BLOB_BYTES)
             if mirror_entry(entry, upstream, args.repo, dry_run=args.dry_run):
                 mirrored += 1
         except (blobs.BlobError, ValueError, subprocess.CalledProcessError) as e:

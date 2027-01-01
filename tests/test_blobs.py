@@ -702,6 +702,7 @@ def test_contributor_gzip_entry_mirror_first_and_upstream_fallback(tree, server,
 
     # With min_uncompressed lowered for the small H2 test fixture, test mirror-first & upstream fallback.
     monkeypatch.setattr(blobs, "MIN_UNCOMPRESSED_BYTES", 0)
+    monkeypatch.setattr(blobs, "MIN_CONTRIBUTOR_BLOB_BYTES", 0)
     # Mirror has not been uploaded yet: main (new_entry=False) raises BlobError on HTTP 404.
     with pytest.raises(blobs.BlobError, match="HTTP 404"):
         verify.verify_submission_dir(d, new_entry=False)

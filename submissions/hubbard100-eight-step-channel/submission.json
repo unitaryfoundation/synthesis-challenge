@@ -1,0 +1,38 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "lattice-evolution",
+ "task_ids": [
+  "lattice-evolution.hubbard-chain-100q-t0.97-eps1e-3-mixed@0.18.0"
+ ],
+ "submission_id": "hubbard100-eight-step-channel",
+ "authors": [
+  "@CYBELYSIA"
+ ],
+ "method": {
+  "name": "Eight steps of mixed Hubbard evolution",
+  "tags": [
+   "higher-order-product",
+   "commuting-groups",
+   "mixed-unitary",
+   "error-budget-allocation"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "size": 1328979,
+  "sha256": "a081ef2863662be314a28966997750248fea7e350437a810065f29cd5b8ccfbf"
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6",
+  "agent_harness": "OpenAI CLI"
+ },
+ "training_regime": "instance_specific",
+ "builds_on": [
+  "baseline-hubbard-chain-100q-bm4-certified-mixed"
+ ]
+}

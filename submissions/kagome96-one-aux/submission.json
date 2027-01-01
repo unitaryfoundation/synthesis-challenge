@@ -1,0 +1,40 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "lattice-evolution",
+ "task_ids": [
+  "lattice-evolution.hubbard-kagome-open-96q-t12.8-eps1e-3@0.18.0"
+ ],
+ "submission_id": "kagome96-one-aux",
+ "authors": [
+  "@CYBELYSIA"
+ ],
+ "method": {
+  "name": "Support-constrained ordering of commuting weighted hopping blocks",
+  "tags": [
+   "higher-order-product",
+   "commuting-groups",
+   "hamming-weight-phasing",
+   "error-budget-allocation",
+   "search"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "size": 344978,
+  "sha256": "63883e8ccbcc6b5cb19f159cfc57a9038ae9699789c2d3f435c966f7a2bb9170"
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6",
+  "agent_harness": "OpenAI CLI"
+ },
+ "training_regime": "instance_specific",
+ "builds_on": [
+  "hubbard-kagome-96q-weighted-hopping",
+  "baseline-hubbard-kagome-open-96q-bm4-certified"
+ ]
+}

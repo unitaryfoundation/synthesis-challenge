@@ -2,6 +2,7 @@
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+import itertools
 import json
 import os
 import pathlib
@@ -135,26 +136,46 @@ def test_a_sweep_over_its_time_budget_warns_and_keeps_its_verdict(tmp_path, budg
 
 
 RESULTS = ("success", "failure", "cancelled", "skipped")
-# (data only, sweep needed, scope, unit, sweep, heavy): the heavy job runs exactly when the sweep does.
-PASSING = {("true", "false", "success", "skipped", "skipped", "skipped"),
-           ("false", "false", "success", "success", "skipped", "skipped"),
-           ("false", "true", "success", "success", "success", "success")}
+FLAGS = ("true", "false", "")
+# (data only, metadata only, sweep needed, scope, metadata, unit, sweep, heavy): a data-only pull request runs
+# no test job, a metadata-only one runs only the metadata tests, any other runs the unit shards, and the heavy
+# job runs exactly when the sweep does. Every other combination, a cancelled or skipped job included, fails.
+PASSING = {("true", "false", "false", "success", "skipped", "skipped", "skipped", "skipped"),
+           ("false", "true", "false", "success", "success", "skipped", "skipped", "skipped"),
+           ("false", "false", "false", "success", "skipped", "success", "skipped", "skipped"),
+           ("false", "false", "true", "success", "skipped", "success", "success", "success")}
+NEEDED = ("DATA_ONLY", "METADATA_ONLY", "SWEEP_NEEDED", "SCOPE", "METADATA", "UNIT", "SWEEP", "HEAVY")
+
+
+def _required_check_verdicts(script, cases, site_smoke="success"):
+    """Run the tests job's script once per case, each in a subshell of one bash process, and return which pass."""
+    driver = [f"check() {{\nset -e\n{script}\n}}", f"SITE_SMOKE={site_smoke}"]
+    for case in cases:
+        driver.append(" ".join(f"{k}='{v}'" for k, v in zip(NEEDED, case))
+                      + '; out=$(check); rc=$?; case "$out" in *"FAIL: the "*) f=1 ;; *) f=0 ;; esac; echo "$rc $f"')
+    p = subprocess.run(["bash", "-s"], input="\n".join(driver) + "\n", env={"PATH": os.environ["PATH"]},
+                       capture_output=True, text=True)
+    lines = p.stdout.split("\n")[:-1]
+    assert p.returncode == 0 and len(lines) == len(cases), p.stdout[-2000:] + p.stderr
+    verdicts = {}
+    for case, line in zip(cases, lines):
+        rc, failed = line.split()
+        assert (rc == "0") != (failed == "1"), (case, line)  # a failing verdict always says which job failed
+        verdicts[case] = rc == "0"
+    return verdicts
 
 
 def test_the_required_check_passes_only_when_every_job_did_its_part():
     text = job("tests")
-    assert "    needs: [scope, unit, sweep, heavy]\n    if: always()\n" in text
+    assert "    needs: [scope, metadata, unit, sweep, heavy, site-smoke]\n    if: always()\n" in text
+    for name in NEEDED + ("SITE_SMOKE",):
+        assert f"          {name}: ${{{{ " in text  # every needed job's result reaches the script
     script = "\n".join(line[10:] for line in text.split("        run: |\n", 1)[1].splitlines())
-    cases = [(d, t, s, u, w, h) for d in ("true", "false", "") for t in ("true", "false", "")
-             for s in RESULTS for u in RESULTS for w in RESULTS for h in RESULTS]
-
-    def verdict(case):
-        env = dict(zip(("DATA_ONLY", "SWEEP_NEEDED", "SCOPE", "UNIT", "SWEEP", "HEAVY"), case), PATH=os.environ["PATH"])
-        p = subprocess.run(["bash", "-e", "-c", script], env=env, capture_output=True, text=True)
-        assert (p.returncode == 0) != ("FAIL: the " in p.stdout), p.stdout + p.stderr
-        return p.returncode == 0
-    with ThreadPoolExecutor(4) as pool:
-        assert {c for c, ok in zip(cases, pool.map(verdict, cases)) if ok} == PASSING
+    cases = [(d, m, t, *r) for d in FLAGS for m in FLAGS for t in FLAGS
+             for r in itertools.product(RESULTS, repeat=5)]
+    verdicts = _required_check_verdicts(script, cases)
+    assert {c for c, ok in verdicts.items() if ok} == PASSING
+    assert not any(_required_check_verdicts(script, sorted(PASSING), site_smoke="failure").values())
 
 
 def test_sweep_cost_uses_system_qubits_for_block_encoding(tmp_path):

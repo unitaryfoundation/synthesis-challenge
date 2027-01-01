@@ -1449,6 +1449,11 @@ def arith_task_page(board, tid):
              f"<dt>Tolerance</dt><dd>{esc(spec.get('tolerance', 0))}</dd>"
              f"<dt>Caps</dt><dd>{task['max_ops']:,} ops, {task['max_qubits']:,} qubits</dd>"
              f"<dt>Gate set</dt><dd>X, CNOT, AND, AND_UNC</dd>"
+             f"<dt>Costing</dt><dd><code>AND</code> (forward Gidney 4-T on clean target): +1 <code>and_count</code>, +1 layer <code>and_depth</code>. "
+             f"<code>AND_UNC</code> (measurement-assisted uncomputation with classically controlled CZ fix-up): 0 <code>and_count</code>, +0 layers <code>and_depth</code> (synchronizes operand layers). "
+             f"<code>CNOT</code>/<code>X</code>: 0 <code>and_count</code> (<code>X</code> adds 0 depth; <code>CNOT</code> synchronizes layers). "
+             f"<code>and_count</code> is a measurement-assisted Toffoli/4 cost, not unitary T-count. "
+             f"Exhaustive basis-state simulation proves superposition correctness because X/CNOT permute basis states, clean-target <code>AND</code> adds no phase, and <code>AND_UNC</code> measurement phase cancels on basis states.</dd>"
              f"<dt>Significance rule</dt><dd>eps-dominance ({esc(suite['significance_bar'])})</dd>"
              "</dl></section>")
     P.append("<h2 id=entries>Entries</h2>")
@@ -2984,8 +2989,29 @@ def contributors_page(board):
                 + "</dd>")
         P.append(f"<section class=contributor id='c-{esc(handle[1:].lower())}'><h2>{authors_html([handle])}</h2>"
                  f"<p class=fnmeta>{' &middot; '.join(parts)}</p><dl class=facts>{''.join(rows)}</dl></section>")
+    code_people = load_code_contributors()
+    if code_people:
+        repo_prs = REPO.replace("/blob/main", "")
+        items = []
+        for cp in sorted(code_people, key=lambda x: x["handle"].lower()):
+            pr_links = ", ".join(f"<a href='{repo_prs}/pull/{n}'>#{n}</a>" for n in cp["prs"])
+            label = cp.get("category", "code_and_tools").replace("_", " ")
+            items.append(f"<li>{authors_html([cp['handle']])} &mdash; {esc(label)} ({pr_links})</li>")
+        P.append("<section class=contributor id=code-contributors><h2>Code and tools contributors</h2>"
+                 "<p class=fnmeta>Merged code, tooling, and recipe pull requests, listed alphabetically and never ranked.</p>"
+                 f"<ul>{''.join(items)}</ul></section>")
     P.append(_close())
     return "\n".join(P)
+
+
+def load_code_contributors(path=None):
+    """Load deterministic external code/tools contributor records from site/code_contributors.json."""
+    target = pathlib.Path(path) if path is not None else pathlib.Path(__file__).resolve().parent / "code_contributors.json"
+    if not target.is_file():
+        return []
+    data = json.loads(target.read_text(encoding="utf-8"))
+    rows = data.get("contributors") if isinstance(data, dict) else None
+    return rows if isinstance(rows, list) else []
 
 
 _FAQ_QUESTION = re.compile(r"^\*\*(.+?)\*\*[ \t]*(.*)$", re.M)

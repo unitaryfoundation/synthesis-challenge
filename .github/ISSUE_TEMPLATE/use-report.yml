@@ -1,6 +1,7 @@
 name: Report that you use the Synthesis Challenge
 description: Tell us that you use the board, the verifier, the command line tool or a result. Takes about two minutes.
 title: "Use report: "
+labels: [use-report]
 body:
   - type: markdown
     attributes:

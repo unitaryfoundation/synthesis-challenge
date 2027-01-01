@@ -1,0 +1,42 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "block-encoding",
+ "task_ids": [
+  "block-encoding.h4-chain-sto3g-8q-delta1e-2@0.18.0"
+ ],
+ "submission_id": "h4-majorana-214-14-40",
+ "authors": [
+  "@CYBELYSIA"
+ ],
+ "method": {
+  "name": "Centered Majorana pair rotations with 19-product XAG lookup",
+  "tags": [
+   "pauli-lcu",
+   "rotation-merging",
+   "qrom-lookup",
+   "symmetry-reduction",
+   "electron-number-shift"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "size": 12378,
+  "sha256": "6d194d50c639fe0040abb1298fbdae3c17052b620ddbe2fddc62dc720322d5ae"
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6",
+  "agent_harness": "OpenAI CLI"
+ },
+ "training_regime": "instance_specific",
+ "builds_on": [
+  "h4-chain-pauli-orbits",
+  "h4-translated-cosets",
+  "h4-reto-44",
+  "h4-compact-39-14-60"
+ ]
+}

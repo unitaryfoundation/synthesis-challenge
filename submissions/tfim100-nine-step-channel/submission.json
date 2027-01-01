@@ -1,0 +1,36 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "lattice-evolution",
+ "task_ids": [
+  "lattice-evolution.tfim-10x10-100q-t0.4-eps1e-3-mixed@0.18.0"
+ ],
+ "submission_id": "tfim100-nine-step-channel",
+ "authors": [
+  "@CYBELYSIA"
+ ],
+ "method": {
+  "name": "Nine steps of a mixed transverse-field Ising formula",
+  "tags": [
+   "higher-order-product",
+   "commuting-groups",
+   "mixed-unitary",
+   "error-budget-allocation"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "size": 853087,
+  "sha256": "90b97e044728a4d6a1ce7aefe07857922e184b2dacb63df052eaa21d21afd774"
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6",
+  "agent_harness": "OpenAI CLI"
+ },
+ "training_regime": "instance_specific",
+ "builds_on": []
+}

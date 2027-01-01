@@ -1,0 +1,37 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "lattice-evolution",
+ "task_ids": [
+  "lattice-evolution.heisenberg-6x6-36q-t0.4-eps1e-3@0.18.0"
+ ],
+ "submission_id": "heisenberg36-square-bond-phases",
+ "authors": [
+  "@CYBELYSIA"
+ ],
+ "method": {
+  "name": "Heisenberg phases on two square tilings",
+  "tags": [
+   "commuting-groups",
+   "phase-gadget-optimization",
+   "error-budget-allocation"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "size": 133490,
+  "sha256": "ae31c34c6d52c4aca1ccaab6e6c692eabaa61e11427a0ec2f31c82bcc105c7e7"
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6",
+  "agent_harness": "OpenAI CLI"
+ },
+ "training_regime": "instance_specific",
+ "builds_on": [
+  "heisenberg-6x6-36q-fitted-splitting"
+ ]
+}

@@ -1,0 +1,28 @@
+# uv run --frozen --group dev python spikes/bound_order_headroom.py orders schwinger-truncated-100q-fitted-splitting
+== schwinger-truncated-100q-fitted-splitting (lattice-evolution.schwinger-truncated-100q-t0.38-eps1e-3) steps 4 declared order 4 max_work 60000000
+  order 4: work    16.42M ( 0.27 x cap)    10.3 s | formula_bound 0.8725 eps | certified 0.9686 eps
+  order 5: work    75.67M ( 1.26 x cap)    61.3 s | formula_bound 0.1426 eps | certified 0.2388 eps
+  order 6: work   335.60M ( 5.59 x cap)   363.3 s | formula_bound 0.1153 eps | certified 0.2115 eps
+  order 7: over 900 s, stopped
+# uv run --frozen --group dev python spikes/bound_order_headroom.py orders hubbard-10x5-100q-weight-phasing
+== hubbard-10x5-100q-weight-phasing (lattice-evolution.hubbard-10x5-100q-t0.97-eps1e-3) steps 17 declared order 4 max_work 60000000
+  order 4: work    58.18M ( 0.97 x cap)    23.9 s | formula_bound 0.8968 eps | certified 0.9979 eps
+  order 5: work   249.95M ( 4.17 x cap)   197.4 s | formula_bound 0.2624 eps | certified 0.3636 eps
+  order 6: over 900 s, stopped
+# uv run --frozen --group dev python spikes/bound_order_headroom.py orders hubbard-honeycomb-100q-charge-splitting
+== hubbard-honeycomb-100q-charge-splitting (lattice-evolution.hubbard-honeycomb-100q-t0.97-eps1e-3) steps 16 declared order 5 max_work 60000000
+  order 5: work    59.89M ( 1.00 x cap)    33.7 s | formula_bound 0.8442 eps | certified 0.9977 eps
+  order 6: work   244.23M ( 4.07 x cap)   220.7 s | formula_bound 0.6186 eps | certified 0.7721 eps
+  order 7: over 900 s, stopped
+# uv run --frozen --group dev python spikes/bound_order_headroom.py steps schwinger-truncated-100q-fitted-splitting 4 5
+== schwinger-truncated-100q-fitted-splitting steps 4 order 4 word and block error 0.0962 eps
+  order 4: fewest steps 4 of 4 (0% fewer) | certified 0.969 eps | work 16.4M (0.27 x cap) | 30 s
+  order 5: fewest steps 3 of 4 (25% fewer) | certified 0.594 eps | work 75.7M (1.26 x cap) | 189 s
+# uv run --frozen --group dev python spikes/bound_order_headroom.py steps hubbard-10x5-100q-weight-phasing 4 5
+== hubbard-10x5-100q-weight-phasing steps 17 order 4 word and block error 0.1011 eps
+  order 4: fewest steps 17 of 17 (0% fewer) | certified 0.998 eps | work 46.3M (0.77 x cap) | 125 s
+  order 5: fewest steps 13 of 17 (24% fewer) | certified 0.950 eps | work 238.0M (3.97 x cap) | 995 s
+# uv run --frozen --group dev python spikes/bound_order_headroom.py steps hubbard-honeycomb-100q-charge-splitting 5 6
+== hubbard-honeycomb-100q-charge-splitting steps 16 order 5 word and block error 0.1535 eps
+  order 5: fewest steps 16 of 16 (0% fewer) | certified 0.998 eps | work 54.7M (0.91 x cap) | 176 s
+  order 6: fewest steps 15 of 16 (6% fewer) | certified 0.961 eps | work 239.1M (3.98 x cap) | 1077 s

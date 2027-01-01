@@ -70,6 +70,9 @@ RELEASE_URL = "https://github.com/{repository}/releases/download/{tag}/{name}"
 MAX_BLOB_BYTES = 512 * 1024 * 1024
 MAX_UNPACKED_BYTES = 2 * 1024 * 1024 * 1024
 MIN_UNCOMPRESSED_BYTES = 2_000_000
+# Contributor "blob": true entries may opt into hash-pinned external storage above 256 KiB (issue #646)
+# to relieve pressure on the immutable submissions/ git size budget.
+MIN_CONTRIBUTOR_BLOB_BYTES = 262_144
 # gzip never makes a file much larger: deflate's stored blocks add 5 bytes per block of at most 64 KiB, and the
 # header and trailer about 20 more. A gzip artifact may be declared at most this much larger than its contents, so
 # a contributor cannot make the verifier download and hold hundreds of megabytes for a circuit capped at 16 MB.

@@ -294,6 +294,109 @@ def memoize_heavy(root=ROOT, *, cache_dir, cold=False, shard=None):
     return done
 
 
+def _suite_rule_at(root, rev):
+    """Return suite.json's significance_rule at git revision `rev`, or None if absent/unreadable."""
+    proc = subprocess.run(
+        ["git", "-C", str(root), "show", f"{rev}:suite/suite.json"],
+        capture_output=True, text=True,
+    )
+    if proc.returncode != 0:
+        return None
+    try:
+        rule = json.loads(proc.stdout).get("significance_rule")
+    except ValueError:
+        return None
+    return rule if rule in frontier.SIGNIFICANCE_RULES else None
+
+
+def _ls_tree_submissions(root, commit, shallow):
+    """Return the set of submission ids on main just before the rule boundary `commit`.
+
+    A boundary this history does not hold has no entry before it: in a full clone it is not part of
+    this repository's history at all (a test repository, say), so every entry here merged after it and
+    is judged by the rule it switched on. A shallow clone that was cut at or after the boundary cannot
+    tell which entries predate it, so it does the same, with a warning: its levels may then differ from
+    the board's, which site.yml builds from a full clone. A boundary whose parent is present but whose
+    submissions cannot be listed is a broken checkout, and fails the build.
+    """
+    have = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "--verify", "--quiet", f"{commit}^1^{{commit}}"],
+        capture_output=True, text=True,
+    )
+    if have.returncode != 0:
+        if shallow:
+            warnings.warn(f"this shallow clone lacks the history before rule boundary {commit[:12]}, so every entry "
+                          "is judged by the rule it switched on and levels may differ from the board's; "
+                          "`git fetch --unshallow` gets the full history")
+        return set()
+    proc = subprocess.run(
+        ["git", "-C", str(root), "ls-tree", "--name-only", f"{commit}^1:submissions"],
+        capture_output=True, text=True,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"cannot read submissions before rule boundary {commit[:12]} in {root}: {proc.stderr.strip()}"
+        )
+    return {line.strip() for line in proc.stdout.splitlines() if line.strip()}
+
+
+def significance_rule_lookup(root=ROOT, suite=None):
+    """Return a callable mapping a replay entry dict to its significance rule by merge position.
+
+    Reads only git history relative to `frontier.RULE_BOUNDARIES` and first-parent commits on
+    `main` that changed `significance_rule` in `suite/suite.json` (never entry/envelope fields).
+    Entries present before a boundary commit keep the rule that was in force when they merged.
+    A boundary missing from this history (a test repository, or a shallow clone cut after it) has no
+    entry before it (see `_ls_tree_submissions`); a boundary that is present but unreadable raises
+    RuntimeError.
+    """
+    root = pathlib.Path(root)
+    default_rule = (suite or {}).get("significance_rule")
+    if default_rule not in frontier.SIGNIFICANCE_RULES:
+        default_rule = frontier.DEFAULT_SIGNIFICANCE_RULE
+    if not (root / ".git").exists():
+        return lambda _entry: default_rule
+
+    shallow = _git_is_shallow(root)
+    # Each entry is (set_of_sids_before_boundary, rule_name).
+    seen_commits = set()
+    boundaries = []
+    for commit, rule_name in frontier.RULE_BOUNDARIES:
+        seen_commits.add(commit)
+        boundaries.append((_ls_tree_submissions(root, commit, shallow), rule_name))
+
+    # Also detect any first-parent commits that changed suite/suite.json's significance_rule so
+    # a future rule PR switches itself on automatically when merged.
+    log = subprocess.run(
+        ["git", "-C", str(root), "log", "--first-parent", "--reverse",
+         "-G", '"significance_rule"', "--format=%H", "--", "suite/suite.json"],
+        capture_output=True, text=True,
+    )
+    if log.returncode == 0:
+        prev_rule = frontier.DEFAULT_SIGNIFICANCE_RULE
+        for commit in (line.strip() for line in log.stdout.splitlines() if line.strip()):
+            if commit in seen_commits:
+                cur = _suite_rule_at(root, commit)
+                if cur is not None:
+                    prev_rule = cur
+                continue
+            cur = _suite_rule_at(root, commit)
+            if cur is not None and cur != prev_rule:
+                boundaries.append((_ls_tree_submissions(root, commit, shallow), cur))
+                seen_commits.add(commit)
+                prev_rule = cur
+
+    def _lookup(entry):
+        sid = entry.get("submission_id")
+        rule = frontier.DEFAULT_SIGNIFICANCE_RULE
+        for before, rule_name in boundaries:
+            if sid not in before:
+                rule = rule_name
+        return rule if boundaries else default_rule
+
+    return _lookup
+
+
 def memoize_bound(root=ROOT, *, cache_dir, cold=False, shard=None, jobs=4):
     """Verify non-heavy bound-checked formula entries missing from the memo, in parallel workers, and memoize them.
 
@@ -319,7 +422,7 @@ def memoize_bound(root=ROOT, *, cache_dir, cold=False, shard=None, jobs=4):
     import worker_pool
     done = []
     if jobs and jobs > 1 and len(todo) > 1:
-        for d, receipt in zip(todo, worker_pool.map_verify(todo, jobs=jobs)):
+        for d, receipt in zip(todo, worker_pool.map_in_processes(verify.verify_submission_dir, todo, jobs)):
             print(f"verifying {d.name}", flush=True)
             memo.store(d.name, receipt)
             done.append(d.name)
@@ -436,6 +539,7 @@ def load_board(root=ROOT, *, cache_dir=None, jobs=None, cold=False, prune_memo=F
             entries[sid]["merged_at"] = git_times[sid]["merged_at"]
 
     bar = suite["significance_bar"]
+    rule_for_entry = significance_rule_lookup(root, suite)
 
     def judge(key, value, max_ancillas):
         """Replay the entries of one task or family, set their levels, and return the board's lists."""
@@ -451,7 +555,7 @@ def load_board(root=ROOT, *, cache_dir=None, jobs=None, cold=False, prune_memo=F
         # Merge order alone decides what each entry is measured against: a baseline judges only the entries
         # merged after it, and one with no place in git's history (outside a checkout) counts from the start.
         start, seq = frontier.merge_sequence([as_entry(e) for e in bases + subs], git_order)
-        levels, sig_frontier = frontier.replay(start, seq, bar)
+        levels, sig_frontier = frontier.replay(start, seq, bar, rule_for_entry=rule_for_entry)
         listed = [as_entry(e) for e in bases + subs if e["receipt"].get("passed")]
         on_frontier = {e["submission_id"] for e in frontier.pareto_frontier(listed)}
         for e in bases:

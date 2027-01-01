@@ -126,9 +126,11 @@ def test_the_workflow_runs_the_sweep_on_the_steps_answer():
     assert "    if: needs.scope.outputs.sweep == 'true'\n" in sweep_job
     tests_job = WORKFLOW.split("\n  tests:\n", 1)[1].split("\n  checks:\n", 1)[0]
     assert "SWEEP_NEEDED: ${{ needs.scope.outputs.sweep }}" in tests_job
-    assert 'case "$DATA_ONLY/$SWEEP_NEEDED" in' in tests_job
-    assert "false/false) unit=success sweep=skipped ;;" in tests_job
-    assert "false/true) unit=success sweep=success ;;" in tests_job
+    assert "METADATA_ONLY: ${{ needs.scope.outputs.metadata_only }}" in tests_job
+    assert 'case "$DATA_ONLY/$METADATA_ONLY/$SWEEP_NEEDED" in' in tests_job
+    assert "false/true/false) metadata=success unit=skipped sweep=skipped ;;" in tests_job
+    assert "false/false/false) metadata=skipped unit=success sweep=skipped ;;" in tests_job
+    assert "false/false/true) metadata=skipped unit=success sweep=success ;;" in tests_job
 
 
 def test_the_memo_key_and_memo_key_paths_name_the_same_files(tmp_path, monkeypatch):

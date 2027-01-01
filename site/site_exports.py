@@ -159,6 +159,39 @@ def leaderboard_csv(board):
     return buf.getvalue()
 
 
+def size_budget_report(root=None):
+    """Tracked repository byte counts against check_size_budget limits, with non-git filesystem fallback."""
+    import os
+    import pathlib
+    import check_size_budget
+
+    root_path = pathlib.Path(root) if root is not None else pathlib.Path(__file__).resolve().parent.parent
+    try:
+        sizes = check_size_budget.tracked_files(str(root_path))
+    except Exception:
+        sizes = {}
+        for dirpath, dirnames, filenames in os.walk(root_path):
+            dirnames[:] = [d for d in dirnames if d != ".git"]
+            for fn in filenames:
+                p = pathlib.Path(dirpath) / fn
+                try:
+                    if p.is_file():
+                        sizes[p.relative_to(root_path).as_posix()] = p.stat().st_size
+                except OSError:
+                    continue
+    sub_bytes = sum(sz for rel, sz in sizes.items() if rel.startswith("submissions/"))
+    tree_bytes = sum(sizes.values())
+    sub_budget = check_size_budget.SUBMISSIONS_BUDGET_BYTES
+    tree_budget = check_size_budget.TREE_BUDGET_BYTES
+    return {
+        "submissions_bytes": sub_bytes,
+        "submissions_budget_bytes": sub_budget,
+        "submissions_remaining_bytes": max(0, sub_budget - sub_bytes),
+        "tree_bytes": tree_bytes,
+        "tree_budget_bytes": tree_budget,
+    }
+
+
 def stats_json(board):
     subs = [e for e in board["entries"].values() if not e["baseline"]]
     return json.dumps({
@@ -171,6 +204,7 @@ def stats_json(board):
         "draft": board["suite"].get("status") != "frozen",
         # The files kept outside git, in the repository's release by SHA-256 (verify/blobs.py), from their pins.
         "data_release": board.get("data_release") or data_release(),
+        "size_budget": board.get("size_budget") or size_budget_report(),
         "cap_pressure": cap_pressure_report(board),
         **board_health(board),
     }, indent=1, sort_keys=True) + "\n"

@@ -558,3 +558,35 @@ def test_the_keys_the_memo_narrows_are_read_where_it_says():
         "heavy_task_ids": {"tasks"},                     # which CI step verifies an entry, never its receipt
         "verify_circuit": {"version"},
     }
+
+
+def test_adding_unused_method_tag_keeps_memo_keys(tree, tmp_path):
+    cache = tmp_path / "memo"
+    warm(tree, cache)
+    edit_suite(tree, lambda s: s["method_tags"].update({"unused-new-tag-for-test": "never used by existing entries"}))
+    _, verified, _ = build(tree, cache)
+    assert verified == set()
+
+
+
+def test_the_bound_shards_verify_in_the_worker_pool_and_memoize_what_they_verify(tree, tmp_path, monkeypatch):
+    """site.yml's bound jobs run memoize_bound with jobs > 1: it must hand verify_submission_dir to the pool.
+
+    The pool is replaced by a serial stand-in, so no entry is verified for real, but the call is the one site.yml
+    makes. A call to a pool function that does not exist once broke every bound shard on main.
+    """
+    import worker_pool
+    other = "baseline-heisenberg-6x6-36q-bm4-certified"
+    shutil.copytree(ROOT / "submissions" / other, tree / "submissions" / other)
+    calls = []
+
+    def serial(fn, items, jobs, check=None):
+        calls.append((fn, [pathlib.Path(d).name for d in items], jobs))
+        return (fake_receipt(d) for d in items)
+
+    monkeypatch.setattr(worker_pool, "map_in_processes", serial)
+    cache = tmp_path / "memo"
+    done = site_data.memoize_bound(tree, cache_dir=cache, jobs=2)
+    assert sorted(done) == sorted([BOUND, other])
+    assert calls == [(verify.verify_submission_dir, sorted([BOUND, other]), 2)]
+    assert site_data.memoize_bound(tree, cache_dir=cache, jobs=2) == []  # the second run finds both in the memo

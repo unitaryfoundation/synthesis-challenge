@@ -255,7 +255,10 @@ def _unmirrored_reason(directory):
         return None
     release = verify.blobs.default_release(verify.SUITE_DIR / "blobs.json")
     try:
-        entry, _ = verify.blobs.artifact_pin(art, release, max_uncompressed=verify.MAX_RECIPE_BYTES)
+        entry, _ = verify.blobs.artifact_pin(
+            art, release, max_uncompressed=verify.MAX_RECIPE_BYTES,
+            min_uncompressed=verify.blobs.MIN_CONTRIBUTOR_BLOB_BYTES,
+        )
     except ValueError as e:
         return str(e)
     if verify.blobs.check_mirror_exists(entry):

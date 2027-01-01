@@ -34,3 +34,6 @@ package = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "site_render: fast site-rendering smoke tests runnable on data-only PRs",
+]

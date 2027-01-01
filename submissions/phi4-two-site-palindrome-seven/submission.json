@@ -1,0 +1,36 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "lattice-evolution",
+ "task_ids": [
+  "lattice-evolution.phi4-2x4-8q-uncontrolled-t0.081-eps1e-3@0.18.0"
+ ],
+ "submission_id": "phi4-two-site-palindrome-seven",
+ "authors": [
+  "@CYBELYSIA"
+ ],
+ "method": {
+  "name": "Two-site field evolution with seven kinetic layers",
+  "tags": [
+   "higher-order-product",
+   "commuting-groups",
+   "phase-gadget-optimization",
+   "time-quadrature"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "size": 68146,
+  "sha256": "8d19686b3e5ad388212034c23f0e3f363655abd3405dd776de4df7239191ee47"
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6",
+  "agent_harness": "OpenAI CLI"
+ },
+ "training_regime": "instance_specific",
+ "builds_on": []
+}
