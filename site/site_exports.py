@@ -7,6 +7,7 @@ import io
 import json
 from xml.sax.saxutils import escape
 
+import site_block
 from site_data import data_release, declared_source, frontier, source_status
 from site_ledger import LEDGER_FIELDS, comparison_text, figures_text, ledger_records
 from site_pages import board_health, cap_pressure_report, family_title, leaders, task_title
@@ -14,6 +15,29 @@ from site_render import REPO_ROOT, SITE_NAME, SITE_URL
 
 AXES = ("t_count", "t_depth", "ancillas", "cnot_count", "clifford_count", "total_gates",
         "two_qubit_count", "two_qubit_depth", "pauli_layers")
+ARITH_AXES = ("and_count", "and_depth")
+
+
+def _error_target(err):
+    if not isinstance(err, dict):
+        return None
+    for key in ("epsilon_target", "delta_target", "tolerance"):
+        val = err.get(key)
+        if val is not None:
+            return val
+    return None
+
+
+def _error_kind(err):
+    if not isinstance(err, dict) or not err:
+        return None
+    if err.get("tolerance") is not None:
+        return "output_units"
+    if err.get("averaged_channel"):
+        return "half_diamond_channel"
+    if err.get("certified"):
+        return "certified_bound"
+    return "spectral_norm_clean_ancillas"
 
 
 def _rfc2822_pub_date(iso_str):
@@ -37,7 +61,17 @@ FAMILY_FIELDS = ("family_id", "member", "size", "scored", "worst_at_size")
 ROTATION_AXES = ("rotation_count", "rotation_depth")
 # The block-encoding track (issue 381): its ranked axes are alpha_x_t, t_depth and logical_qubits; alpha, t_per_use and
 # qpe_uses are shown and never ranked. Empty on every other row.
-BLOCK_FIELDS = ("alpha_x_t", "logical_qubits", "alpha", "t_per_use", "qpe_uses", "gradient_t_count")
+BLOCK_FIELDS = ("alpha_x_t", "logical_qubits", "alpha", "t_per_use", "qpe_uses", "gradient_t_count",
+                "and_gadgets", "and_unc_gadgets")
+DERIVED_BLOCK_FIELDS = ("t_per_use_meas_eq", "alpha_x_t_meas_eq")
+
+
+def _block_values(res):
+    vals = {a: res.get(a) for a in BLOCK_FIELDS}
+    meas = site_block.measurement_assisted_estimate(res) if res.get("alpha_x_t") is not None else None
+    vals["t_per_use_meas_eq"] = meas["t_per_use_meas_eq"] if meas else None
+    vals["alpha_x_t_meas_eq"] = meas["alpha_x_t_meas_eq"] if meas else None
+    return vals
 
 
 def _member_rows(e, board, common):
@@ -54,9 +88,11 @@ def _member_rows(e, board, common):
                "on_general_frontier": e["id"] in fb.get("general_frontier", ()),
                # The ranked axes on which this member sets the entry's figure at its size.
                "worst_at_size": [a for a in ranked if m["size"] in worst and res[a] == worst[m["size"]][a]],
-               **{a: res.get(a) for a in AXES + ROTATION_AXES},
+               **{a: res.get(a) for a in AXES + ROTATION_AXES + ARITH_AXES},
                "achieved_error": err.get("achieved_error"), "numerical_upper_bound": err.get("numerical_upper_bound"),
-               **dict.fromkeys(BLOCK_FIELDS), "delta_target": None}
+               "error_target": _error_target(err), "error_kind": _error_kind(err),
+               "tolerance": err.get("tolerance"),
+               **dict.fromkeys(BLOCK_FIELDS + DERIVED_BLOCK_FIELDS), "delta_target": None}
 
 
 def leaderboard_rows(board):
@@ -74,6 +110,7 @@ def leaderboard_rows(board):
         tags = method.get("tags") if isinstance(method.get("tags"), list) else []
         regime = env.get("training_regime")
         repository, revision = declared_source(env)
+        sig = e.get("significance") if isinstance(e.get("significance"), dict) else {}
         fb = board["families"].get(fid) if fid else None
         if fb is not None:
             on_frontier = e["id"] in fb["frontier"]
@@ -89,6 +126,7 @@ def leaderboard_rows(board):
             "baseline": e["baseline"],
             "baseline_class": e.get("baseline_class"),
             "level": e["level"],
+            "witness": sig.get("witness"),
             "board_advancing": bool(e.get("board_advancing")),
             "on_frontier": on_frontier,
             "on_general_frontier": on_general_frontier,
@@ -101,6 +139,9 @@ def leaderboard_rows(board):
             **{a: res.get(a) for a in AXES},
             "achieved_error": err.get("achieved_error"),
             "numerical_upper_bound": err.get("numerical_upper_bound"),
+            "error_target": _error_target(err),
+            "error_kind": _error_kind(err),
+            "tolerance": err.get("tolerance"),
             "authors": [str(a) for a in env.get("authors", [])] if isinstance(env.get("authors"), list) else [],
             "merge_index": e.get("merge_index"),
             "builds_on": list(e.get("builds_on") or []),
@@ -111,7 +152,8 @@ def leaderboard_rows(board):
             "scored": scored,
             "worst_at_size": [],
             **{a: res.get(a) for a in ROTATION_AXES},
-            **{a: res.get(a) for a in BLOCK_FIELDS},
+            **{a: res.get(a) for a in ARITH_AXES},
+            **_block_values(res),
             "delta_target": err.get("delta_target"),
         }
         # Family entries emit per-member rows only (never a separate aggregate row).

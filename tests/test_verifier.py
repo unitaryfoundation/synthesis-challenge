@@ -88,7 +88,8 @@ def valid_envelope(sub_id, circuit, text):
             "method": {"name": "second-order Trotter", "tags": ["trotter-product"]},
             "artifact": {"kind": "synthesis-circuit", "path": "circuit.txt",
                          "sha256": verify.sha256_bytes(text.encode("ascii"))},
-            "provenance": {"source_repository": "https://example.org/x", "source_revision": "0" * 40}}
+            "provenance": {"source_repository": "https://example.org/x", "source_revision": "0" * 40},
+            "training_regime": "general"}
 
 
 def entry(sid, t, d, a, passed=True):
@@ -1090,8 +1091,8 @@ def test_new_entries_must_declare_a_training_regime():
     env = {**env, "challenge_version": current, "task_ids": [t.partition("@")[0] + "@" + current for t in env["task_ids"]]}
     assert check(env, new_entry=True) is None
     del env["training_regime"]
-    assert check(env) is None  # committed entries stay valid
-    assert "training_regime is required" in check(env, new_entry=True)
+    assert "$.training_regime is required" in check(env)
+    assert "$.training_regime is required" in check(env, new_entry=True)
 
 
 @needs_baselines

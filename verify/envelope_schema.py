@@ -7,7 +7,7 @@ the same reviewed diff.
 
 The validator implements exactly the JSON Schema keywords the envelope schema
 uses: type, required, properties, additionalProperties, items, minItems,
-pattern, enum, const, allOf, if/then, and the boolean schemas true and false.
+pattern, enum, const, allOf, if/then, not, and the boolean schemas true and false.
 Any other keyword is refused, so a schema update that needs more cannot be
 silently half-checked.
 """
@@ -19,7 +19,7 @@ import re
 
 SCHEMAS = pathlib.Path(__file__).resolve().parent.parent / "schemas"
 KNOWN = {"$schema", "$id", "title", "description", "type", "required", "properties", "additionalProperties",
-         "items", "minItems", "pattern", "enum", "const", "allOf", "if", "then"}
+         "items", "minItems", "pattern", "enum", "const", "allOf", "if", "then", "not"}
 TYPES = {"object": dict, "array": list, "string": str, "number": (int, float), "integer": int, "boolean": bool}
 
 
@@ -45,7 +45,7 @@ def _check_keywords(s):
         raise SchemaError(f"unsupported schema keywords: {sorted(unknown)}")
     for sub in (s.get("properties") or {}).values():
         _check_keywords(sub)
-    for key in ("items", "if", "then"):
+    for key in ("items", "if", "then", "not"):
         if key in s:
             _check_keywords(s[key])
     if isinstance(s.get("additionalProperties"), dict):
@@ -75,6 +75,8 @@ def errors(value, schema, path="$"):
         out.append(f"{path} must be one of {schema['enum']}")
     if "pattern" in schema and isinstance(value, str) and not re.search(schema["pattern"], value):
         out.append(f"{path} does not match {schema['pattern']!r}")
+    if "not" in schema and not errors(value, schema["not"], path):
+        out.append(f"{path} must not match disallowed schema")
     if isinstance(value, list):
         if len(value) < schema.get("minItems", 0):
             out.append(f"{path} needs at least {schema['minItems']} item(s)")

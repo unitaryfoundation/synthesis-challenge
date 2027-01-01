@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.org/open-quantum-autoresearch/schemas/submission.schema.json",
+  "$id": "https://github.com/unitaryfoundation/synthesis-challenge/schemas/submission.schema.json",
   "title": "Common Challenge Submission Envelope",
   "type": "object",
   "additionalProperties": true,
@@ -69,8 +69,9 @@
   "allOf": [
     {
       "if": {
-        "properties": {"challenge_id": {"const": "qec.decoder"}, "challenge_version": {"pattern": "^0\\.1\\."}},
-        "required": ["challenge_id", "challenge_version"]
+        "properties": {"challenge_id": {"const": "ft.block-synthesis"}},
+        "required": ["challenge_id"],
+        "not": {"properties": {"baseline": {"const": true}}, "required": ["baseline"]}
       },
       "then": {
         "required": ["training_regime"],

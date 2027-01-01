@@ -15,6 +15,13 @@ def test_the_vendored_schema_matches_its_pin_and_uses_only_known_keywords():
     assert schema["title"] == "Common Challenge Submission Envelope"
 
 
+def test_every_schema_has_the_canonical_id_and_no_stale_challenge_conditional():
+    for name in json.loads((E.SCHEMAS / "PINS.json").read_text()):
+        schema = json.loads((E.SCHEMAS / name).read_text())
+        assert schema["$id"] == "https://github.com/unitaryfoundation/synthesis-challenge/schemas/" + name
+        assert "qec.decoder" not in json.dumps(schema)
+
+
 def test_a_drifted_schema_is_refused(tmp_path, monkeypatch):
     (tmp_path / "PINS.json").write_text(json.dumps({"submission.schema.json": "0" * 64}))
     (tmp_path / "submission.schema.json").write_text((E.SCHEMAS / "submission.schema.json").read_text())
@@ -40,11 +47,22 @@ def test_schema_errors_are_specific(mutate, needle):
     env = {"schema_version": "0.1.0", "challenge_id": "ft.block-synthesis", "challenge_version": "0.1.0-draft",
            "track_id": "t", "task_ids": ["x@0.1.0-draft"], "submission_id": "s", "authors": ["@a"],
            "artifact": {"kind": "synthesis-circuit", "path": "circuit.txt", "sha256": "a" * 64},
-           "provenance": {"source_repository": "r", "source_revision": "v"}}
+           "provenance": {"source_repository": "r", "source_revision": "v"},
+           "training_regime": "general"}
     assert E.errors(env, E.load()) == []
     bad = copy.deepcopy(env)
     mutate(bad)
     assert any(needle in m for m in E.errors(bad, E.load()))
+
+
+def test_training_regime_conditional_enforced_by_schema():
+    base = {"schema_version": "0.1.0", "challenge_id": "ft.block-synthesis", "challenge_version": "0.18.0",
+            "track_id": "t", "task_ids": ["x@0.18.0"], "submission_id": "s", "authors": ["@a"],
+            "artifact": {"kind": "synthesis-circuit", "path": "circuit.txt", "sha256": "a" * 64},
+            "provenance": {"source_repository": "r", "source_revision": "v"}}
+    assert any("$.training_regime is required" in m for m in E.errors(base, E.load()))
+    assert E.errors({**base, "baseline": True}, E.load()) == []
+    assert E.errors({**base, "training_regime": "general"}, E.load()) == []
 
 
 def test_the_verifier_refuses_an_envelope_that_breaks_the_schema(tmp_path):

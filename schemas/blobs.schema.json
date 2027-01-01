@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.org/open-quantum-autoresearch/schemas/blobs.schema.json",
+  "$id": "https://github.com/unitaryfoundation/synthesis-challenge/schemas/blobs.schema.json",
   "title": "suite/blobs.json: the large files kept outside git, pinned by SHA-256",
   "description": "Each blob is an asset of a release of this repository named <sha256><ext>, never overwritten (issue #484): of the release `tag` the blob names, else of `release.tag`. verify/blobs.py checks this schema, then that the name is the SHA-256 and the format's extension, that the size is within its cap and that the URL is that asset's, HTTPS on an allowed host.",
   "type": "object",

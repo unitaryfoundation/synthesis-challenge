@@ -509,7 +509,8 @@ def baseline_class_chip(e):
     return f" <span class='srcchip {esc(cls)}' title='{esc(title)}'>{esc(label)}</span>"
 
 
-def entry_row(e, rel="", *, axes=frontier.OBJECTIVES, show_tags=False, about="", pauli_layer_note=""):
+def entry_row(e, rel="", *, axes=frontier.OBJECTIVES, show_tags=False, about="", pauli_layer_note="",
+              show_circuit_metrics=True):
     """One entry as a table row, with `about` in small type under its name.
 
     An entry has no figure on another gate set's axes, so those cells hold a dash.
@@ -522,14 +523,23 @@ def entry_row(e, rel="", *, axes=frontier.OBJECTIVES, show_tags=False, about="",
     authors = env.get("authors") if isinstance(env.get("authors"), list) else []
     tags = _entry_tags(e)
     ratio = ""
-    target = error and (error.get("epsilon_target") or error.get("delta_target"))
-    if error and error.get("achieved_error") is not None and target:
-        val = error["achieved_error"] / target
-        pct = max(0.0, min(100.0, val * 100.0))
-        warn = " warn" if val > HEADROOM_RATIO else ""
-        ratio = (f"<span class=headroom><span class=hbar aria-hidden=true>"
-                 f"<span class='hfill{warn}' style='width:{pct:.1f}%'></span></span>"
-                 f"<span class=hval>{val:.3f}</span></span>")
+    target = None
+    if error:
+        for key in ("epsilon_target", "delta_target", "tolerance"):
+            if error.get(key) is not None:
+                target = error[key]
+                break
+    if error and error.get("achieved_error") is not None and target is not None:
+        if target == 0:
+            ratio = "<span class=headroom><span class=hval>exact</span></span>" if error["achieved_error"] == 0 else (
+                f"<span class=headroom><span class=hval>{error['achieved_error']} / 0</span></span>")
+        else:
+            val = error["achieved_error"] / target
+            pct = max(0.0, min(100.0, val * 100.0))
+            warn = " warn" if val > HEADROOM_RATIO else ""
+            ratio = (f"<span class=headroom><span class=hbar aria-hidden=true>"
+                     f"<span class='hfill{warn}' style='width:{pct:.1f}%'></span></span>"
+                     f"<span class=hval>{val:.3f}</span></span>")
     if r.get("track_id") == "block-encoding" and tuple(axes) != frontier.BLOCK_AXES:
         res = {}  # its figures are on other axes, shown on its task's page
     badges = badge_chips(e)
@@ -544,27 +554,37 @@ def entry_row(e, rel="", *, axes=frontier.OBJECTIVES, show_tags=False, about="",
                 + (f" data-baseline-class='{esc(bcls)}'" if bcls else "")) if show_tags else ""
     tag_cell = (f"<td data-label='Method tags'><span>{''.join(f'<span class=tagpill>{esc(t)}</span>' for t in tags) or '-'}</span></td>"
                 if show_tags else "")
+    circuit_cells = (
+        f"<td class='num unranked' data-label='Pauli layers'>{num(res.get('pauli_layers', '-'))}</td>"
+        f"<td class=num data-label='2q gates'>{num(res.get('two_qubit_count', '-'))}</td>"
+        f"<td class=num data-label='2q depth'>{num(res.get('two_qubit_depth', '-'))}</td>"
+        if show_circuit_metrics else ""
+    )
     return (f"<tr{tag_attr}>"
             f"<td data-label=Entry><a href='{entry_href(e['id'], rel)}'>{esc(e['id'])}</a> {source_chip(e)}{baseline_class_chip(e)}"
             + (f"<span class=about>{esc(about)}</span>" if about else "") + "</td>"
             f"<td data-label=Level><span>{lvl_cell}</span></td>"
-            + "".join(f"<td class=num data-label='{_axis_label(a)}'>{num(res.get(a, '-'))}</td>" for a in axes) +
-            f"<td class='num unranked' data-label='Pauli layers'>{num(res.get('pauli_layers', '-'))}</td>"
-            f"<td class=num data-label='2q gates'>{num(res.get('two_qubit_count', '-'))}</td>"
-            f"<td class=num data-label='2q depth'>{num(res.get('two_qubit_depth', '-'))}</td>"
-            f"<td class=num data-label='Error / target'>{ratio}</td>"
+            + "".join(f"<td class=num data-label='{_axis_label(a)}'>{num(res.get(a, '-'))}</td>" for a in axes)
+            + circuit_cells
+            + f"<td class=num data-label='Error / target'>{ratio}</td>"
             f"{tag_cell}"
             f"<td data-label=Authors><span>{authors_compact([str(a) for a in authors])}</span></td>"
             "</tr>")
 
 
-def table_head(axes=frontier.OBJECTIVES, rel="", *, show_tags=False):
+def table_head(axes=frontier.OBJECTIVES, rel="", *, show_tags=False, show_circuit_metrics=True):
     """The head of a table of entry_row rows that show `axes`."""
+    circuit_heads = (
+        "<th class='num unranked' title='commuting rotation layers (not ranked)'>Pauli layers<br><small>not ranked</small></th>"
+        "<th class=num>2q gates</th><th class=num>2q depth</th>"
+        if show_circuit_metrics else ""
+    )
+    err_head = (term('error', '&epsilon;<sub>op</sub>/&epsilon;', rel) if show_circuit_metrics
+                else "<span title='max |y - f(x)| / tolerance (exact when tolerance is 0)'>Error / tol</span>")
     return (f"<table class='board entries'{' data-filterable' if show_tags else ''}><thead><tr><th>Entry</th><th>{term('level', 'Level', rel)}</th>"
             + "".join(f"<th class=num>{axis_head(a, rel)}</th>" for a in axes)
-            + "<th class='num unranked' title='commuting rotation layers (not ranked)'>Pauli layers<br><small>not ranked</small></th>"
-            + "<th class=num>2q gates</th><th class=num>2q depth</th>"
-            f"<th class=num>{term('error', '&epsilon;<sub>op</sub>/&epsilon;', rel)}</th>"
+            + circuit_heads
+            + f"<th class=num>{err_head}</th>"
             + ("<th>Method tags</th>" if show_tags else "") + "<th>Authors</th></tr></thead><tbody>")
 
 
@@ -1439,25 +1459,64 @@ def arith_task_page(board, tid):
     rel = "../"
     axes = frontier.ARITHMETIC_AXES
     all_entries = tb["baselines"] + list(reversed(tb["submissions"]))
+    by_id = {e["id"]: e for e in all_entries}
+    frontier_entries = [by_id[s] for s in tb.get("frontier") or [] if s in by_id]
     spec = task["spec"]
+    tol = spec.get("tolerance", 0)
+    tol_text = "0 (exact)" if tol == 0 else f"{tol:,} output unit{'s' if tol != 1 else ''}"
+    in_bits, out_bits = spec["input_bits"], spec["output_bits"]
+    eff_anc = task["max_qubits"] - in_bits - out_bits
+    domain_size = 1 << in_bits
+    bar = suite["significance_bar"]
     P = _shell(task_title(task), f"tasks/{tid}.html", prose(task["description"]), status, rel,
                description=task["description"], sub=tid)
     P.append("<section class=facts>" + site_pictures.figure(task) + "<dl class=facts>"
              f"<dt>Task id</dt><dd><code>{esc(tid)}</code></dd>"
+             f"<dt>Task file</dt><dd><a href='{REPO}/suite/tasks/{esc(tid)}.json'><code>suite/tasks/{esc(tid)}.json</code></a></dd>"
              f"<dt>Function</dt><dd>{esc(spec['function'])}</dd>"
-             f"<dt>Bits</dt><dd>{esc(spec['input_bits'])}\u2192{esc(spec['output_bits'])}</dd>"
-             f"<dt>Tolerance</dt><dd>{esc(spec.get('tolerance', 0))}</dd>"
-             f"<dt>Caps</dt><dd>{task['max_ops']:,} ops, {task['max_qubits']:,} qubits</dd>"
+             f"<dt>Registers</dt><dd>{esc(in_bits)} input &rarr; {esc(out_bits)} output qubits "
+             f"(all {domain_size:,} inputs checked exhaustively)</dd>"
+             f"<dt>Tolerance</dt><dd>{esc(tol_text)}</dd>"
+             f"<dt>Caps</dt><dd>{task['max_ops']:,} ops, {task['max_qubits']:,} qubits "
+             f"(up to {eff_anc:,} ancillas)</dd>"
              f"<dt>Gate set</dt><dd>X, CNOT, AND, AND_UNC</dd>"
              f"<dt>Costing</dt><dd><code>AND</code> (forward Gidney 4-T on clean target): +1 <code>and_count</code>, +1 layer <code>and_depth</code>. "
              f"<code>AND_UNC</code> (measurement-assisted uncomputation with classically controlled CZ fix-up): 0 <code>and_count</code>, +0 layers <code>and_depth</code> (synchronizes operand layers). "
              f"<code>CNOT</code>/<code>X</code>: 0 <code>and_count</code> (<code>X</code> adds 0 depth; <code>CNOT</code> synchronizes layers). "
              f"<code>and_count</code> is a measurement-assisted Toffoli/4 cost, not unitary T-count. "
              f"Exhaustive basis-state simulation proves superposition correctness because X/CNOT permute basis states, clean-target <code>AND</code> adds no phase, and <code>AND_UNC</code> measurement phase cancels on basis states.</dd>"
-             f"<dt>Significance rule</dt><dd>eps-dominance ({esc(suite['significance_bar'])})</dd>"
+             f"<dt>Significance rule</dt><dd>eps-dominance ({esc(bar)}): no prior significance-frontier point within "
+             f"{esc(bar)} on all three axes, weakly dominates at least one point, and cuts at least one axis by "
+             f"{esc(bar)}</dd>"
              "</dl></section>")
+    P.append("<h2 id=frontier>Pareto frontier</h2>")
+    if frontier_entries:
+        P.append(table_head(axes, rel, show_circuit_metrics=False)
+                 + "".join(entry_row(e, rel, axes=axes, show_circuit_metrics=False) for e in frontier_entries)
+                 + "</tbody></table>")
+        anc_budgets = sorted({(e["receipt"].get("resources") or {}).get("ancillas", 0) for e in frontier_entries})
+        if len(anc_budgets) > 1:
+            P.append("<h3>Ancilla budget cells</h3><p>One cell per distinct ancilla count appearing on the frontier.</p>")
+            P.append("<table class=board><thead><tr><th class=num>Ancillas &le;</th><th>Entries on cell frontier</th></tr></thead><tbody>")
+            for k in anc_budgets:
+                in_cell = [e for e in frontier_entries if (e["receipt"].get("resources") or {}).get("ancillas", 0) <= k]
+                links = ", ".join(f"<a href='{entry_href(e['id'], rel)}'>{esc(e['id'])}</a>" for e in in_cell)
+                P.append(f"<tr><td class=num>{k:,}</td><td>{links}</td></tr>")
+            P.append("</tbody></table>")
+    else:
+        P.append("<p>No passing entries yet.</p>")
     P.append("<h2 id=entries>Entries</h2>")
-    P.append(table_head(axes, rel) + "".join(entry_row(e, rel, axes=axes) for e in all_entries) + "</tbody></table>")
+    tags = sorted({t for e in all_entries for t in _entry_tags(e)})
+    vocab = suite.get("method_tags") or {}
+    if tags:
+        P.append(_filter_bar("data-tags", "method tag", [(t, vocab.get(t, t)) for t in tags]))
+    regimes = sorted({_regime(e) for e in all_entries if _regime(e)})
+    if len(regimes) > 1:
+        P.append(_filter_bar("data-regime", "regime", [(r, REGIMES.get(r, r)) for r in regimes]))
+    P.append(table_head(axes, rel, show_tags=True, show_circuit_metrics=False)
+             + "".join(entry_row(e, rel, axes=axes, show_tags=True, show_circuit_metrics=False) for e in all_entries)
+             + "</tbody></table>")
+    P.append(TAG_FILTER_SCRIPT)
     P.append(_close(rel))
     return "\n".join(P)
 

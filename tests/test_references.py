@@ -25,7 +25,8 @@ import synth  # noqa: E402
 ENV = {"schema_version": "0.1.0", "challenge_id": "ft.block-synthesis", "challenge_version": "0.1.0-draft",
        "track_id": "t", "task_ids": ["x@0.1.0-draft"], "submission_id": "s", "authors": ["@a"],
        "artifact": {"kind": "synthesis-circuit", "path": "circuit.txt", "sha256": "a" * 64},
-       "provenance": {"source_repository": "r", "source_revision": "v"}}
+       "provenance": {"source_repository": "r", "source_revision": "v"},
+       "training_regime": "general"}
 GOOD = ["arXiv:2209.03478", "arXiv:2209.03478v2", "arXiv:quant-ph/0505030", "arXiv:math.DG/0211159",
         "doi:10.1073/pnas.1801723115", "doi:10.26421/QIC6.1-6", "childs2018toward"]
 BAD = ["arxiv:2209.03478", "arXiv:2209.034", "arXiv:", "doi:10.1/x", "doi:10.1073/a b", "doi:10.1073/<x>",
