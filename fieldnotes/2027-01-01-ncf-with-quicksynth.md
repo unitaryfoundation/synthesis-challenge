@@ -52,7 +52,7 @@ A word took a few milliseconds at most.
 
 - **G1** holds for all four circuits.
 - **G2** fails. Frontiers were read at `main` commit 382791a. At 0 ancillas the entry with the fewest T gates has 5.7 times fewer T gates and 14 times less T-depth on Hubbard 2×2, and 3.6 and 6.1 times on Heisenberg.
-- **C1** holds on both tasks. At equal steps NCF cuts the T-count by 54.8% (8 steps) and 56.5% (7 steps) on Hubbard 2×2, and by 56.4% (6 steps) and 55.2% (7 steps) on Heisenberg. The paper reports 57.0% on average against gridsynth. With the stand-in the cuts were 24.0% and 30.7%.
+- **C1** holds on both tasks. At equal steps NCF cuts the T-count by 54.8% (8 steps) and 56.5% (7 steps) on Hubbard 2×2, and by 56.4% (6 steps) and 55.2% (7 steps) on Heisenberg. The paper's results section reports 57.0% on average against gridsynth; the 57.4% of its abstract is against Rustiq with Trasyn. With the stand-in the cuts were 24.0% and 30.7%.
 - **Against the kit's commuting groups,** NCF now has fewer T gates, by 36% on Hubbard 2×2 and 35% on Heisenberg, but more T-depth, 3.7 and 1.4 times. Neither dominates. This replaces the first pilot's finding that the groups win on both axes.
 - **Against filed `general` entries,** each task's best NCF circuit dominates all three compiler defaults.
 - **The extra step is gone.** The first pilot needed 8 and 7 steps. Cheaper words make a tighter precision affordable, so 7 and 6 steps now pass, as for the other circuits.
@@ -65,7 +65,7 @@ A word took a few milliseconds at most.
 
 Against these, NCF's cut at 7 steps on Hubbard 2×2 is 49.3% and not 56.5%, and its lead over the commuting groups is 28% and 31%. Every verdict stands.
 
-**Reproduction.** With the pinned QuickSynth importable, `uv run --frozen python spikes/issue317_pilots.py rows --only ncf-quicksynth --out-dir DIR` rebuilds the four circuits at their full precisions, held in the spike's `ROWS`. QuickSynth is not a dependency of this repository.
+**Reproduction.** In a clone of QuickSynth at the pinned commit, `uv pip install --no-deps --python <this repository's .venv> .` builds it into this repository's environment and keeps the locked NumPy; an install that resolves its own NumPy can pull one that the locked numba refuses. Then `uv run --frozen python spikes/issue317_pilots.py rows --only ncf-quicksynth --out-dir DIR` rebuilds the four circuits at their full precisions, held in the spike's `ROWS`. QuickSynth is not a dependency of this repository.
 
 No submission was opened: every circuit is dominated.
 

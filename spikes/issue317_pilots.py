@@ -235,7 +235,9 @@ def tune(task, method, steps, synth, formula=FORMULA, bounds=None, rounds=7):
 
 
 def write(path, circuit):
-    pathlib.Path(path).write_text(json.dumps(circuit["gates"]) + "\n")
+    path = pathlib.Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(circuit["gates"]) + "\n")
 
 
 def cmd_build(args):
