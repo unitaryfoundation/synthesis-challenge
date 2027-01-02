@@ -1,0 +1,36 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "arithmetic",
+ "task_ids": [
+  "arithmetic.rsqrt-10b@0.18.0"
+ ],
+ "submission_id": "rsqrt-10b-counter-tree-41-14-15",
+ "authors": [
+  "@CYBELYSIA"
+ ],
+ "method": {
+  "name": "Reassociated three-input counters with 15 temporary wires",
+  "tags": [
+   "lookup-compression",
+   "carry-save"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "size": 25287,
+  "sha256": "6417cbf8bbdf3859f6ec6e2a51f9bb354799ec9818c193a26118a97b2c2c09fc"
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6",
+  "agent_harness": "OpenAI CLI"
+ },
+ "training_regime": "instance_specific",
+ "builds_on": [
+  "rsqrt-10b-compact-carry"
+ ]
+}
