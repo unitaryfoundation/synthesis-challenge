@@ -397,7 +397,7 @@ def test_an_order_is_refused_where_it_would_be_ignored(order, monkeypatch, capsy
     monkeypatch.setattr(baselines, "run", lambda *_: pytest.fail("tuned the single-task baselines"))
     with pytest.raises(SystemExit):
         baselines.main()
-    assert "--order needs --family or --certified" in capsys.readouterr().err
+    assert "--order needs --family, --certified or --layered" in capsys.readouterr().err
 
 
 def _exact_bound(factors, H, order):

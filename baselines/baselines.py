@@ -947,17 +947,20 @@ def build_layered_circuit(task: dict, synth, *, grouping: str, steps: int, ancil
                           order: int = 2, submission_id: str = "baseline"):
     """A two-rate second-order formula whose groups are diagonalised, with independent rotations in parallel.
 
-    The layout is that of group_circuits.py. PAIRED turns two rotations of equal size into one parity-controlled gate.
+    With the one-rate groupings, `order` may also be an optimised formula of SPLITTINGS, such as BM4, over the same
+    groups (the sparse SYK task, issue 506). The layout is that of group_circuits.py. PAIRED turns two rotations of equal size into one parity-controlled gate.
     Ancillas hold parities, so that a layer can take more rotations than there are qubits. They change
     T-depth and not T-count.
     """
-    if task["controlled"] or order != 2 or grouping not in LAYERED_GROUPINGS:
-        raise ValueError("a layered circuit is a second-order formula for an uncontrolled task")
+    if task["controlled"] or grouping not in LAYERED_GROUPINGS or not (
+            order == 2 or (order in SPLITTINGS and grouping in (LAYERED_ONE_RATE, PAIRED_ONE_RATE))):
+        raise ValueError("a layered circuit is a second-order formula for an uncontrolled task, or with groups by size "
+                         "an optimised one")
     n, exact = task["target_qubits"], isinstance(synth, ExactRz)
     terms = [(p, float(c)) for p, c in task["terms"] if set(p) != {"I"}]
     if grouping in (LAYERED_ONE_RATE, PAIRED_ONE_RATE):
         groups = group_circuits.sorted_groups(terms)
-        schedule = suzuki_schedule(len(groups), float(task["t"]), steps, 2)
+        schedule = suzuki_schedule(len(groups), float(task["t"]), steps, order)
     else:
         groups, schedule = group_circuits.two_rate_schedule(terms, float(task["t"]), steps)
     layouts = [group_circuits.Group(g, n, pairing=grouping in (PAIRED, PAIRED_ONE_RATE), ancillas=ancillas) for g in groups]
@@ -1323,24 +1326,34 @@ LAYERED_RULE_CHOSEN_ON = {"beh2_stretched_sto3g_fc_4e5o_jw"}
 
 # provenance.references of a single task's baselines: the task's source, the second-order formula and the rotation
 # synthesis. Only the tasks listed here carry them; envelopes written before this list carry none.
-TASK_REFERENCES = {"nmr_difluoroheptane_10spin_1t": ["burov2026onestep", "suzuki1991general", "ross2016optimal"]}
+TASK_REFERENCES = {"nmr_difluoroheptane_10spin_1t": ["burov2026onestep", "suzuki1991general", "ross2016optimal"],
+                   "sparse_syk_binary_10q": ["xu2020sparse", "doi:10.1016/S0377-0427(01)00492-7", "ross2016optimal"]}
+
+# The method of a layered baseline with an optimised formula in place of the second-order one.
+LAYERED_FORMULA_METHOD = {(BM4, LAYERED_ONE_RATE): "fourth-order Blanes-Moan, groups by size, diagonalised in parallel layers + gridsynth (Ross-Selinger)",
+                          (BM4, PAIRED_ONE_RATE): "fourth-order Blanes-Moan, groups by size, diagonalised with equal rotations paired by parity"}
 
 
-def layered_baseline_id(task, grouping, ancillas):
-    return f"baseline-{task_slug(task['id'])}-{grouping}" + {0: "", 1: "-1-ancilla"}.get(ancillas, f"-{ancillas}-ancillas")
+def layered_baseline_id(task, grouping, ancillas, order=2):
+    formula = "" if order == 2 else f"{_formula_slug(order)}-"
+    return (f"baseline-{task_slug(task['id'])}-{formula}{grouping}"
+            + {0: "", 1: "-1-ancilla"}.get(ancillas, f"-{ancillas}-ancillas"))
 
 
 def layered_submission(task, suite, recipe, circuit, *, source_repository, source_revision):
     """(id, {file name: text}) of a layered baseline."""
     ancillas = recipe["ancillas"]
-    sid = layered_baseline_id(task, recipe["grouping"], ancillas)
+    order = recipe.get("order", 2)
+    sid = layered_baseline_id(task, recipe["grouping"], ancillas, order)
+    name = LAYERED_METHOD[recipe["grouping"]] if order == 2 else LAYERED_FORMULA_METHOD[(order, recipe["grouping"])]
     text = verify.dumps_circuit(task["id"], circuit["n_qubits"], circuit["gates"])
     env = {
         "schema_version": "0.1.0", "challenge_id": verify.CHALLENGE_ID, "challenge_version": suite["version"],
         "track_id": task["track"], "task_ids": [f"{task['id']}@{suite['version']}"], "submission_id": sid,
         "authors": [BASELINE_AUTHOR], "baseline": True,
-        "method": {"name": LAYERED_METHOD[recipe["grouping"]] + (", parities copied to ancillas" if ancillas else ""),
+        "method": {"name": name + (", parities copied to ancillas" if ancillas else ""),
                    "tags": ["commuting-groups"] + (["multirate"] if recipe["grouping"] in (LAYERED, PAIRED) else [])
+                   + (["higher-order-product"] if order != 2 else [])
                    + (["phase-gadget-optimization"] if recipe["grouping"] in (PAIRED, PAIRED_ONE_RATE) else [])
                    + (["parity-ancillas"] if ancillas else [])},
         "recipe": recipe,
@@ -1357,10 +1370,11 @@ def layered_submission(task, suite, recipe, circuit, *, source_repository, sourc
 
 def _layered_from_recipe(task, recipe):
     return build_layered_circuit(task, GridSynth(), grouping=recipe["grouping"], steps=recipe["steps"],
-                                 ancillas=recipe["ancillas"], precision=recipe["rotation_precision"])
+                                 ancillas=recipe["ancillas"], precision=recipe["rotation_precision"],
+                                 order=recipe.get("order", 2))
 
 
-def run_layered(task_id, groupings, source_revision, out=SUBMISSIONS):
+def run_layered(task_id, groupings, source_revision, out=SUBMISSIONS, order=2):
     """Tune and write the layered baselines of one task, for every ancilla count it allows.
 
     Ancillas change the layout and not the operator, so the steps and precision found without them are used throughout.
@@ -1369,13 +1383,14 @@ def run_layered(task_id, groupings, source_revision, out=SUBMISSIONS):
     suite, (task, _) = verify.load_suite(), verify.load_task(task_id)
     for grouping in groupings:
         print(f"{task_id}: {grouping}", flush=True)
-        best = tune_suzuki(task, GridSynth(), 2, grouping, log=lambda m: print(m, flush=True))
+        best = tune_suzuki(task, GridSynth(), order, grouping, log=lambda m: print(m, flush=True))
         if best is None:
             print("  no passing configuration within the caps", flush=True)
             continue
         depth = None
         for ancillas in range(task["max_ancillas"] + 1):
-            recipe = {"script": "baselines/baselines.py", "grouping": grouping, "ancillas": ancillas, "steps": best[2],
+            recipe = {"script": "baselines/baselines.py", "grouping": grouping, **({"order": order} if order != 2 else {}),
+                      "ancillas": ancillas, "steps": best[2],
                       "rotation_precision": best[3], "pygridsynth": version("pygridsynth"),
                       "max_error_over_epsilon": MAX_ERROR_OVER_EPSILON}
             circuit = _layered_from_recipe(task, recipe)
@@ -2190,14 +2205,17 @@ def main():
     ap.add_argument("--write", action="store_true",
                     help="with --rebuild: rewrite circuit.txt and its hash instead of comparing (format changes)")
     args = ap.parse_args()
-    if args.order and not (args.family or args.certified):
-        ap.error("--order needs --family or --certified")
+    if args.order and not (args.family or args.certified or args.layered):
+        ap.error("--order needs --family, --certified or --layered")
+    if args.layered and args.order and len(args.order) != 1:
+        ap.error("--layered takes one --order")
     if args.rebuild is not None:
         rebuild(args.rebuild, write=args.write, workers=args.workers)
     elif args.mixed:
         run_mixed(args.mixed, args.source_revision, args.workers)
     elif args.layered:
-        run_layered(args.layered, args.grouping or (LAYERED, PAIRED), args.source_revision)
+        run_layered(args.layered, args.grouping or (LAYERED, PAIRED), args.source_revision,
+                    order=args.order[0] if args.order else 2)
     elif args.certified:
         run_certified(args.certified, args.order or (2, 4), args.source_revision)
     elif args.family and args.recipes:

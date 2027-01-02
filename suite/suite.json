@@ -1317,6 +1317,26 @@
    "suite_version": "0.18.0"
   },
   {
+   "id": "molecular-evolution.sparse-syk-pm-j-10q-uncontrolled-t0.4-eps1e-3",
+   "track": "molecular-evolution",
+   "role": "scored",
+   "model": "sparse_syk_binary_10q",
+   "system_qubits": 10,
+   "controlled": false,
+   "max_ancillas": 0,
+   "max_gates": 400000,
+   "max_dense_ops": 4500,
+   "caps_status": "not measured on this task's own terms: the 0-ancilla dense-op cap of stretched BeH2 at the same width, 4,500, which the NMR task at 1 T also keeps, under the rule of issue #355 in CONTRIBUTING.md. The cap of 0 ancillas follows the pilot of issue #506: every 10-qubit circuit with ancillas took at least 2,485 dense ops, over the 1- and 2-ancilla caps of N2, and the largest gain from ancillas was 5.4% of T on one seed, inside the scatter of the precision search",
+   "t": 0.4,
+   "description": "Sparse SYK model with random-sign couplings on 20 Majorana fermions (10 qubits): H = sum J_abcd chi_a chi_b chi_c chi_d over 80 quartets, 4 per Majorana, drawn at random from the C(20, 4) = 4845, each with J_abcd = +-sigma of a random sign, sigma^2 = (6 / 20^3) (4845 / 80), {chi_a, chi_b} = 2 delta_ab. The sparse model of Xu, Susskind, Su and Swingle (arXiv:2008.02303), the instance of seed 1 of spikes/v03_candidates.py (numpy default_rng([1, 10])). Jordan-Wigner: chi_2q = Z..Z X_q and chi_2q+1 = Z..Z Y_q, so each quartet is one Pauli string with coefficient +-sigma. The 80 terms are listed in greedy commuting groups in the order drawn. Uncontrolled e^{-iHt}. This is the class, not an instance of any paper: the fault-tolerant count published for SYK (Babbush, Berry and Neven, Phys. Rev. A 99, 040301 (2019)) is for the dense model with Gaussian couplings, so no figure compares.",
+   "scenario": "The sparse Sachdev-Ye-Kitaev model, a toy model of quantum holography and of strongly interacting fermions, in the form that keeps only a few couplings per fermion so that it fits a small computer. With couplings of one size and random signs, many rotations of a step have one angle, so pairing equal rotations by parity takes a third off the T-count, while diagonalising commuting groups into parallel layers, without pairing, takes up to a fifth off the T-depth: the two layouts of one formula trade T-count against T-depth. The best circuits known when the task was added take one step of a fourth-order formula.",
+   "source": {
+    "citation": "arXiv:2008.02303",
+    "license": "Apache-2.0",
+    "derivation": "suite/generate/build_suite.py"
+   }
+  },
+  {
    "id": "arithmetic.rsqrt-10b",
    "track": "arithmetic",
    "role": "scored",
@@ -1478,6 +1498,8 @@
   "baseline-nmr-difluoroheptane-1t-10q-layered-one-rate",
   "baseline-nmr-difluoroheptane-1t-10q-layered-pairs-one-rate",
   "baseline-nmr-difluoroheptane-1t-10q-term-ordered",
+  "baseline-sparse-syk-pm-j-10q-bm4-layered-one-rate",
+  "baseline-sparse-syk-pm-j-10q-bm4-layered-pairs-one-rate",
   "baseline-phi4-2x4-8q-commuting-groups",
   "baseline-phi4-2x4-8q-split-operator",
   "baseline-schwinger-truncated-100q-bm4-certified",
