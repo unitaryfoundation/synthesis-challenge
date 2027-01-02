@@ -1,0 +1,42 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "block-encoding",
+ "task_ids": [
+  "block-encoding.h8-chain-sto3g-16q-delta1e-2@0.18.0"
+ ],
+ "submission_id": "h8-select-1166-20-162",
+ "authors": [
+  "@Sasatds"
+ ],
+ "method": {
+  "name": "Four-sheet selector with a 73-product lookup and partially paired rotation planes at T-depth 20",
+  "tags": [
+   "pauli-lcu",
+   "qrom-lookup",
+   "symmetry-reduction",
+   "electron-number-shift"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "size": 157931,
+  "sha256": "4b7cfe4eb681fbc313bb89ab35a6b1802f6792989ed80fbe2785cd28d40a17f8"
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6.3 Astra",
+  "agent_harness": "Codex"
+ },
+ "training_regime": "instance_specific",
+ "builds_on": [
+  "h8-select-1068-27-169",
+  "h8-four-sheets-960-26-133",
+  "h8-majorana-1048-24-155",
+  "h8-grouped-153-20-201",
+  "h8-spinpartial-t1152-20-178"
+ ]
+}
