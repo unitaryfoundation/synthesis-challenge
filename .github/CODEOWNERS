@@ -3,6 +3,7 @@
 # merge: the required checks and tests jobs do, and the checks judge
 # submission pull requests. A change to a trusted path must also re-pin
 # verify/validator_manifest.json, so the manifest diff shows exactly which
-# trusted files changed. Later lines take precedence.
+# trusted files changed. The @logins below are also CI's list of
+# maintainers (verify/run_pr_checks.py). Later lines take precedence.
 *              @mathysrennela @vprusso @farlab
 /submissions/

@@ -181,6 +181,8 @@ def reordered(data):
 # The lines of an arithmetic circuit file. verify/arithmetic.py parses with the same grammar.
 ARITHMETIC_MAGIC = "synthesis-arithmetic 1"
 ARITHMETIC_HEADER_LINES = 6  # magic, task, qubits, input, output, "ops"
+# Version 2 adds a `dirty` register line after `output`: its header is one line longer.
+ARITHMETIC_HEADERS = {ARITHMETIC_MAGIC: ARITHMETIC_HEADER_LINES, "synthesis-arithmetic 2": ARITHMETIC_HEADER_LINES + 1}
 _ARITH_OP_RE = re.compile(r"(X|CNOT|AND|AND_UNC)((?: (?:0|[1-9][0-9]*))+)")
 _ARITH_ARITY = {"X": 1, "CNOT": 2, "AND": 3, "AND_UNC": 3}
 
@@ -200,14 +202,15 @@ def arithmetic_reordered(data):
     every op line is moved whole, so a file the parser refuses never comes out
     equal to one it accepts.
     """
-    if (len(data) > MAX_CIRCUIT_BYTES or not data.startswith(ARITHMETIC_MAGIC.encode() + b"\n")
-            or not data.endswith(b"\n") or not data.isascii()):
+    if (len(data) > MAX_CIRCUIT_BYTES or not _arithmetic_magic(data) or not data.endswith(b"\n")
+            or not data.isascii()):
         return data
     lines = data.decode("ascii")[:-1].split("\n")
-    if len(lines) < ARITHMETIC_HEADER_LINES or lines[ARITHMETIC_HEADER_LINES - 1] != "ops":
+    header = ARITHMETIC_HEADERS[lines[0]]
+    if len(lines) < header or lines[header - 1] != "ops":
         return data
     layer, ops = {}, []
-    for line in lines[ARITHMETIC_HEADER_LINES:]:
+    for line in lines[header:]:
         m = _ARITH_OP_RE.fullmatch(line)
         if not m:
             return data
@@ -219,13 +222,18 @@ def arithmetic_reordered(data):
             layer[q] = n
         ops.append((n, min(qs), line))
     ops.sort(key=lambda op: op[:2])
-    return ("\n".join(lines[:ARITHMETIC_HEADER_LINES] + [line for _, _, line in ops]) + "\n").encode("ascii")
+    return ("\n".join(lines[:header] + [line for _, _, line in ops]) + "\n").encode("ascii")
+
+
+def _arithmetic_magic(data):
+    """Whether the bytes start with the first line of an arithmetic circuit file, of either version."""
+    return any(data.startswith(m.encode() + b"\n") for m in ARITHMETIC_HEADERS)
 
 
 def canonical(data):
     """A circuit file in the one order the duplicate check compares: `reordered` or `arithmetic_reordered` by its
     first line; any other bytes unchanged."""
-    if data.startswith(ARITHMETIC_MAGIC.encode() + b"\n"):
+    if _arithmetic_magic(data):
         return arithmetic_reordered(data)
     return reordered(data)
 
