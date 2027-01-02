@@ -1347,7 +1347,7 @@ def best_so_far(tb, axes, rel="", size=None):
         return ""
     text = (f"At {size} qubits: " if size else "") + lowest(passed) + "."
     if general and lowest(general) != lowest(passed):
-        text += (f" Among baselines and methods that say they were not tuned to this {'family' if size else 'task'}: "
+        text += (f" Among untuned baselines and methods that say they were not tuned to this {'family' if size else 'task'}: "
                  f"{lowest(general)}.")
     return text
 
