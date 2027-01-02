@@ -1,7 +1,7 @@
 {
   "_comment": "Pinned SHA-256 of every trusted file: the verifier, the repository checks, the workflows, the suite pins and the environment. CI (check_validator_integrity.py) fails if any of these files drifts from this pin. Re-pin deliberately with `python verify/check_validator_integrity.py --update` and get the diff reviewed.",
   "files": {
-    ".github/CODEOWNERS": "c39c37aadadcdc076544857a6f9edb01f4db3d1b2558d4b73134ef8fd2470f5c",
+    ".github/CODEOWNERS": "e8ef2e44e979c17fe51ea58e3ff8188a08a815a37d98ae405ebb6f27c69aeed7",
     "pyproject.toml": "6321c1abb56763754d10e0db18490ea2bbb84bb0ccc7840f98c2a6a0c440c5b7",
     "uv.lock": "20ea2004c201fe06083d14e4bf03844eee404610de31f54926f9b13bbdc7b889",
     ".python-version": "7b55f8e67b5623c4bef3fa691288da9437d79d3aba156de48d481db32ac7d16d",
