@@ -355,6 +355,7 @@ dl.facts .hint{{color:#666;margin-left:8px}}
 .scatter .mark{{stroke:#fff;stroke-width:3;paint-order:stroke}}
 .scatter .mark.front{{stroke:{DARK};stroke-width:2;paint-order:normal}}
 .scatter .leader{{stroke:#999;stroke-width:1}}
+.scatter .stair{{fill:none;stroke:#555;stroke-width:1.5}}
 .chart text.title{{font-weight:600}}
 .scatter text.name{{fill:{DARK};font-weight:600;stroke:#fff;stroke-width:4;paint-order:stroke;pointer-events:none}}
 .chartkey{{display:flex;flex-wrap:wrap;gap:6px 18px;list-style:none;margin:10px 0;padding:0;font-size:13px}}
@@ -567,7 +568,7 @@ header.topbar .topnav a{{font-size:12px;padding:4px 8px}}
  .pipeline .gate,.pipeline .rot{{fill:var(--soft)}}
  .chart text{{fill:var(--mut)}}
  .chart .grid{{stroke:var(--ln)}}
- .chart .ax,.chart .ref,.scatter .leader{{stroke:var(--mut)}}
+ .chart .ax,.chart .ref,.scatter .leader,.scatter .stair{{stroke:var(--mut)}}
  .scatter text.name{{fill:var(--ink);stroke:var(--bg)}}
  .chart .pt{{stroke:var(--bg)}}
  .chart .pt.sig{{stroke:var(--bg)}}
