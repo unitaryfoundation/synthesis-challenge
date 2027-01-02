@@ -140,11 +140,19 @@ def _spread(wanted, gap, lo, hi):
     return out
 
 
+def staircase(points):
+    """The ids of the points that no other point beats on both plotted axes: none is as low or lower on x and on y and
+    lower on one. This ignores the budget axis, so a Pareto frontier point can be off it."""
+    return {p["id"] for p in points
+            if not any(q["x"] <= p["x"] and q["y"] <= p["y"] and (q["x"], q["y"]) != (p["x"], p["y"]) for q in points)}
+
+
 def scatter_svg(points, x_label, y_label, width=720, height=380):
     """Every entry of a task on its two cost axes; cheaper is down and to the left.
 
     `points` is [{"id", "href", "kind", "x", "y", "ancillas", "frontier"}], with `kind` a key of KINDS. Entries on the
-    Pareto frontier are outlined and named. Each marker links to its entry.
+    Pareto frontier are outlined, and named where their markers leave room (see `_named`). A step line under the
+    markers joins the staircase (see `staircase`). Each marker links to its entry.
     """
     pad_l, pad_r, pad_t, pad_b = 72, 16, 14, 46
     w, h = width - pad_l - pad_r, height - pad_t - pad_b
@@ -170,6 +178,14 @@ def scatter_svg(points, x_label, y_label, width=720, height=380):
                    f"<text x={sx(t):.1f} y={pad_t + h + 16} text-anchor=middle>{t:,}</text>")
     out.append(_axis_titles(x_label + (" (log scale)" if x_log else ""), y_label + (" (log scale)" if y_log else ""),
                             pad_l + w / 2, height - 8, pad_t + h / 2))
+    # The staircase runs across from each of its points, then down to the next. Its segments are horizontal or vertical,
+    # so they stay straight on a log scale; the corners go through the same sx and sy as the markers.
+    stair = staircase(points)
+    steps = sorted({(p["x"], p["y"]) for p in points if p["id"] in stair})
+    if len(steps) > 1:
+        (x0, y0), rest = steps[0], steps[1:]
+        d = f"M{sx(x0):.1f},{sy(y0):.1f}" + "".join(f"H{sx(x):.1f}V{sy(y):.1f}" for x, y in rest)
+        out.append(f'<path class=stair d="{d}" />')
     ordered = sorted(points, key=lambda p: p["frontier"])  # the frontier is drawn last, on top
     # Wider targets for the pointer go below every marker, so that a near neighbour's marker still takes its own click.
     for p in ordered:
@@ -177,8 +193,10 @@ def scatter_svg(points, x_label, y_label, width=720, height=380):
                    f'<circle class=hit cx={sx(p["x"]):.1f} cy={sy(p["y"]):.1f} r=12><title>{_point_text(p, x_label, y_label)}'
                    "</title></circle></a>")
     marks, half = [], pad_l + w * 0.55
+    to_name = _named(points, stair, sx, sy)
     for right in (True, False):  # a name goes on the side of its point that has room for it
-        named = sorted((p for p in points if p["frontier"] and (sx(p["x"]) < half) is right), key=lambda p: (sy(p["y"]), -sx(p["x"])))
+        named = sorted((p for p in points if p["id"] in to_name and (sx(p["x"]) < half) is right),
+                       key=lambda p: (sy(p["y"]), -sx(p["x"])))
         if not named:
             continue
         xs, ys = [sx(p["x"]) for p in named], [sy(p["y"]) for p in named]
@@ -198,21 +216,39 @@ def scatter_svg(points, x_label, y_label, width=720, height=380):
     return "".join(out + marks) + "</svg>"
 
 
+def _named(points, stair, sx, sy, gap=16):
+    """The ids of the frontier points to name: the ends of the staircase, the rest of it, then the frontier points off
+    it, each only where its marker is at least `gap` from those of the points named before it. A tight cluster gets a
+    few names rather than a wall of them; every point keeps its title, and the table lists them all."""
+    front = sorted((p for p in points if p["frontier"]), key=lambda p: (p["x"], p["y"]))
+    on = [p for p in front if p["id"] in stair]
+    order = on[:1] + on[-1:] + on[1:-1] + [p for p in front if p["id"] not in stair]
+    named, at = set(), []
+    for p in order:
+        x, y = sx(p["x"]), sy(p["y"])
+        if p["id"] not in named and all(math.hypot(x - a, y - b) >= gap for a, b in at):
+            named.add(p["id"])
+            at.append((x, y))
+    return named
+
+
 def scatter_table(points, x_label, y_label):
     """Visually hidden data table mirroring scatter_svg for screen readers."""
     budget = points[0].get("budget", "ancillas") if points else "ancillas"
     blbl = html.escape(budget.capitalize())
     xlbl = html.escape(x_label)
     ylbl = html.escape(y_label)
+    stair = staircase(points)
     rows = "".join(
         f"<tr><td data-label=Entry>{html.escape(p['id'])}</td><td data-label='{xlbl}'>{_figure(p['x'])}</td>"
         f"<td data-label='{ylbl}'>{_figure(p['y'])}</td>"
-        f"<td data-label='{blbl}'>{p['ancillas']}</td><td data-label=Frontier>{'yes' if p['frontier'] else 'no'}</td></tr>"
+        f"<td data-label='{blbl}'>{p['ancillas']}</td><td data-label=Frontier>{'yes' if p['frontier'] else 'no'}</td>"
+        f"<td data-label=Staircase>{'yes' if p['id'] in stair else 'no'}</td></tr>"
         for p in points
     )
     return (f"<table class=sr-only><caption>{ylbl} against {xlbl}</caption>"
             f"<thead><tr><th>Entry</th><th>{xlbl}</th><th>{ylbl}</th>"
-            f"<th>{blbl}</th><th>Frontier</th></tr></thead>"
+            f"<th>{blbl}</th><th>Frontier</th><th>Staircase</th></tr></thead>"
             f"<tbody>{rows}</tbody></table>")
 
 

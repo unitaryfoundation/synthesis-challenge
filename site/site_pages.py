@@ -1219,8 +1219,10 @@ def cost_scatter(ents, on_frontier, axes, rel=""):
                   f"{KIND_NAMES[k]}</li>" for k in present)
     declared = " Whether a method is general or fitted to the task is self-reported." if {"general", "instance_specific"} & set(present) else ""
     x, y = _axis_label(axes[0]), _axis_label(axes[1])
-    return (f"<h2>{y} against {x}</h2><p>Cheaper is down and to the left. The outlined, named entries are on the Pareto "
-            f"frontier, which also counts {budget}.{declared} Each point links to its entry. Points can "
+    return (f"<h2>{y} against {x}</h2><p>Cheaper is down and to the left. The outlined entries are on the Pareto "
+            f"frontier, which also counts {budget}, and named where there is room. The line joins the entries nothing "
+            f"beats on both axes: outlined points off it are on the frontier because of their {budget}.{declared} Each "
+            f"point links to its entry. Points can "
             f"overlap: the table of <a href='#entries'>all entries</a> lists every one.</p>"
             f"<ul class=chartkey>{key}</ul>" + chart_box(scatter_svg(points, x, y), scatter_table(points, x, y)))
 
@@ -1527,6 +1529,7 @@ def arith_task_page(board, tid):
             P.append("</tbody></table>")
     else:
         P.append("<p>No passing entries yet.</p>")
+    P.append(cost_scatter(all_entries, tb.get("frontier") or [], axes, rel))
     P.append("<h2 id=entries>Entries</h2>")
     tags = sorted({t for e in all_entries for t in _entry_tags(e)})
     vocab = suite.get("method_tags") or {}
