@@ -570,8 +570,7 @@ def load_board(root=ROOT, *, cache_dir=None, jobs=None, cold=False, prune_memo=F
             e["significance"] = lv
         cells = (frontier.cell_frontiers(listed, max_ancillas) if max_ancillas is not None else
                  qubit_cells(listed))
-        general_listed = [e for e in listed if e["baseline"]
-                          or entries[e["submission_id"]]["envelope"].get("training_regime") == "general"]
+        general_listed = [e for e in listed if counts_as_general(entries[e["submission_id"]])]
         return {
             "baselines": bases,
             "submissions": subs,
@@ -816,14 +815,26 @@ def best(task_board, axis):
     return min(vals) if vals else None
 
 
-def cheapest_reference(task_board, axes):
-    """{axis: entry} for T-count and T-depth: the cheapest baseline or entry that declares the general regime.
+def counts_as_general(e):
+    """Whether an entry belongs to the board's general view: an entry that declares `training_regime` `general`, or
+    a baseline that doesn't declare `instance_specific` (one that declares nothing counts).
+
+    The regime is self-reported, so this only picks what the unranked general view lists; nothing ranked reads it.
+    """
+    regime = e["envelope"].get("training_regime")
+    return regime != "instance_specific" if e["baseline"] else regime == "general"
+
+
+def cheapest_reference(task_board, axes, *, general_only=True):
+    """{axis: entry} for T-count and T-depth: the cheapest baseline or entry that `counts_as_general`.
+
+    `general_only=False` drops that filter, for a page that wants any baseline, such as its worked example.
 
     Only for a comparison beside the frontier: the regime is self-reported, so nothing ranked may read this.
     Ties go to the entry that is cheaper on the other axis, then to a baseline. Empty if there is no such entry.
     """
     pool = [e for e in task_board["baselines"] + task_board["submissions"] if e["receipt"].get("passed")
-            and (e["baseline"] or e["envelope"].get("training_regime") == "general")]
+            and (counts_as_general(e) or not general_only)]
     count, depth = axes[:2]
     return {a: min(pool, key=lambda e: (e["receipt"]["resources"][a], e["receipt"]["resources"][b]))
             for a, b in ((count, depth), (depth, count))} if pool else {}

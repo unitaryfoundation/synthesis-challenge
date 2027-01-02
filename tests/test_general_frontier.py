@@ -7,6 +7,7 @@ import pathlib
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "site"))
 
+import site_data  # noqa: E402
 import site_exports  # noqa: E402
 import site_pages  # noqa: E402
 
@@ -108,3 +109,16 @@ def test_general_frontier_coincides_with_overall():
     html = site_pages.general_frontier_section(board["tasks"]["t1"], board["entries"], ("t_count", "t_depth", "ancillas"))
     assert "Coincides with the overall Pareto frontier above." in html
     assert "unranked" in html
+
+
+def test_a_baseline_declaring_instance_specific_is_left_out_of_the_general_view():
+    """#657: a baseline counts as general unless it declares `instance_specific`; one that declares nothing counts."""
+    fitted = _entry("fitted-base", baseline=True, regime="instance_specific", t_count=50, t_depth=10)
+    plain = _entry("plain-base", baseline=True, t_count=200, t_depth=40)
+    assert not site_data.counts_as_general(fitted)
+    assert site_data.counts_as_general(plain)
+    assert site_data.counts_as_general(_entry("gen", regime="general"))
+    assert not site_data.counts_as_general(_entry("unset"))
+    board = _board([fitted, plain], frontier_ids=["fitted-base"], general_frontier_ids=["plain-base"])
+    cheapest = site_data.cheapest_reference(board["tasks"]["t1"], ("t_count", "t_depth", "ancillas"))
+    assert {e["id"] for e in cheapest.values()} == {"plain-base"}

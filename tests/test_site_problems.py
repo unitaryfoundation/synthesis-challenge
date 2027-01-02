@@ -497,7 +497,7 @@ def test_the_best_figures_come_from_the_board():
     best = lambda *subs, base=(): _text(site_pages.best_so_far({"baselines": list(base), "submissions": list(subs)}, axes))  # noqa: E731
     assert best() == best(entry("bad", 1, 1, passed=False)) == ""
     tuned, general = entry("a", 100, 90, regime="instance_specific"), entry("b", 200, 50, regime="general")
-    assert best(tuned, general) == ("T-count 100 and T-depth 50. Among baselines and methods that say they were not tuned to "
+    assert best(tuned, general) == ("T-count 100 and T-depth 50. Among untuned baselines and methods that say they were not tuned to "
                                     "this task: T-count 200 and T-depth 50.")
     assert best(general) == "T-count 200 and T-depth 50."
     assert "T-count 150" in best(tuned, general, base=[entry("c", 150, 99, baseline=True)])

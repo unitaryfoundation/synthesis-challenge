@@ -20,8 +20,8 @@ from datetime import datetime
 
 from site_charts import KINDS, OTHER, SERIES, SIZE_STYLES, marker, progress_svg, progress_table as progress_sr_table, \
     scatter_svg, scatter_table, size_chart_svg, size_chart_table
-from site_data import BADGE_INFO, HEADROOM_RATIO, ROOT, SOURCE_STATUS, best, cheapest_reference, frontier, \
-    frontmatter, is_arithmetic, layout, leading_sizes, source_status, verify
+from site_data import BADGE_INFO, HEADROOM_RATIO, ROOT, SOURCE_STATUS, best, cheapest_reference, counts_as_general, \
+    frontier, frontmatter, is_arithmetic, layout, leading_sizes, source_status, verify
 from site_block import axis_name
 import site_render
 from site_ledger import changes, figure_lines, ledger_records
@@ -1130,7 +1130,7 @@ def reference_comparison(tb, axes, rel=""):
     """
     cheapest = cheapest_reference(tb, axes)
     ents = {e["id"]: e for e in tb["baselines"] + tb["submissions"]}
-    if not cheapest or all(ents[s]["baseline"] or _regime(ents[s]) == "general" for s in tb["frontier"]):
+    if not cheapest or all(counts_as_general(ents[s]) for s in tb["frontier"]):
         return ""
     parts = []
     for axis, e in cheapest.items():
@@ -1140,21 +1140,22 @@ def reference_comparison(tb, axes, rel=""):
         kind = "a baseline" if e["baseline"] else "self-reported"
         parts.append(f"the lowest {axis_name(axis)} is {num(value)}, {gap} "
                      f"(<a href='{entry_href(e['id'], rel)}'>{esc(e['id'])}</a>, {kind})")
-    return ("<p class=reference><b>For comparison, not ranked:</b> among the baselines and the entries that declare "
-            f"themselves <code>general</code>, {', and '.join(parts)}. Nobody checks the declared regime, and some older "
+    return ("<p class=reference><b>For comparison, not ranked:</b> among the entries that declare themselves "
+            "<code>general</code> and the baselines that don't declare <code>instance_specific</code>, "
+            f"{', and '.join(parts)}. Nobody checks the declared regime, and some older "
             "entries say <code>instance_specific</code> where today's rule would say <code>general</code>, so a cheaper "
             "general method may already be listed below.</p>")
 
 
 def general_frontier_section(b, ents, axes, rel="", *, block=False, family=False):
-    """Unranked nested frontier over baselines and entries that declare `training_regime == "general"`."""
+    """Unranked nested frontier over the entries and baselines that `counts_as_general` admits."""
     gf = b.get("general_frontier") or []
     if not gf:
         return ""
     heading = ("<h2 id=general-frontier>General-method frontier "
                "<span class=hint>(unranked, self-reported)</span></h2>")
-    intro = ("<p class=reference>Computed over baselines and entries whose self-reported "
-             "<code>training_regime</code> is <code>general</code>. "
+    intro = ("<p class=reference>Computed over the entries whose self-reported <code>training_regime</code> is "
+             "<code>general</code> and the baselines that don't declare <code>instance_specific</code>. "
              "This view is unranked and does not change the overall Pareto frontier or any entry's level. "
              "Nobody checks the declared regime.</p>")
     if gf == b["frontier"]:
@@ -1333,7 +1334,7 @@ def best_so_far(tb, axes, rel="", size=None):
             s["resources"] for s in e["receipt"]["sizes"] if s["size"] == size)
 
     passed = [e for e in tb["baselines"] + tb["submissions"] if e["receipt"].get("passed")]
-    general = [e for e in passed if e["baseline"] or _regime(e) == "general"]
+    general = [e for e in passed if counts_as_general(e)]
 
     def lowest(pool):
         out = []
@@ -1346,7 +1347,7 @@ def best_so_far(tb, axes, rel="", size=None):
         return ""
     text = (f"At {size} qubits: " if size else "") + lowest(passed) + "."
     if general and lowest(general) != lowest(passed):
-        text += (f" Among baselines and methods that say they were not tuned to this {'family' if size else 'task'}: "
+        text += (f" Among untuned baselines and methods that say they were not tuned to this {'family' if size else 'task'}: "
                  f"{lowest(general)}.")
     return text
 
@@ -1851,7 +1852,7 @@ def task_page(board, tid):
         P.append(f"<p><b>Start here.</b> This is the smoke test: small, quick to check and good for trying the whole loop, from "
                  f"a first circuit to a dry run of an entry. <a href='{REPO}/starter/README.md'>The starter guide</a> walks "
                  "through it.</p>")
-    worked = cheapest_reference({"baselines": tb["baselines"], "submissions": []}, axes)
+    worked = cheapest_reference({"baselines": tb["baselines"], "submissions": []}, axes, general_only=False)
     P.append(site_problems.block([task], max_total_qubits=suite["max_total_qubits"], best=best_so_far(tb, axes, rel),
                                  related=related_boards(board, tid, rel),
                                  worked_entry=worked[axes[0]]["id"] if worked else None, rel=rel,
@@ -2025,7 +2026,7 @@ def block_task_page(board, tid):
         P.append("<section class=figstrip aria-label='Leader'><p>"
                  f"{leader_strip_line(tb, rel, fmt=lambda v: site_block.figure(axes[0], v))}</p></section>")
     P.append(block_note(rel))
-    worked = cheapest_reference({"baselines": tb["baselines"], "submissions": []}, axes)
+    worked = cheapest_reference({"baselines": tb["baselines"], "submissions": []}, axes, general_only=False)
     picture = site_pictures.figure(task)
     P.append(site_block.block(task, best=best_so_far(tb, axes, rel), worked_entry=worked[axes[0]]["id"] if worked else None,
                               rel=rel, picture=picture, purpose=site_purpose.rows([task], rel=rel)))
