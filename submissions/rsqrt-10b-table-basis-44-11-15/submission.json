@@ -1,0 +1,36 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "arithmetic",
+ "task_ids": [
+  "arithmetic.rsqrt-10b@0.18.0"
+ ],
+ "submission_id": "rsqrt-10b-table-basis-44-11-15",
+ "authors": [
+  "@CYBELYSIA"
+ ],
+ "method": {
+  "name": "Reversible table basis change with one recomputed product",
+  "tags": [
+   "lookup-compression",
+   "carry-save"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "size": 28047,
+  "sha256": "fc3e7bf4da5bcf653bba256d25e30adb809e15739ea172663d91954b55824a0d"
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6",
+  "agent_harness": "OpenAI CLI"
+ },
+ "training_regime": "instance_specific",
+ "builds_on": [
+  "rsqrt-cubic-switch-43-11-17"
+ ]
+}
