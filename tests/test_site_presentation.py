@@ -307,6 +307,53 @@ def test_text_and_chart_colours_meet_wcag():
         assert _contrast(colour, "#ffffff") >= 3, colour  # graphical objects: 3:1
 
 
+# ---- The cost chart ----
+
+def _point(sid, x, y, ancillas=0, front=False):
+    return {"id": sid, "href": f"{sid}.html", "kind": "", "x": x, "y": y, "ancillas": ancillas, "frontier": front}
+
+
+def test_the_staircase_is_the_set_nothing_beats_on_both_axes_and_is_drawn_under_the_markers():
+    figures = [(5, 90), (10, 40), (10, 40), (12, 40), (30, 20), (30, 25), (200, 3), (250, 3), (60, 60), (400, 1)]
+    points = [_point(f"p{i}", x, y, ancillas=i) for i, (x, y) in enumerate(figures)]
+    beaten = {p["id"] for p in points for q in points
+              if q["x"] <= p["x"] and q["y"] <= p["y"] and (q["x"] < p["x"] or q["y"] < p["y"])}
+    assert site_charts.staircase(points) == {p["id"] for p in points} - beaten == {"p0", "p1", "p2", "p4", "p6", "p9"}
+    svg = site_charts.scatter_svg(points, "X", "Y")
+    d = re.search(r'<path class=stair d="([^"]+)"', svg)[1]
+    assert svg.index("class=stair") < svg.index('class="mark')
+    corners = [tuple(map(float, c.split(","))) for c in re.findall(r"[\d.]+,[\d.]+", d)]
+    xs = [float(v) for v in re.findall(r"H([\d.]+)", d)]
+    ys = [float(v) for v in re.findall(r"V([\d.]+)", d)]
+    assert len(corners) == 1 and len(xs) == len(ys) == 4  # four steps join the five distinct corners
+    assert xs == sorted(xs) and ys == sorted(ys)  # right and down the page, as cost falls
+    assert 72 <= corners[0][0] < min(xs) and max(xs) <= 720 - 16 and 14 <= corners[0][1] < min(ys) and max(ys) <= 380 - 46
+    table = site_charts.scatter_table(points, "X", "Y")
+    assert table.count("<td data-label=Staircase>yes</td>") == 6
+    assert "class=stair" not in site_charts.scatter_svg([_point("a", 1, 1), _point("b", 5, 5)], "X", "Y")  # a single point
+
+
+def test_an_arithmetic_task_page_has_the_cost_chart(built):  # noqa: F811
+    _, board = built
+    tid = "arithmetic.mod-mul-12b"
+    tb = board["tasks"][tid]
+
+    def entry(sid, count, depth, ancillas):
+        return {"id": sid, "baseline": False, "level": "record", "envelope": {"authors": ["@a"]},
+                "receipt": {"passed": True, "resources": {"and_count": count, "and_depth": depth, "ancillas": ancillas},
+                            "error": {"achieved_error": 0.0, "epsilon_target": 0.0}}}
+
+    ents = [entry("deep-lean", 40, 30, 20), entry("shallow", 90, 8, 60), entry("few-ancillas", 95, 35, 4)]
+    board = {**board, "tasks": {**board["tasks"], tid: {**tb, "baselines": [], "submissions": ents,
+                                                        "frontier": [e["id"] for e in ents]}},
+             "entries": {**board["entries"], **{e["id"]: e for e in ents}}}
+    page = site_pages.arith_task_page(board, tid)
+    chart = page.split("<h2>AND-depth against AND-count</h2>")[1].split("<h2")[0]
+    assert page.index("<h2 id=frontier>") < page.index("<h2>AND-depth against AND-count</h2>") < page.index("<h2 id=entries>")
+    assert "<path class=stair" in chart and "off it are on the frontier because of their ancillas" in chart
+    assert chart.count("<td data-label=Staircase>yes</td>") == 2  # few-ancillas is on the frontier for its ancillas only
+
+
 # ---- The FAQ ----
 
 def test_faq_anchors_are_short_unique_and_stable():
