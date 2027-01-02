@@ -2709,6 +2709,8 @@ def task_shift(dec, task):
     if s is None:
         return None
     allow = task.get("shift", {"polynomial": True, "one_body": True})
+    need(allow is not False and "electrons" in task,
+         "the task does not allow electron-number shifts")
     need(allow.get("polynomial", True) or not any(s["f"][1:]), "the task allows no f1 N + f2 N^2 shift")
     o = s.get("o")
     need(o is None or allow.get("one_body", True), "the task allows no O (N - N0) shift")

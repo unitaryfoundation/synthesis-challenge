@@ -1062,7 +1062,7 @@ def home_page(board):
                      f"<p class=cardlead>{problem_lead([task]) or prose(task['description'])}</p>"
                      "<dl class=facts>"
                      f"<dt{minor}>Role</dt><dd{minor}>{role}</dd>"
-                     + (f"<dt class=minor>&delta;</dt><dd class=minor>{esc(task['delta'])} Ha</dd>" if block
+                     + (f"<dt class=minor>&delta;</dt><dd class=minor>{esc(task['delta'])}{' ' + esc(site_block.units(task)) if site_block.units(task) else ''}</dd>" if block
                         else f"<dt class=minor>Bits</dt><dd class=minor>{esc(task['spec']['input_bits'])}\u2192{esc(task['spec']['output_bits'])}</dd>" if arith
                         else f"<dt class=minor>t</dt><dd class=minor>{esc(task['t'])}</dd>")
                      + "".join(f"<dt>Best {axis_name(a)}</dt><dd>{num(best(tb, a))}</dd>"
@@ -1958,11 +1958,13 @@ def _block_details(task, tid, rel):
     """The task's own words and files, folded away as on the other tasks' pages."""
     source = task.get("hamiltonian_source")
     rows = [("In the suite's words", prose(task["description"])),
-            ("Scenario", prose(task.get("scenario") or "none stated")),
-            ("Electrons", f"N<sub>0</sub> = {esc(task['electrons'])}"),
-            ("Encoding error", f"&delta; = {esc(task['delta'])} Ha ({site_block.mha(task['delta'])})"),
+            ("Scenario", prose(task.get("scenario") or "none stated"))]
+    if "electrons" in task:
+        rows.append(("Electrons", f"N<sub>0</sub> = {esc(task['electrons'])}"))
+    rows.extend([
+            ("Encoding error", f"&delta; = {site_block.format_energy(task['delta'], task)}"),
             ("QPE uses", site_block.qpe_uses_text(task)),
-            ("Track", esc(task["track"]))]
+            ("Track", esc(task["track"]))])
     if isinstance(source, str):
         rows.append(("Integrals", f"<a href='{REPO}/{esc(source)}'>{esc(source)}</a>, which the task file copies inline"))
     elif isinstance(task.get("data_sha256"), str):
@@ -2006,7 +2008,7 @@ def block_task_page(board, tid):
     P.append(f"<h2 id=frontier>{term('pareto-frontier', 'Pareto frontier', rel)}</h2><p>{lower_is_better(axes)} No listed "
              "entry is at least as good on all three and better on one. Ties are co-records. &alpha;, T per use and the "
              "uses of U that phase estimation needs, &pi; &alpha; / (2 &epsilon;<sub>QPE</sub>) with the task's target "
-             f"accuracy &epsilon;<sub>QPE</sub> = {esc(task['qpe']['target_accuracy'])} Ha, are shown in grey and are not ranked. "
+             f"accuracy &epsilon;<sub>QPE</sub> = {esc(site_block.with_units(task['qpe']['target_accuracy'], task))}, are shown in grey and are not ranked. "
              "The error is the certified upper bound on &#8214;&alpha; B &minus; A&#8214;, over &delta;: the circuit may be "
              "better than it says, and the bound is never ranked.</p>")
     P.append(block_table_head(rel) + "".join(block_entry_row(ents[s], rel) for s in tb["frontier"]) + "</tbody></table>")

@@ -1,0 +1,43 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "block-encoding",
+ "task_ids": [
+  "block-encoding.h4-chain-sto3g-8q-delta1e-2@0.18.0"
+ ],
+ "submission_id": "h4-select-178-10-35",
+ "authors": [
+  "@Sasatds"
+ ],
+ "method": {
+  "name": "Mixed Majorana orbits with a 14-product selector at T-depth 10",
+  "tags": [
+   "pauli-lcu",
+   "rotation-merging",
+   "qrom-lookup",
+   "symmetry-reduction",
+   "electron-number-shift"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "sha256": "200f4bd5d0a34ce00fe6c43968bec83f5499a420676bb381c34403eaa2184b5d",
+  "size": 10387
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6.3 Astra",
+  "agent_harness": "Codex"
+ },
+ "training_regime": "instance_specific",
+ "builds_on": [
+  "h4-majorana-214-14-40",
+  "h4-chain-pauli-orbits",
+  "h4-reto-44",
+  "h4-compact-39-14-60",
+  "h4-select-170-12-34"
+ ]
+}

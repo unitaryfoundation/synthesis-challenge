@@ -1739,21 +1739,77 @@ def eightfold(values, n):
     return g
 
 
+def _pauli_masks(p):
+    x_mask = 0
+    z_mask = 0
+    for q, ch in enumerate(p):
+        if ch in "XY":
+            x_mask |= 1 << q
+        if ch in "ZY":
+            z_mask |= 1 << q
+    return x_mask, z_mask
+
+
+def _masks_to_pauli(x_mask, z_mask, n):
+    out = []
+    for q in range(n):
+        xb = (x_mask >> q) & 1
+        zb = (z_mask >> q) & 1
+        out.append("Y" if xb and zb else "X" if xb else "Z" if zb else "I")
+    return "".join(out)
+
+
+def _canonical_pauli_terms(pairs, n, tid):
+    """Validate and combine Pauli terms canonically, sorted by (x_mask, z_mask)."""
+    combined = {}
+    for p, c in pairs:
+        if not isinstance(p, str) or len(p) != n or any(ch not in "IXYZ" for ch in p):
+            raise RuntimeError(f"{tid}: invalid Pauli string {p!r} for {n} system qubits")
+        val = float(c)
+        if not math.isfinite(val):
+            raise RuntimeError(f"{tid}: non-finite coefficient {c!r} for Pauli {p!r}")
+        key = _pauli_masks(p)
+        combined[key] = combined.get(key, 0.0) + val
+    return [(_masks_to_pauli(xm, zm, n), c) for (xm, zm), c in sorted(combined.items()) if c != 0.0]
+
+
 def block_encoding_target(task: dict):
-    """The task's Hamiltonian as `block_encoding.Integrals`, from its "target": inline ("integrals"), or the task's
-    data file by hash ("integrals-data": an .npz of one_body and two_body_unique, pinned in suite/blobs.json and
-    fetched and checked by verify/blobs.py, `task_data`)."""
+    """The task's Hamiltonian as `block_encoding.Integrals` or canonical Pauli strings [(P, c), ...].
+
+    Supports:
+    - "integrals": inline one_body/two_body chemistry integrals;
+    - "integrals-data": pinned .npz blob of one_body and two_body_unique;
+    - "paulis": inline "terms" list of [pauli_string, coeff] on task["system_qubits"];
+    - "paulis-data": pinned .npz blob of int64 x_mask/z_mask and float64 coeff arrays.
+    """
     t = task["target"]
+    form = t["form"]
+    if form == "paulis":
+        return _canonical_pauli_terms(t["terms"], task["system_qubits"], task["id"])
+    if form == "paulis-data":
+        n = task["system_qubits"]
+        if n > 63:
+            raise RuntimeError(f"{task['id']}: paulis-data int64 masks support at most 63 system qubits (got {n})")
+        z = task_data(task)
+        if not isinstance(z, dict) or not {"x_mask", "z_mask", "coeff"} <= set(z):
+            raise RuntimeError(f"{task['id']}: its data file holds no x_mask, z_mask and coeff")
+        xm = np.asarray(z["x_mask"], dtype=np.int64)
+        zm = np.asarray(z["z_mask"], dtype=np.int64)
+        co = np.asarray(z["coeff"], dtype=float)
+        if not (xm.ndim == zm.ndim == co.ndim == 1 and len(xm) == len(zm) == len(co)):
+            raise RuntimeError(f"{task['id']}: paulis-data arrays must be 1D of equal length")
+        pairs = [(_masks_to_pauli(int(x), int(z_), n), float(c)) for x, z_, c in zip(xm, zm, co)]
+        return _canonical_pauli_terms(pairs, n, task["id"])
     n = t["orbitals"]
-    if t["form"] == "integrals":
+    if form == "integrals":
         h, g = np.array(t["one_body"], dtype=float), np.array(t["two_body"], dtype=float).reshape((n,) * 4)
-    elif t["form"] == "integrals-data":
+    elif form == "integrals-data":
         z = task_data(task)
         if not isinstance(z, dict) or not {"one_body", "two_body_unique"} <= set(z):
             raise RuntimeError(f"{task['id']}: its data file holds no one_body and two_body_unique")
         h, g = np.array(z["one_body"], dtype=float), eightfold(np.array(z["two_body_unique"], dtype=float), n)
     else:
-        raise RuntimeError(f"unknown target form {t['form']!r}")
+        raise RuntimeError(f"unknown target form {form!r}")
     if h.shape != (n, n) or g.shape != (n,) * 4 or 2 * n != task["system_qubits"]:
         raise RuntimeError(f"{task['id']}: the target's integrals have the wrong shape")
     return block_encoding.Integrals(h, g, t.get("constant", 0.0), traceless=t.get("traceless", True))
