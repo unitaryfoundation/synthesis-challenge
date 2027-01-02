@@ -1,0 +1,42 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "block-encoding",
+ "task_ids": [
+  "block-encoding.h8-chain-sto3g-16q-delta1e-2@0.18.0"
+ ],
+ "submission_id": "h8-select-1032-27-124",
+ "authors": [
+  "@Sasatds"
+ ],
+ "method": {
+  "name": "Four-sheet selector with a 67-product lookup and shared position windows",
+  "tags": [
+   "pauli-lcu",
+   "qrom-lookup",
+   "symmetry-reduction",
+   "electron-number-shift"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "size": 177100,
+  "sha256": "a2c780564f4f726f79b0690077871a84e9cf46ef9ef7a1a9a4b77b20615f9bcc"
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6.3 Astra",
+  "agent_harness": "Codex"
+ },
+ "training_regime": "instance_specific",
+ "builds_on": [
+  "h8-select-1068-27-169",
+  "h8-four-sheets-960-26-133",
+  "h8-majorana-1048-24-155",
+  "h8-grouped-153-20-201",
+  "h8-spinpartial-t1152-20-178"
+ ]
+}
