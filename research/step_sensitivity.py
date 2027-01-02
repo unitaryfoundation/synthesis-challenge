@@ -1,8 +1,14 @@
 """Step-count and rounding-sensitivity diagnostic for task and family frontiers.
 
-    uv run --frozen python research/step_sensitivity.py                       # print Markdown report
-    uv run --frozen python research/step_sensitivity.py --out research/STEP_SENSITIVITY.md
+    uv run --frozen python research/step_sensitivity.py --check    # exit 1 if research/STEP_SENSITIVITY.md is stale
+    uv run --frozen python research/step_sensitivity.py --write    # rewrite it, computing any bound it lacks
+    uv run --frozen python research/step_sensitivity.py            # print the Markdown report
     uv run --frozen python research/step_sensitivity.py --json
+
+The bounds at `steps - 1` take minutes each on the 100-qubit tasks, so they are kept in
+`research/step_sensitivity_bounds.json`, each under the hashes of the entry's circuit and its task's file, with the
+hash of `verify/certified.py` for them all. `--check` computes no bound: it reads the stored ones, and fails when
+one it needs is missing or was computed on other inputs. `--write` computes those and stores them.
 
 For every task and family in `suite/suite.json`, this script:
 - collects `steps` and `expansion_order` (`order` header, the bound's commutator expansion order)
@@ -18,6 +24,7 @@ For every task and family in `suite/suite.json`, this script:
 
 import argparse
 import concurrent.futures
+import hashlib
 import json
 import os
 import pathlib
@@ -41,7 +48,7 @@ PREV_STEP_CLIFF_RATIO = 1.5
 
 # Curated step-count cliff annotations pointing to committed fieldnotes.
 CLIFF_NOTES = {
-    "molecular-evolution.beh2-10q-uncontrolled-t0.65-eps1e-3": (
+    "molecular-evolution.beh2-stretched-10q-uncontrolled-t0.48-eps1e-3": (
         "one-step floor dominates the frontier",
         "fieldnotes/2026-12-26-beh2-10q-pilot.md",
     ),
@@ -63,6 +70,10 @@ CLIFF_NOTES = {
     ),
 }
 
+DOC_PATH = ROOT / "research" / "STEP_SENSITIVITY.md"
+BOUNDS_PATH = ROOT / "research" / "step_sensitivity_bounds.json"
+RERUN = "uv run --frozen python research/step_sensitivity.py --write"
+
 _STEPS_RE = re.compile(r"^steps\s+(\d+)\s*$", re.MULTILINE)
 _ORDER_RE = re.compile(r"^order\s+(\d+)\s*$", re.MULTILINE)
 
@@ -76,7 +87,8 @@ def read_formula_meta(sub_dir: pathlib.Path) -> dict:
         head = p.read_text(encoding="utf-8", errors="ignore")[:512]
     except OSError:
         return {"steps": None, "expansion_order": None}
-    if not head.startswith("synthesis-formula"):
+    if not head.startswith("synthesis-formula") or head.startswith(certified.MAGIC_SEGMENTS):
+        # A "synthesis-formula 3" entry has a step count per segment, not one to take a step off.
         return {"steps": None, "expansion_order": None}
     ms = _STEPS_RE.search(head)
     mo = _ORDER_RE.search(head)
@@ -120,6 +132,38 @@ def formula_bound_at_prev_step(formula, task: dict) -> float | None:
     return r_prev * b_prev
 
 
+def _sha256_file(path) -> str:
+    return hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()
+
+
+def _bound_inputs(root: pathlib.Path, sid: str) -> dict:
+    """The hashes a stored bound at steps - 1 is valid for: the entry's circuit and its task's file."""
+    circuit = root / "submissions" / sid / "circuit.txt"
+    tid = certified.parse(circuit.read_text(encoding="utf-8"), str(circuit))["task_id"]
+    return {"circuit_sha256": _sha256_file(circuit),
+            "task_sha256": _sha256_file(ROOT / "suite" / "tasks" / f"{tid}.json")}
+
+
+def load_bounds(path: pathlib.Path) -> dict:
+    """{sid: {"circuit_sha256", "task_sha256", "prev_step_bound", "prev_step_bound_over_eps"}}, or {} when the file is
+    missing or was written under another verify/certified.py."""
+    if not path or not path.is_file():
+        return {}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if data.get("certified_py_sha256") != _sha256_file(ROOT / "verify" / "certified.py"):
+        return {}
+    return data.get("bounds", {})
+
+
+def dump_bounds(bounds: dict) -> str:
+    return json.dumps({"certified_py_sha256": _sha256_file(ROOT / "verify" / "certified.py"), "bounds": bounds},
+                      indent=1, sort_keys=True) + "\n"
+
+
+class StaleBounds(Exception):
+    """--check needs a bound at steps - 1 that is not stored for the current inputs."""
+
+
 def _eval_prev_step_ratio(args: tuple[str, str]) -> tuple[str, float | None, float | None]:
     """Worker helper: return (sid, prev_step_bound, prev_step_bound / epsilon)."""
     sid, circuit_path = args
@@ -150,7 +194,10 @@ def analyze(
     compute_bounds: bool = True,
     workers: int | None = None,
     cache_path: pathlib.Path | None = None,
+    stored_only: bool = False,
 ) -> dict:
+    """The report. Bounds at steps - 1 come from `cache_path` where stored for the current inputs; the others are
+    computed and stored there, or with `stored_only` raise StaleBounds."""
     suite = verify.load_suite()
     family_ids = {f["id"] for f in suite.get("families", [])}
     targets = [t["id"] for t in suite["tasks"]] + sorted(family_ids)
@@ -190,43 +237,42 @@ def analyze(
                 if sid not in to_eval and meta[sid]["steps"] is not None and meta[sid]["steps"] > 1:
                     to_eval[sid] = str(subs_dir / sid / "circuit.txt")
 
-    cache: dict[str, list] = {}
-    if cache_path and cache_path.is_file():
-        try:
-            cache = json.loads(cache_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            cache = {}
-
+    cache = load_bounds(cache_path) if cache_path else {}
     prev_bounds: dict[str, tuple[float | None, float | None]] = {}
+    used: dict[str, dict] = {}
     pending = []
     for sid, cpath in sorted(to_eval.items()):
-        if sid in cache:
-            b, ratio = cache[sid]
-            prev_bounds[sid] = (b, ratio)
+        inputs = _bound_inputs(root, sid)
+        hit = cache.get(sid)
+        if hit and all(hit.get(k) == v for k, v in inputs.items()):
+            prev_bounds[sid] = (hit["prev_step_bound"], hit["prev_step_bound_over_eps"])
+            used[sid] = hit
         else:
             pending.append((sid, cpath))
+    if pending and stored_only:
+        raise StaleBounds(", ".join(sid for sid, _ in pending))
+
+    def store(sid, b, ratio):
+        prev_bounds[sid] = (b, ratio)
+        used[sid] = {**_bound_inputs(root, sid), "prev_step_bound": b, "prev_step_bound_over_eps": ratio}
+        if cache_path:  # after each bound, so that a stopped run keeps what it computed
+            cache_path.write_text(dump_bounds({**cache, **used}), encoding="utf-8")
 
     if pending:
         n_workers = workers if workers is not None else min(len(pending), os.cpu_count() or 1)
-        if cache_path:
-            cache_path.parent.mkdir(parents=True, exist_ok=True)
         if n_workers <= 1:
-            for sid, b, ratio in map(_eval_prev_step_ratio, pending):
-                prev_bounds[sid] = (b, ratio)
-                if cache_path:
-                    cache[sid] = [b, ratio]
-                    cache_path.write_text(json.dumps(cache, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+            for item in pending:
+                store(*_eval_prev_step_ratio(item))
         else:
             with concurrent.futures.ProcessPoolExecutor(max_workers=n_workers) as ex:
                 futs = [ex.submit(_eval_prev_step_ratio, item) for item in pending]
                 for fut in concurrent.futures.as_completed(futs):
                     sid, b, ratio = fut.result()
-                    prev_bounds[sid] = (b, ratio)
-                    if cache_path:
-                        cache[sid] = [b, ratio]
-                        cache_path.write_text(json.dumps(cache, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+                    store(sid, b, ratio)
                     r_txt = f"{ratio:.3f}" if ratio is not None else "N/A"
                     print(f"[bound] {sid}: {r_txt} eps ({len(prev_bounds)}/{len(to_eval)})", file=sys.stderr, flush=True)
+    if cache_path and compute_bounds and not stored_only:
+        cache_path.write_text(dump_bounds(used), encoding="utf-8")  # only the bounds the report uses
 
     rows = []
     for tid in targets:
@@ -362,18 +408,38 @@ def render_markdown(report: dict) -> str:
     return "\n".join(lines)
 
 
+def check(root: pathlib.Path = ROOT, doc: pathlib.Path = DOC_PATH, bounds: pathlib.Path = BOUNDS_PATH) -> tuple[int, str]:
+    """(exit code, message) of --check: the document against the report from the stored bounds, computing none."""
+    try:
+        report = analyze(root, workers=1, cache_path=bounds, stored_only=True)
+    except StaleBounds as e:
+        return 1, (f"{bounds.name} lacks the bound at steps - 1 of {e}, for the current entry, task and "
+                   f"verify/certified.py; run `{RERUN}` (it computes them: minutes each)")
+    if not doc.is_file() or doc.read_text(encoding="utf-8") != render_markdown(report):
+        return 1, f"{doc.name} is stale; run `{RERUN}`"
+    return 0, f"ok: {doc.name} matches the board and the stored bounds"
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--root", type=pathlib.Path, default=ROOT)
+    ap.add_argument("--check", action="store_true", help=f"exit 1 if {DOC_PATH.name} is stale; computes no bound")
+    ap.add_argument("--write", action="store_true", help=f"rewrite {DOC_PATH.name} and {BOUNDS_PATH.name}")
     ap.add_argument("--out", type=pathlib.Path, help="write Markdown report to this path")
     ap.add_argument("--json", action="store_true", help="print JSON instead of Markdown")
     ap.add_argument("--workers", type=int, default=None, help="parallel workers for bound evaluation")
-    ap.add_argument("--cache", type=pathlib.Path, default=None, help="optional JSON cache for prev-step bounds")
+    ap.add_argument("--cache", type=pathlib.Path, default=BOUNDS_PATH, help="the stored bounds at steps - 1")
     ap.add_argument("--no-bounds", action="store_true", help="skip certified bound evaluation at steps - 1")
     args = ap.parse_args(argv)
 
     os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
     os.environ.setdefault("OMP_NUM_THREADS", "1")
+    if args.check:
+        code, message = check(args.root, bounds=args.cache)
+        print(message, file=sys.stderr if code else sys.stdout)
+        return code
+    if args.write:
+        args.out = args.out or DOC_PATH
     report = analyze(args.root, compute_bounds=not args.no_bounds, workers=args.workers, cache_path=args.cache)
     if args.json:
         print(json.dumps(report, indent=1))

@@ -10,10 +10,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "suite" / "generate"))
 sys.path.insert(0, str(ROOT / "baselines"))
 sys.path.insert(0, str(ROOT / "site"))
-sys.path.insert(0, str(ROOT / "calibration"))
 
 import baselines  # noqa: E402
-import bound_tightness  # noqa: E402
 import build_suite  # noqa: E402
 import site_purpose  # noqa: E402
 
@@ -89,15 +87,6 @@ def test_per_task_and_per_formula_expansion_override(monkeypatch):
     assert baselines.certified_expansion(old_task) == baselines.CERTIFIED_EXPANSION
     assert baselines.certified_expansion(new_task) == 7
     assert baselines.certified_expansion(new_task, baselines.BM4) == 6
-    report = bound_tightness.build_report({
-        "tasks": [
-            {"id": old_task["id"], "model": "tfim_grid", "check": "bound", "max_work": 100, "max_terms": 100},
-            {"id": new_task["id"], "model": "tfim_grid", "check": "bound", "max_work": 100, "max_terms": 100},
-        ]
-    })
-    by_id = {row["task_id"]: row["reference_formula_expansion_order"] for row in report["tasks"]}
-    assert by_id[old_task["id"]] == baselines.CERTIFIED_EXPANSION
-    assert by_id[new_task["id"]] == 7
 
 
 def test_site_purpose_epsilon_text_distinguishes_per_task():

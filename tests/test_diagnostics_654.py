@@ -94,7 +94,7 @@ def test_zero_ancilla_cap_is_design_note_not_exclusion():
 def test_bound_tightness_marks_mixed_rows_channel_check_and_pins_certified_sha():
     report = bound_tightness.build_report()
     assert report["certified_py_sha256"] == bound_tightness.certified_sha256()
-    mixed_rows = [t for t in report["tasks"] if "-mixed" in t["task_id"]]
+    mixed_rows = [t for t in report["tasks"] if t["task_id"].endswith("-mixed")]
     assert mixed_rows
     for row in mixed_rows:
         assert row["ratio_status"] == "channel_check"

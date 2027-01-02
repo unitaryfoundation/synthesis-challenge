@@ -264,6 +264,54 @@ jobs:
           uv sync --frozen --no-dev
           uv run --frozen --no-dev python verify/verify_changed.py --root . --all --heavy only --shard ${{ matrix.shard }}
 
+  # The generated research documents (issue 654). Each --check runs when the pull request changes that document, its
+  # generator or what the generator stores, so that a change to a generator cannot leave its document behind. A new
+  # entry moves the board, and with it the documents, but a submission may not touch research/ or calibration/:
+  # refresh-generated-docs.yml brings them up to date each week instead, and no check here fails a pull request
+  # for a board that moved under it. None computes a bound: they read the stored ones. The checks are the tests of
+  # tests/test_generated_docs.py, run on the pull request's own tree as the unit tests are.
+  generated-docs:
+    needs: scope
+    if: needs.scope.outputs.data_only == 'false' && needs.scope.outputs.metadata_only == 'false'
+    name: generated docs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      # The files kept outside git (verify/blobs.py), cached by the hash of their pins, so a pinned file is
+      # downloaded from the data release once and checked against its SHA-256 every time it is read.
+      # A change of pins restores the last cache (restore-keys) and downloads only the files it lacks.
+      - name: cache the pinned blobs
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/synthesis-challenge/blobs
+          key: blobs-${{ hashFiles('suite/blobs.json') }}
+          restore-keys: blobs-
+      - name: check the generated documents
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "Not a pull request: the generated documents are refreshed by refresh-generated-docs.yml." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          files=$(git diff --name-only --no-renames "origin/$BASE"...HEAD)
+          docs=""
+          wants() { printf '%s\n' "$files" | grep -qE "$1"; }
+          wants '^research/(OPEN_PROBLEMS\.md|refresh_open_problems\.py|method_tags\.py)$' && docs="$docs open-problems"
+          wants '^research/(STEP_SENSITIVITY\.md|step_sensitivity\.py|step_sensitivity_bounds\.json)$' && docs="$docs step-sensitivity"
+          wants '^calibration/bound_tightness\.(py|json)$' && docs="$docs bound-tightness"
+          echo "Generated documents checked:${docs:- none (no change to one, its generator or its stored data)}" >> "$GITHUB_STEP_SUMMARY"
+          uv sync --frozen --group dev
+          GENERATED_DOCS="$docs" uv run --frozen pytest -q -rs tests/test_generated_docs.py
+
   # Fast site-render smoke check that runs on every PR, including data-only
   # submission PRs, so entry additions cannot break Pages deploys on main.
   site-smoke:
@@ -287,7 +335,7 @@ jobs:
   # The required check. always(): GitHub counts a skipped required job as passed,
   # so this one must run, and fail, when a job it needs failed or never ran.
   tests:
-    needs: [scope, metadata, unit, sweep, heavy, site-smoke]
+    needs: [scope, metadata, unit, sweep, heavy, site-smoke, generated-docs]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -303,6 +351,7 @@ jobs:
           SWEEP: ${{ needs.sweep.result }}
           HEAVY: ${{ needs.heavy.result }}
           SITE_SMOKE: ${{ needs.site-smoke.result }}
+          GENERATED_DOCS: ${{ needs.generated-docs.result }}
         run: |
           case "$DATA_ONLY/$METADATA_ONLY/$SWEEP_NEEDED" in
             true/false/false) metadata=skipped unit=skipped sweep=skipped ;;
@@ -325,6 +374,7 @@ jobs:
           expect sweep "$SWEEP" "$sweep"
           expect heavy "$HEAVY" "$sweep"
           expect site-smoke "$SITE_SMOKE" success
+          expect generated-docs "$GENERATED_DOCS" "$unit"
           exit "$rc"
 
   checks:

@@ -1,0 +1,172 @@
+name: refresh-generated-docs
+
+# Weekly, and on demand from main: regenerate the documents that follow the board (issue 654),
+#   research/OPEN_PROBLEMS.md        research/refresh_open_problems.py
+#   research/STEP_SENSITIVITY.md     research/step_sensitivity.py --write (and research/step_sensitivity_bounds.json)
+#   calibration/bound_tightness.json calibration/bound_tightness.py (--measure, only for what went stale)
+# When one of them is stale on main, `regenerate` rebuilds them from main with a read-only token and hands the files
+# to `publish`, which runs no repository code but the trusted verify/check_validator_integrity.py. `publish` commits
+# them to the fixed branch bot/refresh-generated-docs (main merged in first, never a force-push), re-pins
+# verify/validator_manifest.json there, and opens or updates one pull request from it. Nothing is pushed to main.
+#
+# It uses the default GITHUB_TOKEN, and GitHub does not start workflows for a pull request or a push made with
+# that token: the pull request's required checks start only when someone closes and reopens it, or clicks
+# "Update branch". Its body says so.
+on:
+  schedule:
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: refresh-generated-docs
+  cancel-in-progress: false
+
+jobs:
+  regenerate:
+    if: github.repository == 'unitaryfoundation/synthesis-challenge' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    # Measuring bound_tightness.json again after a change to verify/certified.py takes hours; the rest takes minutes.
+    timeout-minutes: 340
+    permissions:
+      contents: read
+    outputs:
+      stale: ${{ steps.stale.outputs.stale }}
+      main_sha: ${{ steps.stale.outputs.main_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      # The files kept outside git (verify/blobs.py), cached by the hash of their pins, so a pinned file is
+      # downloaded from the data release once and checked against its SHA-256 every time it is read.
+      - name: cache the pinned blobs
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/synthesis-challenge/blobs
+          key: blobs-${{ hashFiles('suite/blobs.json') }}
+          restore-keys: blobs-
+      - name: which documents are stale on main
+        id: stale
+        run: |
+          uv sync --frozen
+          stale=""
+          uv run --frozen python research/refresh_open_problems.py --check > /dev/null || stale="$stale open-problems"
+          uv run --frozen python research/step_sensitivity.py --check || stale="$stale step-sensitivity"
+          uv run --frozen python calibration/bound_tightness.py --check || stale="$stale bound-tightness"
+          echo "stale=$stale" >> "$GITHUB_OUTPUT"
+          echo "main_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "Stale on main:${stale:- none}" >> "$GITHUB_STEP_SUMMARY"
+      - name: regenerate them
+        if: steps.stale.outputs.stale != ''
+        env:
+          STALE: ${{ steps.stale.outputs.stale }}
+        run: |
+          export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+          case "$STALE" in *open-problems*) uv run --frozen python research/refresh_open_problems.py ;; esac
+          case "$STALE" in *step-sensitivity*) uv run --frozen python research/step_sensitivity.py --write --workers 4 ;; esac
+          case "$STALE" in *bound-tightness*) uv run --frozen python calibration/bound_tightness.py --measure --workers 4 ;; esac
+          uv run --frozen python research/refresh_open_problems.py --check
+          uv run --frozen python research/step_sensitivity.py --check
+          uv run --frozen python calibration/bound_tightness.py --check
+          mkdir -p "$RUNNER_TEMP/regen"
+          git status --porcelain --untracked-files=all -- research calibration | cut -c4- > "$RUNNER_TEMP/regen/files.txt"
+          while read -r f; do mkdir -p "$RUNNER_TEMP/regen/tree/$(dirname "$f")"; cp "$f" "$RUNNER_TEMP/regen/tree/$f"; done \
+            < "$RUNNER_TEMP/regen/files.txt"
+          cat "$RUNNER_TEMP/regen/files.txt"
+      - name: hand the files to publish
+        if: steps.stale.outputs.stale != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: regenerated-docs
+          path: ${{ runner.temp }}/regen
+          retention-days: 7
+
+  publish:
+    needs: regenerate
+    if: needs.regenerate.outputs.stale != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write        # push the refresh branch
+      pull-requests: write   # open or update its pull request
+    env:
+      BRANCH: bot/refresh-generated-docs
+      MAIN_SHA: ${{ needs.regenerate.outputs.main_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.regenerate.outputs.main_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: regenerated-docs
+          path: ${{ runner.temp }}/regen
+      # Main merged into the refresh branch, main's copy taken where they conflict, the regenerated files laid over
+      # it, and the manifest pinned for that tree. A merge, so the push is always a fast-forward.
+      - name: commit them to the refresh branch
+        id: commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
+          if git fetch "$remote" "refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" 2> /dev/null; then
+            git checkout -B "$BRANCH" "origin/$BRANCH"
+            git merge --no-edit -X theirs "$MAIN_SHA"
+          else
+            git checkout -B "$BRANCH" "$MAIN_SHA"
+          fi
+          files=$(cat "$RUNNER_TEMP/regen/files.txt")
+          cp -R "$RUNNER_TEMP/regen/tree/." .
+          uv run --frozen --no-dev python verify/check_validator_integrity.py --update
+          git add -A -- $files verify/validator_manifest.json
+          if git diff --cached --quiet && git diff --quiet "origin/$BRANCH" HEAD 2> /dev/null; then
+            echo "The refresh branch already holds these documents." >> "$GITHUB_STEP_SUMMARY"
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git diff --cached --quiet || git commit -q -m "Refresh generated research docs from main at ${MAIN_SHA:0:7}"
+          git push "$remote" "HEAD:refs/heads/$BRANCH"
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+      - name: open or update the pull request
+        if: steps.commit.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          {
+            echo "Close and reopen this PR, or click Update branch, to start its checks."
+            echo
+            echo "This pull request was opened by \`.github/workflows/refresh-generated-docs.yml\` with the default"
+            echo "token, so GitHub did not start its checks by itself."
+            echo
+            echo "### Summary"
+            echo "- Regenerated the documents that follow the board, from \`main\` at ${MAIN_SHA:0:7}, with"
+            echo "  \`research/refresh_open_problems.py\`, \`research/step_sensitivity.py\` and"
+            echo "  \`calibration/bound_tightness.py\` (measuring again only what went stale), and re-pinned"
+            echo "  \`verify/validator_manifest.json\`."
+            echo "- Files regenerated:"
+            sed 's/^/  - `/; s/$/`/' "$RUNNER_TEMP/regen/files.txt"
+            echo
+            echo "### Testing"
+            echo "- The three \`--check\` modes passed on the regenerated files."
+          } > "$RUNNER_TEMP/body.md"
+          n=$(gh pr list --repo "$REPO" --head "$BRANCH" --state open --json number -q '.[0].number')
+          if [ -n "$n" ]; then
+            gh pr edit "$n" --repo "$REPO" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr create --repo "$REPO" --base main --head "$BRANCH" \
+              --title "Refresh generated research docs" --body-file "$RUNNER_TEMP/body.md"
+          fi

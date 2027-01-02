@@ -1722,7 +1722,7 @@ BOUND_TIGHTNESS_PATH = ROOT / "calibration" / "bound_tightness.json"
 
 
 def bound_quality_html(task, path=BOUND_TIGHTNESS_PATH):
-    """Bound-tightness calibration summary for a task checked by a commutator bound (#523)."""
+    """Bound-tightness summary for a task checked by a commutator bound, from calibration/bound_tightness.json."""
     if task.get("check") != "bound":
         return ""
     data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
@@ -1733,27 +1733,33 @@ def bound_quality_html(task, path=BOUND_TIGHTNESS_PATH):
                 "<code>calibration/bound_tightness.json</code>.</p>")
     pw = row.get("patch_windows")
     pw_text = f"{pw['shape']}, width {pw['width']}" if isinstance(pw, dict) else "none"
-    order = row.get("reference_formula_expansion_order", row.get("max_expansion_order"))
-    ratio = row.get("bound_over_exact_ratio", row.get("exact_vs_bound_ratio"))
+    ratio, small = row.get("bound_over_exact_ratio"), row.get("small_instance") or {}
     if row.get("ratio_status") == "channel_check":
         ratio_text = "channel check (no matched half-diamond measurement yet)"
+    elif isinstance(ratio, dict):
+        ratio_text = (f"{ratio['min']:g} to {ratio['max']:g} times, on a small instance: "
+                      f"{esc(small.get('lattice', ''))}, at {small.get('at_exact_steps', {}).get('steps')} and "
+                      f"{small.get('at_bound_steps', {}).get('steps')} steps")
     else:
-        ratio_text = (esc(ratio) if ratio else "unknown (no matched small-instance measurement)")
-    ref = row.get("reference_note")
-    src_date = row.get("ratio_source_date")
-    if ref:
-        date_html = f" ({esc(src_date)})" if src_date else ""
-        source_html = f"<a href='{REPO}/{esc(ref)}'>{esc(ref)}</a>{date_html}"
+        ratio_text = "not measured"
+    order = row.get("max_expansion_order_at_work_cap")
+    ref = row.get("reference_formula")
+    if order is None:
+        order_text = "not measured"
     else:
-        source_html = "none"
+        order_text = f"{order} within max_work"
+        if ref:
+            order_text += f", for <a href='{REPO}/{esc(ref)}'>{esc(ref)}</a>"
+    measured = row.get("measured_on")
     return (
         "<h2 id=bound-quality>Bound quality</h2>"
         "<p>Rankings on this task use a certified commutator bound, not exact error.</p>"
         "<dl class=facts>"
-        f"<dt>Bound / exact ratio</dt><dd>{ratio_text}</dd>"
-        f"<dt>Ratio source</dt><dd>{source_html}</dd>"
+        f"<dt>Bound / exact error</dt><dd>{ratio_text}</dd>"
+        f"<dt>Max expansion order</dt><dd>{order_text}</dd>"
         f"<dt>Patch windows</dt><dd>{esc(pw_text)}</dd>"
-        f"<dt>Reference expansion order</dt><dd>{esc(order)}</dd>"
+        f"<dt>Measured</dt><dd>{esc(measured) if measured else 'not yet'}, by "
+        "<code>calibration/bound_tightness.py</code></dd>"
         "</dl>"
     )
 
