@@ -173,7 +173,8 @@ def leaderboard_json(board):
                        # Who leads each scored task, and each scored size of an open family, on its first ranked
                        # axis, as the pages show it: display only, the levels and the frontier rank.
                        "leaders": leaders(board),
-                       # Nested general-method frontier (baselines or declared training_regime == "general").
+                       # Nested general-method frontier (site_data.counts_as_general: entries declaring "general",
+                       # and baselines that don't declare "instance_specific").
                        # Derived from the self-reported regime and unranked; overall frontier and levels are unchanged.
                        "general_frontiers": general_frontiers},
                       indent=1, sort_keys=True) + "\n"
