@@ -1235,12 +1235,13 @@ def _block_formula(certified, data):
 
 def _arithmetic_text(task, path):
     """The canonical circuit file of an arithmetic entry from a JSON file {"qubits": n, "input": [...], "output":
-    [...], "ops": [["AND", a, b, t], ...]} (verify/arithmetic.py, `format_circuit`)."""
+    [...], "ops": [["AND", a, b, t], ...]}, with "dirty": [...] too on a task with a dirty register
+    (verify/arithmetic.py, `format_circuit`)."""
     try:
         data = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
         ops = [tuple(op) for op in data["ops"]]
         text = verify.arithmetic.format_circuit(task["id"], int(data["qubits"]), list(data["input"]),
-                                                list(data["output"]), ops)
+                                                list(data["output"]), ops, list(data.get("dirty", [])))
         verify.arithmetic.parse(text)
     except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
         sys.exit(f"--arithmetic {path}: {exc}")
@@ -1934,7 +1935,8 @@ def main(argv=None):
                           "or a recipe ('synthesis-block-encoding-recipe 1'), see SUBMIT.md")
     src.add_argument("--arithmetic", metavar="FILE",
                      help="for an arithmetic task: JSON with \"qubits\", \"input\" and \"output\" (qubit lists) and "
-                          "\"ops\", a list such as [\"AND\", 0, 1, 20] over X, CNOT, AND and AND_UNC (SUBMIT.md)")
+                          "\"ops\", a list such as [\"AND\", 0, 1, 20] over X, CNOT, AND and AND_UNC, and \"dirty\" on a "
+                          "task with a dirty register (SUBMIT.md)")
     src.add_argument("--member", action="append", metavar="LABEL=PATH",
                      help="for a family: the circuit of one member, as OpenQASM if the path ends in .qasm and as a "
                           "JSON gate list otherwise; repeat for every member")
