@@ -503,6 +503,13 @@ def _tfim_10x10(task):
     return tfim_grid(10, 10, J=1.0, g=3.0)
 
 
+def _tfim_10x10_qdk(task):
+    """The same lattice at J = g = 1, the values of samples/estimation/Dynamics.qs in microsoft/qdk (issue 422)."""
+    if task["system_qubits"] != 100:
+        raise ValueError("tfim_grid_qdk is the 10 x 10 lattice")
+    return tfim_grid(10, 10, J=1.0, g=1.0)
+
+
 HUBBARD_GRID_U = 4.0  # U / t_hop = 4, the lower edge of the hard range 4 < U/tau < 12 (arXiv:2012.09238)
 
 
@@ -614,6 +621,7 @@ BOUND_BUILDERS = {
     "heisenberg_grid": _heisenberg_6x6,
     "heisenberg_grid_10x10": _heisenberg_10x10,
     "tfim_grid": _tfim_10x10,
+    "tfim_grid_qdk": _tfim_10x10_qdk,
     "hubbard_grid": _hubbard_10x5,
     "hubbard_honeycomb": _honeycomb_50,
     "schwinger_truncated": _schwinger_50,

@@ -80,8 +80,13 @@ _BUROV = ("The shifts and couplings are those of Table S1 of <a href='{rel}refer
           "spins is kept in full, the field is 1 T, one of the fields of their low-field runs, and t = {t} by the spectral rule, "
           "or {t} / 2&pi; ms, far shorter than their acquisition time. Their circuits ran on present-day superconducting qubits, without "
           "error correction, so no figure of theirs compares with these.")
+_QDK = ("This is the instance of the Ising sample of Microsoft's resource estimator, samples/estimation/Dynamics.qs in the "
+        "<a href='https://github.com/microsoft/qdk/blob/e37d88b4c48456d4dfbba3afa31a9a9adb590fba/samples/estimation/Dynamics.qs'>"
+        "Quantum Development Kit</a>: an open 10 &times; 10 lattice with J = g = 1 and a total time of 30. The sample "
+        "estimates a fourth-order formula of 34 steps of 0.9 and sets no error target, so its figures do not compare with "
+        "these. The estimator is the one of <a href='{rel}references.html#beverland2022assessing'>Beverland et al.</a>")
 SOURCE_NOTE = {"heisenberg_10q_obc_disordered": _CHILDS, "heisenberg_chain": _CHILDS, "heisenberg_ring": _CHILDS_RING,
-               "tfim_grid": _BEVERLAND, "hubbard_grid": _CAMPBELL, "schwinger_truncated": _FARRELL,
+               "tfim_grid": _BEVERLAND, "tfim_grid_qdk": _QDK, "hubbard_grid": _CAMPBELL, "schwinger_truncated": _FARRELL,
                "schwinger_truncated_t14": _FARRELL_T14, "hubbard_honeycomb": _BAY_SMIDT, "hubbard_kagome_open": _ERICKSON,
                "heisenberg_grid": _DECKER,
                "heisenberg_grid_10x10": _DECKER, "ising_mixed_chain": _SUN, "phi4_2x4": _HARIPRAKASH,
@@ -230,6 +235,7 @@ BOUND_MODEL_NAME = {
     "hubbard_chain": "Hubbard chain, as for its family",
     "heisenberg_ring": "Heisenberg ring, the t = n of Childs et al.",
     "tfim_grid": "Ising lattice, as for the Heisenberg chain",
+    "tfim_grid_qdk": "Ising lattice at J = g = 1, the total time of the QDK's Dynamics sample",
     "ising_mixed_chain": "mixed-field Ising chain, the t = n / 2 of Sun et al.",
     "heisenberg_grid": "Heisenberg lattice, as for the Heisenberg chain",
     "heisenberg_grid_10x10": "10 x 10 Heisenberg lattice, as for the Heisenberg chain",
@@ -609,6 +615,20 @@ PROBLEMS = {
         difficulty="The couplings commute with each other, and so do the fields, so a step has only two groups. The two do "
                    "not commute. All rotations of a group have the same angle, so one word serves a whole group: what is "
                    "left to choose is the formula, the number of steps and the precision of the words.",
+        kinds=(lambda p: "Z" in p, "coupling neighbours", "for the field")),
+    "tfim_grid_qdk": Problem(
+        lead="Simulate a 10 by 10 grid of spins, each coupled to its neighbours along Z and turned by an equal field along "
+             "X, for a long time: the instance of a published resource-estimation sample.",
+        formula="H = &minus;&Sigma;<sub>&#10216;a,b&#10217;</sub> Z<sub>a</sub> Z<sub>b</sub> &minus; &Sigma;<sub>a</sub> X<sub>a</sub>",
+        symbols=("&#10216;a,b&#10217; runs over the pairs of neighbouring sites of a 10 &times; 10 grid with open edges, each "
+                 "pair once. The coupling and the field are both 1, the values of the QDK sample."),
+        qubits=_TFIM_QUBITS,
+        why="Microsoft's Quantum Development Kit uses this lattice, coupling and time as its sample of the cost of "
+            "simulating dynamics on a fault-tolerant computer. Here the same problem gets a proven error.",
+        difficulty="The groups are those of the board's Ising lattice: couplings and fields, two groups that do not "
+                   "commute, and one angle per group. At t = 30 a formula takes hundreds to thousands of steps, so "
+                   "whole steps weigh little, and the verifier's allowance on each word comes close to its limit: the "
+                   "formula and the precision of the words decide the ranking.",
         kinds=(lambda p: "Z" in p, "coupling neighbours", "for the field")),
     "ising_mixed_chain": Problem(
         lead="Simulate a chain of {n} spins, each coupled to its neighbours along X and turned by fields along X and Z, for a long time.",

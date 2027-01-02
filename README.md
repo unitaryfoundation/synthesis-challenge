@@ -57,6 +57,7 @@ The single tasks. Those at 36, 96 and 100 qubits are [checked by a bound](#tasks
 | `lattice-evolution` | Fermi–Hubbard chain, 50 sites | 100 | 50 | 0.97 | scored, by a bound |
 | `lattice-evolution` | Heisenberg ring with a disordered Z field, 100 sites, as costed by Childs et al. | 100 | 50 | 100 | scored, by a bound |
 | `lattice-evolution` | transverse-field Ising model, open 10×10 lattice | 100 | 50 | 0.4 | scored, by a bound |
+| `lattice-evolution` | the same Ising lattice at J = g = 1, the instance of the QDK's Dynamics sample | 100 | 50 | 30 | scored, by a bound |
 | `lattice-evolution` | Fermi–Hubbard model, open 10×5 lattice, U = 4 | 100 | 50 | 0.97 | scored, by a bound |
 | `lattice-evolution` | Schwinger model, 50 spatial sites, electric interaction truncated (Farrell et al.) | 100 | 50 | 0.38 | scored, by a bound |
 | `lattice-evolution` | the same Schwinger model at Farrell et al.'s longest time | 100 | 50 | 14 | scored, by a bound |
@@ -74,7 +75,7 @@ Three open size families, two added in 0.2.0 and one in 0.10.0. An entry holds o
 | `lattice-evolution` | `lattice-evolution.hubbard-chain-t0.97-eps1e-3` | 4, 6, 8, 10 | 8, 10 | 2 | 0.97 | scored |
 | `lattice-evolution` | `lattice-evolution.hubbard-chain-couplings-t0.97-eps1e-3` | 4, 6, 8, 10 | 8, 10 (U = 2, 4 and 6 each) | 2 (1 at 10 qubits) | 0.97 | scored |
 
-All members of a family share its time t, which does not follow the rule above. The Hubbard chain at three couplings uses the time of the Hubbard chain. The 100-qubit chains use the same times, the Ising lattice and the 6 × 6 Heisenberg lattice that of the Heisenberg chain, and the two Hubbard lattices that of the Hubbard chain; the Heisenberg ring uses the t = n = 100 of the paper it follows, the mixed-field Ising chain the t = n / 2 = 50 of the paper it follows, and the Schwinger model at t = 0.38 the spectral rule on its own 10-qubit member, while at t = 14 it takes the longest time of the paper it follows. The 4- and 6-qubit members are verified and shown, but never count; on the Hubbard chain at three couplings there are three at each size, as at the scored ones. [`SUBMIT.md`](SUBMIT.md#family-entries) says how to file a family entry.
+All members of a family share its time t, which does not follow the rule above. The Hubbard chain at three couplings uses the time of the Hubbard chain. The 100-qubit chains use the same times, the Ising lattice and the 6 × 6 Heisenberg lattice that of the Heisenberg chain, and the two Hubbard lattices that of the Hubbard chain; the Heisenberg ring uses the t = n = 100 of the paper it follows, the mixed-field Ising chain the t = n / 2 = 50 of the paper it follows, the Ising lattice at J = g = 1 the t = 30 of the QDK sample it follows, and the Schwinger model at t = 0.38 the spectral rule on its own 10-qubit member, while at t = 14 it takes the longest time of the paper it follows. The 4- and 6-qubit members are verified and shown, but never count; on the Hubbard chain at three couplings there are three at each size, as at the scored ones. [`SUBMIT.md`](SUBMIT.md#family-entries) says how to file a family entry.
 
 The task files are under [`suite/tasks/`](suite/tasks/), pinned by SHA-256 in `suite/tasks/MANIFEST.json`.
 

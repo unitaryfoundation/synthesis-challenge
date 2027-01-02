@@ -108,6 +108,11 @@ BACKGROUND = {
         "critical field has been located by quantum Monte Carlo [[blote2002cluster]], and g = 3 is near it. "
         "[[beverland2022assessing|Beverland et al.]] take a 2D model of this kind with 100 spins as one of three applications for assessing "
         "what practical quantum advantage needs."),
+    "tfim-qdk": Background(
+        "The transverse-field Ising model is the plainest model of a quantum phase transition, and the Quantum "
+        "Development Kit's resource estimator, of [[beverland2022assessing|Beverland et al.]], takes this 10 &times; 10 "
+        "lattice at J = g = 1 as its sample of the cost of simulating dynamics.",
+        time="t = {t} is the total time of the QDK's Dynamics sample, which takes it in steps of 0.9."),
     "ising-mixed": Background(
         "The Ising chain in a field with both a transverse and a longitudinal part is the standard non-integrable spin "
         "chain: it thermalises, and it builds up entanglement fast, which limits tensor-network simulation. "
@@ -173,7 +178,7 @@ KINDS = (
     ("hubbard_grid", "hubbard-grid"), ("hubbard_honeycomb", "hubbard-honeycomb"), ("hubbard_kagome", "hubbard-kagome"),
     ("hubbard", "hubbard"),
     ("driven_heisenberg", "driven-heisenberg"), ("heisenberg_ring", "heisenberg-ring"), ("heisenberg_grid", "heisenberg-grid"), ("heisenberg", "heisenberg-chain"),
-    ("tfim", "tfim"), ("ising_mixed", "ising-mixed"), ("schwinger_truncated_t14", "schwinger-t14"), ("schwinger", "schwinger"),
+    ("tfim_grid_qdk", "tfim-qdk"), ("tfim", "tfim"), ("ising_mixed", "ising-mixed"), ("schwinger_truncated_t14", "schwinger-t14"), ("schwinger", "schwinger"),
     ("phi4", "phi4"), ("nmr_", "nmr"),
 )
 

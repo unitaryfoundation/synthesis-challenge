@@ -1403,7 +1403,8 @@ CERTIFIED_GROUPING = {"heisenberg_chain": "even-odd", "hubbard_chain": "even-odd
                       "tfim_grid": "pauli-type", "hubbard_grid": "hopping-colours", "schwinger_truncated": "even-odd-diagonal",
                       "schwinger_truncated_t14": "even-odd-diagonal", "hubbard_honeycomb": "honeycomb-colours",
                       "heisenberg_grid": "pauli-type", "heisenberg_grid_10x10": "pauli-type",
-                      "ising_mixed_chain": "pauli-type", "hubbard_kagome_open": "kagome-bond-types"}
+                      "ising_mixed_chain": "pauli-type", "hubbard_kagome_open": "kagome-bond-types",
+                      "tfim_grid_qdk": "pauli-type"}
 CERTIFIED_EXPANSION = 6  # the order the bound is expanded to; one above the formula's own order is the least useful
 # Models whose bound fits the work cap only at a lower expansion order. At the formula's own order 4 the rows X_1 to X_3
 # vanish and the whole bound is in the remainder pieces: looser, but much cheaper. See

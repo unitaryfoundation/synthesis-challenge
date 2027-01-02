@@ -65,6 +65,7 @@ MODEL_NAME = {
     "heisenberg_grid": "Heisenberg lattice 6x6",
     "heisenberg_grid_10x10": "Heisenberg lattice 10x10",
     "tfim_grid": "Ising lattice 10x10",
+    "tfim_grid_qdk": "Ising lattice 10x10, QDK sample",
     "ising_mixed_chain": "Mixed-field Ising chain",
     "hubbard_grid": "Hubbard lattice 10x5",
     "hubbard_honeycomb": "Hubbard honeycomb",
