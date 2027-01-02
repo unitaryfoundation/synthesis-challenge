@@ -761,10 +761,34 @@ def test_other_ways_to_run_a_script_are_noticed(command):
     assert _other_invocations(f"        run: {command}\n")
 
 
+def _refresh_publish_job(text):
+    """The one job of refresh-generated-docs.yml that holds a write token.
+
+    Its other job, `regenerate`, runs main's own research/ generators, which are not trusted files, so it must hold
+    a read-only token; `publish` commits what it hands over and may run trusted scripts only.
+    """
+    regenerate, publish = text.split("\n  regenerate:\n", 1)[1].split("\n  publish:\n", 1)
+    assert "    permissions:\n      contents: read\n    outputs:" in regenerate
+    assert ": write" not in regenerate and "GH_TOKEN" not in regenerate and "github.token" not in regenerate
+    assert "contents: write" in publish and "pull-requests: write" in publish
+    return publish
+
+
+def test_the_refresh_workflow_never_pushes_to_main_or_forces():
+    text = (ROOT / ".github" / "workflows" / "refresh-generated-docs.yml").read_text()
+    publish = _refresh_publish_job(text)
+    assert "--force" not in publish and "push -f" not in publish and "HEAD:refs/heads/$BRANCH" in publish
+    assert "BRANCH: bot/refresh-generated-docs" in publish
+    assert "Close and reopen this PR, or click Update branch, to start its checks." in publish
+    assert "github.ref == 'refs/heads/main'" in text
+
+
 @pytest.mark.parametrize("path", WORKFLOWS, ids=lambda p: p.name)
 def test_every_script_a_workflow_runs_is_pinned_and_critical(path):
     import check_submission_scope as scope
     text = path.read_text()
+    if path.name == "refresh-generated-docs.yml":
+        text = _refresh_publish_job(text)
     code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
     scripts = set(re.findall(r"\bpython3? ([\w./-]+\.py)\b", code))
     # Any other way to run a script (python -m, a python flag, a shell script, make) would escape the pattern above.
