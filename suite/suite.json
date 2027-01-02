@@ -496,6 +496,23 @@
    "revised": "0.16.0"
   },
   {
+   "id": "lattice-evolution.tfim-10x10-100q-t0.4-eps1e-6",
+   "track": "lattice-evolution",
+   "role": "scored",
+   "model": "tfim_grid_eps1e6",
+   "system_qubits": 100,
+   "controlled": false,
+   "check": "bound",
+   "max_ancillas": 50,
+   "max_terms": 20000,
+   "max_work": 60000000,
+   "caps_status": "the cap of the same lattice at epsilon = 1e-3, whose Hamiltonian this task shares: calibrate-caps run 52012419307 on the pinned ubuntu-24.04 runner (image 20261129.29.1), taking the slowest of its three runs, measured 999,979 units/s on that lattice, so the cap of 60,000,000 takes about 60 s against a budget of 300 s, and the cap that fits with 20% to spare is 239,994,978; the BM6 baseline, expanded to order 7, takes about 37% of the cap (issue 469)",
+   "t": 0.4,
+   "epsilon": 1e-06,
+   "description": "Transverse-field Ising model on an open 10 x 10 lattice, H = -J sum ZZ - g sum X with J = 1 and g = 3, site (r, c) on qubit 10r + c: the Hamiltonian and time of lattice-evolution.tfim-10x10-100q-t0.4-eps1e-3, at epsilon = 1e-6 instead of 1e-3. The 180 ZZ couplings are listed in four colours of disjoint bonds, then the 100 X fields. Uncontrolled e^{-iHt}. Checked by a provable error bound, not by simulation. This is the problem class costed by Beverland et al. (arXiv:2211.07629), not their instance: the paper does not state J, g, t or the boundary, and its error budget is a failure probability that leaves out the Trotter error, so no figure here compares with theirs. Every rotation of a factor has one angle, so word reuse is trivial: the task ranks the formula, the step count and the precision.",
+   "scenario": "The 100-qubit Ising lattice of the board at a thousand times tighter error, the regime of high-precision dynamics. At epsilon = 1e-3 the fourth-order formula of Blanes and Moan takes the fewest rotations; at 1e-6 their sixth-order formula, with its bound expanded to order 7, takes 44% fewer than it (issue 469), so the two values of epsilon rank the formulas differently. Every rotation word is near 1e-12 in precision and about 330 letters long. An entry is a product formula whose factors hold one Clifford+T word per rotation or local blocks, Clifford+T circuits of at most 10 qubits with up to 50 ancillas in all, each checked densely, and its error is certified by a commutator bound."
+  },
+  {
    "id": "lattice-evolution.hubbard-10x5-100q-t0.97-eps1e-3",
    "track": "lattice-evolution",
    "role": "scored",
@@ -1488,6 +1505,8 @@
   "baseline-schwinger-truncated-100q-t14-suzuki4-certified",
   "baseline-tfim-10x10-100q-suzuki4-certified",
   "baseline-tfim-10x10-100q-suzuki4-certified-mixed",
+  "baseline-tfim-10x10-100q-t0.4-eps1e-6-bm4-certified",
+  "baseline-tfim-10x10-100q-t0.4-eps1e-6-bm6-certified",
   "baseline-driven-heisenberg-chain-8q-td-suzuki2-pauli-type",
   "baseline-driven-heisenberg-chain-8q-td-suzuki4-pauli-type",
   "baseline-be-h4-chain-8q-pauli-lcu",

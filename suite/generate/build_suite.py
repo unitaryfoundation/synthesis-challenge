@@ -614,6 +614,7 @@ BOUND_BUILDERS = {
     "heisenberg_grid": _heisenberg_6x6,
     "heisenberg_grid_10x10": _heisenberg_10x10,
     "tfim_grid": _tfim_10x10,
+    "tfim_grid_eps1e6": _tfim_10x10,  # the same lattice at epsilon = 1e-6 (issue 505)
     "hubbard_grid": _hubbard_10x5,
     "hubbard_honeycomb": _honeycomb_50,
     "schwinger_truncated": _schwinger_50,
