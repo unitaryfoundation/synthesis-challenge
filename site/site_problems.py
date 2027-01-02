@@ -80,12 +80,16 @@ _BUROV = ("The shifts and couplings are those of Table S1 of <a href='{rel}refer
           "spins is kept in full, the field is 1 T, one of the fields of their low-field runs, and t = {t} by the spectral rule, "
           "or {t} / 2&pi; ms, far shorter than their acquisition time. Their circuits ran on present-day superconducting qubits, without "
           "error correction, so no figure of theirs compares with these.")
+_XU_SYK = ("The model is the sparse SYK model of <a href='{rel}references.html#xu2020sparse'>Xu et al.</a>, with "
+           "couplings of one size and random signs, and this is one draw of it, not an instance of any paper. The "
+           "fault-tolerant count of <a href='{rel}references.html#babbush2019quantum'>Babbush et al.</a> is for the dense "
+           "model with Gaussian couplings, so it does not compare with these.")
 SOURCE_NOTE = {"heisenberg_10q_obc_disordered": _CHILDS, "heisenberg_chain": _CHILDS, "heisenberg_ring": _CHILDS_RING,
                "tfim_grid": _BEVERLAND, "hubbard_grid": _CAMPBELL, "schwinger_truncated": _FARRELL,
                "schwinger_truncated_t14": _FARRELL_T14, "hubbard_honeycomb": _BAY_SMIDT, "hubbard_kagome_open": _ERICKSON,
                "heisenberg_grid": _DECKER,
                "heisenberg_grid_10x10": _DECKER, "ising_mixed_chain": _SUN, "phi4_2x4": _HARIPRAKASH,
-               "nmr_difluoroheptane_10spin_1t": _BUROV}
+               "nmr_difluoroheptane_10spin_1t": _BUROV, "sparse_syk_binary_10q": _XU_SYK}
 
 
 def follows_spectral_rule(task):
@@ -718,6 +722,23 @@ PROBLEMS = {
                     "costs more at this field, because the error lies in the couplings between the pairs and the other spins."),
         kinds=(lambda p: sum(ch != "I" for ch in p) == 2, "coupling two spins", "for the offsets"),
         example=_nmr_example),
+    "sparse_syk_binary_10q": Problem(
+        lead="Simulate twenty Majorana fermions that interact four at a time, through a few random couplings of one size.",
+        formula="H = &Sigma;<sub>(a,b,c,d)</sub> J<sub>abcd</sub> &chi;<sub>a</sub> &chi;<sub>b</sub> &chi;<sub>c</sub> &chi;<sub>d</sub>",
+        symbols=("The sum runs over 80 of the 4,845 quartets a &lt; b &lt; c &lt; d of the 20 Majorana operators, four per "
+                 "Majorana, drawn at random. Each J<sub>abcd</sub> is &plusmn;&sigma; with a random sign, where &sigma;<sup>2</sup> "
+                 "= (6 / 20<sup>3</sup>) (4845 / 80). {&chi;<sub>a</sub>, &chi;<sub>b</sub>} = 2&delta;<sub>ab</sub>."),
+        pauli_rule=("Jordan&ndash;Wigner: &chi;<sub>2q</sub> = Z&hellip;Z X<sub>q</sub> and &chi;<sub>2q+1</sub> = Z&hellip;Z "
+                    "Y<sub>q</sub>, so each quartet is a single Pauli string with coefficient &plusmn;&sigma;."),
+        qubits="Qubit q holds the fermion mode of Majoranas 2q and 2q + 1: |0&#10217; is empty and |1&#10217; filled.",
+        why=("The SYK model is a solvable model of strongly interacting fermions that scrambles information as fast as "
+             "quantum mechanics allows, and a toy model of a black hole. Its sparse form keeps that behaviour with few "
+             "couplings, so it is a natural early target for quantum simulation."),
+        difficulty=("The terms are long strings that mostly do not commute. All couplings have one size, so many "
+                    "rotations of a step share an angle: pairing equal rotations by parity takes about a third off the "
+                    "T-count, while diagonalising commuting groups into parallel layers without pairing gives the lower "
+                    "T-depth. The best circuits known take one step of a fourth-order formula. No ancillas are allowed."),
+        kinds=(lambda p: sum(ch != "I" for ch in p) <= 4, "on at most four qubits", "on more")),
 }
 
 BOUND_DIFFICULTY = (" Here the bound counts, not the true error, so a good entry is one whose error can be proven small. The "

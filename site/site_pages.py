@@ -73,6 +73,7 @@ MODEL_NAME = {
     "schwinger_truncated_t14": "Schwinger model (t = 14)",
     "phi4_2x4": "Lattice \u03c6\u2074 (2 sites)",
     "nmr_difluoroheptane_10spin_1t": "NMR spins of difluoroheptane, 1 T",
+    "sparse_syk_binary_10q": "Sparse SYK, random signs",
 }
 
 
