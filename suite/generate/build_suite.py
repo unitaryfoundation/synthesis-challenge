@@ -777,6 +777,62 @@ def nmr_difluoroheptane(b0):
     return terms
 
 
+def _majorana(n, j):
+    """Majorana j of 2n on n qubits, Jordan-Wigner: Z..Z X on qubit j // 2 for even j, Z..Z Y for odd j."""
+    q, odd = divmod(j, 2)
+    return "Z" * q + "XY"[odd] + "I" * (n - q - 1)
+
+
+def _pauli_product(a, b):
+    """(phase, string) of the product of two Pauli strings."""
+    phase, out = 1, []
+    for x, y in zip(a, b):
+        if "I" in (x, y):
+            out.append(y if x == "I" else x)
+        elif x == y:
+            out.append("I")
+        else:
+            phase *= 1j if x + y in ("XY", "YZ", "ZX") else -1j
+            out.append(next(ch for ch in "XYZ" if ch not in (x, y)))
+    return phase, "".join(out)
+
+
+def sparse_syk_binary(n, per_majorana=4, seed=1):
+    """Sparse SYK with random-sign couplings (issue 506): sum J_abcd chi_a chi_b chi_c chi_d on 2n Majoranas.
+
+    The sparse model of Xu, Susskind, Su and Swingle (arXiv:2008.02303): per_majorana * 2n of the C(2n, 4) quartets,
+    drawn without replacement, each with the coupling +-sigma of a random sign, sigma^2 = 6 / (2n)^3 divided by the
+    fraction of quartets kept. {chi_a, chi_b} = 2 delta_ab. The draws are those of syk(n, per_majorana, binary=True,
+    seed=seed) in spikes/v03_candidates.py, numpy's default_rng([seed, n]), and so are the terms: each quartet's
+    product as one Pauli string with a real coefficient, listed in greedy commuting groups in the order drawn,
+    which tests/test_sparse_syk.py checks.
+    """
+    import itertools
+    size = 2 * n
+    rng = np.random.default_rng([seed, n])
+    quartets = list(itertools.combinations(range(size), 4))
+    keep = per_majorana * size
+    chosen = sorted(rng.choice(len(quartets), keep, replace=False).tolist())
+    sigma = math.sqrt(6 / size ** 3 * len(quartets) / keep)
+    values = sigma * rng.choice([-1.0, 1.0], keep)
+    terms = []
+    for i, value in zip(chosen, values):
+        phase, string = 1, "I" * n
+        for j in quartets[i]:
+            step, string = _pauli_product(string, _majorana(n, j))
+            phase *= step
+        terms.append((string, float(value * phase.real)))
+    groups = []
+    for term in terms:  # greedy commuting groups in the order drawn, as baselines.commuting_groups makes them
+        for g in groups:
+            if all(sum(a != "I" and b != "I" and a != b for a, b in zip(term[0], o[0])) % 2 == 0 for o in g):
+                g.append(term)
+                break
+        else:
+            groups.append([term])
+    return [t for g in groups for t in g]
+
+
 BUILDERS = {
     "h2_sto3g_jw": lambda: h2_sto3g_jw(),
     "hubbard_2x2_jw": lambda: fermi_hubbard_jw(4, [(0, 1), (1, 2), (2, 3), (3, 0)], t_hop=1.0, U=2.0),
@@ -784,6 +840,7 @@ BUILDERS = {
     "heisenberg_10q_obc_disordered": lambda: heisenberg_1d(10, J=1.0),
     "phi4_2x4": lambda: bosonic_phi4(2, 4, m=1.0, lam=1.0),
     "nmr_difluoroheptane_10spin_1t": lambda: nmr_difluoroheptane(1.0),
+    "sparse_syk_binary_10q": lambda: sparse_syk_binary(10, per_majorana=4, seed=1),
 }
 
 # Physical sector of each model's ground state: (electrons, 2*Sz) on the
@@ -800,6 +857,7 @@ GROUND_SECTOR = {
     "heisenberg_10q_obc_disordered": None,
     "phi4_2x4": None,
     "nmr_difluoroheptane_10spin_1t": None,
+    "sparse_syk_binary_10q": None,  # Majoranas with no conserved number: the full space
 }
 
 # Models with the last orbital's two qubits tapered away: the conserved parities (0 or 1) of the spin-up and the

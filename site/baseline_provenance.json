@@ -427,6 +427,14 @@
   "class": "published_single_paper",
   "paper": "suzuki1991general"
  },
+ "baseline-sparse-syk-pm-j-10q-bm4-layered-one-rate": {
+  "basis": "fourth-order Blanes-Moan with commuting groups by size, diagonalised in parallel layers, and optional rotation pairing",
+  "class": "tuned_combination"
+ },
+ "baseline-sparse-syk-pm-j-10q-bm4-layered-pairs-one-rate": {
+  "basis": "fourth-order Blanes-Moan with commuting groups by size, diagonalised in parallel layers, and optional rotation pairing",
+  "class": "tuned_combination"
+ },
  "baseline-tfim-10x10-100q-suzuki4-certified": {
   "class": "published_single_paper",
   "paper": "suzuki1991general"

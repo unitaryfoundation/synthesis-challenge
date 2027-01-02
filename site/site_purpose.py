@@ -139,6 +139,13 @@ BACKGROUND = {
         "strongly coupled and the spectrum has no simple form, so it is computed by simulating them. "
         "[[burov2026onestep|Burov and Javerzac]] simulated the 16 spins of anti-3,5-difluoroheptane on superconducting "
         "qubits, and this task takes the ten spins of their smaller model at 1 T."),
+    "sparse-syk": Background(
+        "The Sachdev&ndash;Ye&ndash;Kitaev model couples every quartet of N Majorana fermions at random. It is solvable at "
+        "large N, chaotic as fast as quantum mechanics allows, and a toy model of a black hole in quantum holography. "
+        "[[xu2020sparse|Xu et al.]] showed that keeping only a few quartets per fermion keeps these features, which makes "
+        "it small enough to simulate on few qubits; this task keeps four per fermion, with couplings of one size and random "
+        "signs. [[babbush2019quantum|Babbush et al.]] cost the dense model with Gaussian couplings on a fault-tolerant "
+        "computer."),
 }
 
 # The block-encoding track (issue 381): what a block encoding is and why alpha x T per use is what is ranked, then the
@@ -174,10 +181,11 @@ KINDS = (
     ("hubbard", "hubbard"),
     ("driven_heisenberg", "driven-heisenberg"), ("heisenberg_ring", "heisenberg-ring"), ("heisenberg_grid", "heisenberg-grid"), ("heisenberg", "heisenberg-chain"),
     ("tfim", "tfim"), ("ising_mixed", "ising-mixed"), ("schwinger_truncated_t14", "schwinger-t14"), ("schwinger", "schwinger"),
-    ("phi4", "phi4"), ("nmr_", "nmr"),
+    ("phi4", "phi4"), ("nmr_", "nmr"), ("sparse_syk", "sparse-syk"),
 )
 
 CHEMICAL_ACCURACY = 1.6  # mHa, about 1 kcal/mol
+NOT_IN_HARTREE = {"sparse_syk_binary_10q"}  # molecular-track models whose coefficients are not energies in hartree
 
 
 def kind(model):
@@ -278,7 +286,7 @@ def epsilon_text(tasks, suite_epsilon=0.001):
     else:
         out = (f"&epsilon; = {shown} is set for this task: the circuit may differ from the target by at most that, on the "
                "worst input state.")
-    if _is_molecular(task):
+    if _is_molecular(task) and task.get("model") not in NOT_IN_HARTREE:
         energy = 1000 * eps / t
         where = ("about chemical accuracy" if abs(energy / CHEMICAL_ACCURACY - 1) < 0.1 else
                  "within chemical accuracy" if energy < CHEMICAL_ACCURACY else "a little looser than chemical accuracy")
