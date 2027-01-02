@@ -434,5 +434,13 @@
  "baseline-tfim-10x10-100q-suzuki4-certified-mixed": {
   "basis": "mixed-unitary gridsynth word mixtures over base formula",
   "class": "tuned_combination"
+ },
+ "baseline-tfim-10x10-100q-t0.4-eps1e-6-bm4-certified": {
+  "class": "published_single_paper",
+  "paper": "doi:10.1016/S0377-0427(01)00492-7"
+ },
+ "baseline-tfim-10x10-100q-t0.4-eps1e-6-bm6-certified": {
+  "class": "published_single_paper",
+  "paper": "doi:10.1016/S0377-0427(01)00492-7"
  }
 }
