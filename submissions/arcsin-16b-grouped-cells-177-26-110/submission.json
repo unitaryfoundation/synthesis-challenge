@@ -1,0 +1,37 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "arithmetic",
+ "task_ids": [
+  "arithmetic.arcsin-16b@0.18.0"
+ ],
+ "submission_id": "arcsin-16b-grouped-cells-177-26-110",
+ "authors": [
+  "@CYBELYSIA"
+ ],
+ "method": {
+  "name": "Grouped dyadic cells with parity corrections and depth-26 summation",
+  "tags": [
+   "polynomial-approximation",
+   "lookup-compression",
+   "carry-save"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "size": 521339,
+  "sha256": "dd71e2a4a3f4e103775da33b70ad4e3380e9ecd4c14e9c3faa1ebc68333f1184"
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6",
+  "agent_harness": "OpenAI CLI"
+ },
+ "training_regime": "instance_specific",
+ "builds_on": [
+  "arcsin-16b-parallel-sums"
+ ]
+}

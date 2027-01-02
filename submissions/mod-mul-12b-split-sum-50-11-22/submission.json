@@ -1,0 +1,33 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "arithmetic",
+ "task_ids": [
+  "arithmetic.mod-mul-12b@0.18.0"
+ ],
+ "submission_id": "mod-mul-12b-split-sum-50-11-22",
+ "authors": [
+  "@CYBELYSIA"
+ ],
+ "method": {
+  "name": "Split residue tables with a depth-11 carry network",
+  "tags": [
+   "modular-arithmetic",
+   "lookup-compression"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "size": 20796,
+  "sha256": "ee332b696a447e18afefac517db3bbdc89232a4f4d6698106cb5b7c438fe24de"
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6",
+  "agent_harness": "OpenAI CLI"
+ },
+ "training_regime": "instance_specific"
+}

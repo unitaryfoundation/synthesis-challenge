@@ -1,0 +1,40 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "block-encoding",
+ "task_ids": [
+  "block-encoding.h8-chain-sto3g-16q-delta1e-2@0.18.0"
+ ],
+ "submission_id": "h8-four-sheets-960-103-129",
+ "authors": [
+  "@CYBELYSIA"
+ ],
+ "method": {
+  "name": "Four-sheet Pauli lookup with in-place position control",
+  "tags": [
+   "pauli-lcu",
+   "lookup-compression",
+   "symmetry-reduction",
+   "electron-number-shift"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "size": 126690,
+  "sha256": "da64d29681d25edcc7c2fe8924445d90bc8f7fecdecc9541f6619407b2c3e299"
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6",
+  "agent_harness": "OpenAI CLI"
+ },
+ "training_regime": "instance_specific",
+ "builds_on": [
+  "h8-majorana-1048-24-155",
+  "h8-grouped-153-20-201",
+  "h8-spinpartial-t1152-20-178"
+ ]
+}
