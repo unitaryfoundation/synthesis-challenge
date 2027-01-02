@@ -207,7 +207,7 @@ def test_calibration_times_the_bound_of_a_bound_task(monkeypatch, capsys):
     assert "::error::" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("formula", list(baselines.SPLITTINGS))
+@pytest.mark.parametrize("formula", [f for f in baselines.SPLITTINGS if f not in baselines.SECOND_ORDER_SPLITTINGS])
 def test_an_optimised_formula_gets_a_sound_and_smaller_certificate_than_suzuki(formula):
     """With exact rotations: the bound holds for the true error, and is below that of Suzuki's formula."""
     task = small_task()

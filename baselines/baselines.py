@@ -543,10 +543,16 @@ SUZUKI_P = 1.0 / (4.0 - 4.0 ** (1.0 / 3.0))
 # a_1 b_1 a_2 b_2 ... a_(q+1) of two groups in q cycles, given as (first a, first b, q) with the coefficients
 # printed in arXiv:2211.02691. The rest follow from the symmetry, and from a and b each adding up to 1.
 BM4, O4 = "bm4", "o4"
+# OMF2 is a second-order splitting of two stages, A B A B A with shares a, 1/2, 1 - 2a, 1/2, a of the step, where
+# a = 0.1932 is the constant 0.1931833275037836 of Omelyan, Mryglod and Folk (Comput. Phys. Commun. 146, 188, 2002)
+# rounded as issue 464 measured it. It is the formula of the honeycomb Hubbard task under an error per site (issue 504).
+OMF2 = "omf2"
 SPLITTINGS = {
     BM4: ((0.07920369643119569, 0.353172906049774, -0.0420650803577195), (0.209515106613362, -0.143851773179818), 6),
     O4: ((0.09257547473195787, 0.4627160310210738), (0.2540996315529392, -0.1676517240119692), 5),
+    OMF2: ((0.1932,), (), 2),
 }
+SECOND_ORDER_SPLITTINGS = {OMF2}  # the rest are of order 4
 
 
 def _ramps(formula):
@@ -682,7 +688,7 @@ def suzuki_schedule(n_groups, t, steps, order):
     elif order == 4:
         blocks = [SUZUKI_P * dt] * 2 + [(1.0 - 4.0 * SUZUKI_P) * dt] + [SUZUKI_P * dt] * 2
     else:
-        raise ValueError(f"order must be 2, 4, {BM4!r} or {O4!r}")
+        raise ValueError(f"order must be 2, 4, {BM4!r}, {O4!r} or {OMF2!r}")
     seq = []
     for s in blocks * steps:
         for k in [*range(n_groups), *reversed(range(n_groups))]:
@@ -1179,7 +1185,8 @@ FAMILY_GROUPINGS = {"heisenberg_chain": ("pauli-type", "even-odd", BOND_BLOCKS),
                     "hubbard_chain_couplings": ("even-odd-hopping",)}
 FAMILY_METHOD = {2: "second-order Suzuki + gridsynth (Ross-Selinger)", 4: "fourth-order Suzuki + gridsynth (Ross-Selinger)",
                  BM4: "fourth-order Blanes-Moan + gridsynth (Ross-Selinger)",
-                 O4: "fourth-order Ostmeyer + gridsynth (Ross-Selinger)"}
+                 O4: "fourth-order Ostmeyer + gridsynth (Ross-Selinger)",
+                 OMF2: "two-stage second-order Omelyan-Mryglod-Folk splitting + gridsynth (Ross-Selinger)"}
 PRECISION_ROUNDS = 5
 
 
@@ -1403,7 +1410,8 @@ CERTIFIED_GROUPING = {"heisenberg_chain": "even-odd", "hubbard_chain": "even-odd
                       "tfim_grid": "pauli-type", "hubbard_grid": "hopping-colours", "schwinger_truncated": "even-odd-diagonal",
                       "schwinger_truncated_t14": "even-odd-diagonal", "hubbard_honeycomb": "honeycomb-colours",
                       "heisenberg_grid": "pauli-type", "heisenberg_grid_10x10": "pauli-type",
-                      "ising_mixed_chain": "pauli-type", "hubbard_kagome_open": "kagome-bond-types"}
+                      "ising_mixed_chain": "pauli-type", "hubbard_kagome_open": "kagome-bond-types",
+                      "hubbard_honeycomb_error_per_site": "honeycomb-colours"}
 CERTIFIED_EXPANSION = 6  # the order the bound is expanded to; one above the formula's own order is the least useful
 # Models whose bound fits the work cap only at a lower expansion order. At the formula's own order 4 the rows X_1 to X_3
 # vanish and the whole bound is in the remainder pieces: looser, but much cheaper. See
@@ -1413,7 +1421,7 @@ CERTIFIED_EXPANSION = 6  # the order the bound is expanded to; one above the for
 # Every other model keeps CERTIFIED_EXPANSION.
 CERTIFIED_EXPANSION_BY_MODEL = {"hubbard_grid": 4, "schwinger_truncated": 4, "schwinger_truncated_t14": 5,
                                 "hubbard_honeycomb": 4, "heisenberg_grid": 4, "heisenberg_grid_10x10": 4,
-                                "hubbard_kagome_open": 4}
+                                "hubbard_kagome_open": 4, "hubbard_honeycomb_error_per_site": 4}
 # Optional per-task and per-(task, formula_order) overrides for new tasks sharing a model with existing ones.
 CERTIFIED_EXPANSION_BY_TASK = {}
 CERTIFIED_EXPANSION_BY_TASK_FORMULA = {}
@@ -1441,9 +1449,33 @@ def certified_groups(task, grouping, middle):
     return groups
 
 
+# A whole order of the groups, outermost first, as indices into the task's groups, for a (task, formula) whose best
+# order moves more than one group and so is not among those certified_groups reaches by its middle group. Issue 464
+# measured the honeycomb Hubbard lattice under an error per site in the best of the 24 orders of its four groups.
+CERTIFIED_GROUP_ORDER = {("lattice-evolution.hubbard-honeycomb-100q-t2.91-eps0.742", BM4): (3, 0, 1, 2),
+                         ("lattice-evolution.hubbard-honeycomb-100q-t2.91-eps0.742", OMF2): (2, 0, 1, 3)}
+
+
+def certified_group_order(task, order):
+    """The fixed order of the groups of this task and formula, or None where the tuner chooses the middle group."""
+    return CERTIFIED_GROUP_ORDER.get((task["id"], order))
+
+
 def certified_formula(task, synth, *, order, grouping, middle, steps, precision):
-    """One step of a product formula as a certified.Formula, each rotation e^{-i c Z} as a gridsynth word."""
-    groups = certified_groups(task, grouping, middle)
+    """One step of a product formula as a certified.Formula, each rotation e^{-i c Z} as a gridsynth word.
+
+    Where certified_group_order fixes the order of the groups, `middle` must be None and that order is taken.
+    """
+    fixed = certified_group_order(task, order)
+    if (fixed is None) == (middle is None):
+        raise ValueError("a formula takes a middle group, or the fixed order of its task and formula, not both")
+    if fixed is None:
+        groups = certified_groups(task, grouping, middle)
+    else:
+        groups = split_terms([(p, float(c)) for p, c in task["terms"] if set(p) != {"I"}], grouping)
+        if sorted(fixed) != list(range(len(groups))):
+            raise ValueError(f"{fixed} is not an order of the {len(groups)} groups")
+        groups = [groups[k] for k in fixed]
     factors = []
     for k, time in suzuki_schedule(len(groups), task["t"] / steps, 1, order):
         factors.append([(*_mask(p), c * time,
@@ -1539,7 +1571,8 @@ def tune_certified(task, order, grouping, log=print):
     """
     synth, limit, candidates = GridSynth(), MAX_ERROR_OVER_EPSILON * task["epsilon"], []
     H = certified.hamiltonian(task)
-    for middle in range(len(certified_groups(task, grouping, 0))):
+    fixed = certified_group_order(task, order)
+    for middle in [None] if fixed else range(len(certified_groups(task, grouping, 0))):
         unit = certified_formula(task, synth, order=order, grouping=grouping, middle=middle, steps=1, precision=None)
         factors = [{(x, z): c for x, z, c, _ in f} for f in unit.factors]
         work = certified._Work(task["max_work"])
@@ -1573,7 +1606,9 @@ def tune_certified(task, order, grouping, log=print):
                 break
         log(f"    middle={middle}: fewest steps {first}")
     best = None
-    for _, middle, steps, room, terms in sorted(candidates)[:2]:
+    # A fixed order of the groups has the middle None, which only ever meets itself: -1 keeps the tuples comparable.
+    ranked = sorted(candidates, key=lambda c: (c[0], -1 if c[1] is None else c[1], *c[2:]))
+    for _, middle, steps, room, terms in ranked[:2]:
         def fits(exponent):
             f = certified_formula(task, synth, order=order, grouping=grouping, middle=middle, steps=steps,
                                   precision=10.0 ** exponent)
@@ -1603,7 +1638,8 @@ def tune_certified(task, order, grouping, log=print):
         cost = (res["t_count"], res["t_depth"])
         log(f"    middle={middle} steps={steps}: precision={found[1]:.3e} T={cost[0]} D={cost[1]}")
         if best is None or cost < best[0]:
-            best = (cost, found[0], {"order": order, "grouping": grouping, "middle": middle, "steps": steps,
+            where = {"middle": middle} if fixed is None else {"group_order": list(fixed)}
+            best = (cost, found[0], {"order": order, "grouping": grouping, **where, "steps": steps,
                                      "rotation_precision": found[1]})
     return best and best[1:]
 
@@ -1662,7 +1698,7 @@ def certified_baseline_id(task, order, steps=None):
 # these lists carry none; the rebuild compares only the circuit.
 CERTIFIED_TASK_REFERENCES = {"schwinger_truncated_t14": ["farrell2024quantum"], "hubbard_kagome_open": ["erickson2026quantum"]}
 CERTIFIED_FORMULA_REFERENCES = {4: ["suzuki1991general"], O4: ["arXiv:2211.02691"],
-                                BM4: ["doi:10.1016/S0377-0427(01)00492-7"]}
+                                BM4: ["doi:10.1016/S0377-0427(01)00492-7"], OMF2: ["doi:10.1016/S0010-4655(02)00451-4"]}
 
 
 def certified_references(task, order):
@@ -1678,7 +1714,8 @@ def certified_submission(task, suite, formula, recipe, *, source_repository, sou
         "track_id": task["track"], "task_ids": [f"{task['id']}@{suite['version']}"], "submission_id": sid,
         "authors": [BASELINE_AUTHOR], "baseline": True,
         "method": {"name": FAMILY_METHOD[recipe["order"]] + ", certified by a commutator bound",
-                   "tags": ["commuting-groups"] + (["higher-order-product"] if recipe["order"] != 2 else [])},
+                   "tags": ["commuting-groups"] + (["higher-order-product"]
+                                                    if recipe["order"] not in (2, *SECOND_ORDER_SPLITTINGS) else [])},
         "recipe": {"script": "baselines/baselines.py", "check": "bound", **recipe,
                    "pygridsynth": version("pygridsynth"), "max_error_over_epsilon": MAX_ERROR_OVER_EPSILON},
         "artifact": {"kind": "synthesis-circuit", "path": verify.CIRCUIT_FILE,
@@ -1691,7 +1728,7 @@ def certified_submission(task, suite, formula, recipe, *, source_repository, sou
 
 def _certified_from_recipe(task, recipe):
     return certified_formula(task, GridSynth(), order=recipe["order"], grouping=recipe["grouping"],
-                             middle=recipe["middle"], steps=recipe["steps"], precision=recipe["rotation_precision"])
+                             middle=recipe.get("middle"), steps=recipe["steps"], precision=recipe["rotation_precision"])
 
 
 def run_certified(task_id, orders, source_revision, out=SUBMISSIONS):
