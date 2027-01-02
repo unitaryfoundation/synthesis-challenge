@@ -353,6 +353,25 @@ def test_the_bound_is_expanded_to_order_four_only_where_six_does_not_fit():
     assert small_formula({**task, "model": "schwinger_truncated_t14"}).order == 5
 
 
+QDK_ISING = "lattice-evolution.tfim-10x10-100q-j1-g1-t30-eps1e-3"
+
+
+def test_the_qdk_ising_task_is_the_boards_lattice_at_the_samples_values():
+    """Issue 422: the lattice and term order of the 10 x 10 task, with J = g = 1 and t = 30, and its two baselines."""
+    task, _ = verify.load_task(QDK_ISING)
+    board, _ = verify.load_task("lattice-evolution.tfim-10x10-100q-t0.4-eps1e-3")
+    assert [p for p, _ in task["terms"]] == [p for p, _ in board["terms"]]
+    assert {c for _, c in task["terms"]} == {-1.0} and task["t"] == 30 and task["epsilon"] == 1e-3
+    for formula in (4, baselines.BM4):
+        sid = baselines.certified_baseline_id(task, formula)
+        assert sid == f"baseline-tfim-10x10-100q-j1-g1-t30-eps1e-3-{baselines._formula_slug(formula)}-certified"
+        d = baselines.SUBMISSIONS / sid
+        env = json.loads((d / verify.ENVELOPE_FILE).read_text())
+        assert env["recipe"]["order"] == formula and env["recipe"]["grouping"] == "pauli-type"
+        assert certified.parse((d / verify.CIRCUIT_FILE).read_text(), sid)["formula"].order == 6
+        assert env["provenance"]["references"] == baselines.certified_references(task, formula)
+
+
 def test_the_certified_tuning_skips_an_order_of_the_groups_over_the_work_cap():
     logged = []
     assert baselines.tune_certified({**small_task(), "max_work": 10}, 4, "even-odd", log=logged.append) is None

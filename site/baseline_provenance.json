@@ -427,6 +427,14 @@
   "class": "published_single_paper",
   "paper": "suzuki1991general"
  },
+ "baseline-tfim-10x10-100q-j1-g1-t30-eps1e-3-bm4-certified": {
+  "class": "published_single_paper",
+  "paper": "doi:10.1016/S0377-0427(01)00492-7"
+ },
+ "baseline-tfim-10x10-100q-j1-g1-t30-eps1e-3-suzuki4-certified": {
+  "class": "published_single_paper",
+  "paper": "suzuki1991general"
+ },
  "baseline-tfim-10x10-100q-suzuki4-certified": {
   "class": "published_single_paper",
   "paper": "suzuki1991general"
