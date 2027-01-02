@@ -492,7 +492,7 @@ def parse_circuit_text(raw: bytes, what: str = CIRCUIT_FILE):
     lines = text[:-1].split("\n")
     if lines[0] in certified.MAGICS:  # a formula, for a task that is checked by a bound
         return certified.parse(text, what)
-    if lines[0] == arithmetic.MAGIC:
+    if lines[0] in arithmetic.MAGICS:
         return arithmetic.parse(text)
     if lines[0] in (block_encoding.MAGIC, be_recipe.MAGIC):  # a block-encoding entry: its grammar now, its check later
         if len(lines) < 2 or not lines[1].startswith("task ") or not TASK_ID_RE.fullmatch(lines[1][5:]):
@@ -1840,7 +1840,12 @@ def _arithmetic_receipt(circuit, task, suite, t0, *, submission_id, task_digest,
             "statement": None if not passed else (
                 "on every basis-state input in the domain, the circuit maps |x>|0> to |x>|y(x)>|0> with y(x) inside "
                 "the pinned tolerance, clean AND targets, exact measured AND_UNC targets, and every ancilla returned "
-                "to 0 on all 2^k inputs, checked exhaustively by bit-parallel simulation"),
+                "to 0 on all 2^k inputs, checked exhaustively by bit-parallel simulation") if not task["spec"].get(
+                "dirty_bits") else (
+                "on every address x and every value z of the dirty register, the circuit maps |x>|z>|0>|0> to "
+                "|x>|z>|g(x)>|0> with g independent of z and g(x) inside the pinned tolerance on the domain, clean "
+                "AND targets and exact measured AND_UNC targets, checked exhaustively on all 2^(k+d) patterns by "
+                "bit-parallel simulation; by linearity the dirty register comes back in whatever state it was lent"),
         },
         "environment": _environment(),
         "passed": passed,
