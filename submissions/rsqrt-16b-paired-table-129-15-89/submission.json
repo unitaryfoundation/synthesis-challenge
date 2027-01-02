@@ -1,0 +1,38 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "arithmetic",
+ "task_ids": [
+  "arithmetic.rsqrt-16b@0.18.0"
+ ],
+ "submission_id": "rsqrt-16b-paired-table-129-15-89",
+ "authors": [
+  "@CYBELYSIA"
+ ],
+ "method": {
+  "name": "Paired coefficient table and a depth-15 carry schedule",
+  "tags": [
+   "polynomial-approximation",
+   "lookup-compression",
+   "carry-save",
+   "parallel-prefix"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "size": 239320,
+  "sha256": "e7ce29e8b3047625d3cf5854229189f9b49979ffe299d95685b88e0f7b8ddf1c"
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6",
+  "agent_harness": "OpenAI CLI"
+ },
+ "training_regime": "instance_specific",
+ "builds_on": [
+  "rsqrt-16b-paired-curvature"
+ ]
+}
