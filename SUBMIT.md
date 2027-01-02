@@ -266,6 +266,38 @@ place 0 3,4 101
 
 Ancillas are ranked, so an entry with blocks that uses ancillas lands in its own ancilla cell of the frontier and displaces no entry without them. The construction in `spikes/certified_blocks.py` builds bond and on-site blocks for the Heisenberg and Hubbard chains ([`fieldnotes/2026-12-25-certified-blocks-pilot.md`](fieldnotes/2026-12-25-certified-blocks-pilot.md)).
 
+#### Segments
+
+A formula may also split the time t into *segments*, each a formula of its own with its own step size, order and factors: a multiscale or multirate schedule, or a cheap first and last step around a costlier middle. The file then starts with `synthesis-formula 3`, lists any blocks as `synthesis-formula 2` does, and then its segments:
+
+```text
+synthesis-formula 3
+task <task id>
+segment 1/4
+steps 2
+order 4
+factor
+Z0 -0.012 THTSHT
+segment 3/4
+steps 3
+order 6
+factor
+X0X1 0.0123 HTSHTHtH
+Y0Y1 0.0123 HTSHTHtH
+factor
+Z0 -0.0241 THTSHT
+```
+
+- **A segment** is `segment <share>`, `steps <count>`, `order <1 to 8>`, then its factors, with terms and placements as above. The share is the segment's part of t, an exact fraction: `p/q` in lowest terms with 0 < p < q. Segment j stands for e^{-i H t share_j}, and its circuit is `steps` copies of its step.
+- **The shares add up to exactly 1**, checked in exact rational arithmetic, so that the segments multiply to e^{-iHt}. Shares of t rather than times keep the check exact when t, such as 0.4, is not a binary fraction.
+- **The circuit** is the segments in file order, the first one first.
+- **The blocks** are declared once, before the first segment, and any segment may place them. Ancillas start in |0⟩ once, for the whole circuit, and every placement leaves them clean, so the segments share the task's one range of ancillas.
+- **One spelling:** 2 to 256 segments; one segment is `synthesis-formula 1` or `2`. Blocks are numbered in the order they are first placed, over the whole file. Two adjacent segments with the same step size (share / steps), order and factors are one segment, and must be written as one.
+- **The check:** the sum over the segments of `steps` × (the bound on the segment's step + its word errors + its block errors) ≤ ε. Each segment's bound is the one above, for its own step of t × share / steps. On a `-mixed` task the sum bounds half the diamond distance, which adds up over segments as it does over steps. [`verify/certified.py`](verify/certified.py) has both proofs.
+- **The caps:** `max_terms` caps the declared terms of one step of each segment, `max_work` the work of all segments together (each block's dense check counts once), and the steps of all segments add up to at most 1,000,000. The ancilla range is unchanged.
+- **The figures:** T-count is the sum over segments of `steps` × the T gates of its step, and T-depth the sum of `steps` × its step's T-depth: factors follow one another, so this is the T-depth of the whole circuit unrolled. The receipt's `terms` and `factors` are the most of one step of any segment, and `segments` counts them.
+- **Command:** the JSON for `--formula` takes `{"segments": [{"share": "1/4", "steps": 2, "order": 4, "factors": [...]}, ...]}` in place of `steps`, `order` and `factors`, and `"blocks"` as above; `synth.py new` writes the one spelling, the share in lowest terms.
+
 ### Entries with mixtures
 
 Only the tasks whose id ends in `-mixed`, with `"mixtures": true` in their task file, take a mixture. The verifier refuses one anywhere else. A *mixture* is one token that lists Clifford+T words with integer counts. Each time the circuit runs, word j is drawn with probability nⱼ / N, where N is the sum of the counts, afresh and independently of every other draw.

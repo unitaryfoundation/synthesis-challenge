@@ -805,6 +805,12 @@ def _rebuild():
 def recipe_input(built):
     """(file name, data) of what a recipe built, as `new` takes it: a gate list (--gates) or a formula (--formula)."""
     import certified
+    if isinstance(built, certified.Segmented):
+        data = {"segments": [{"share": certified.share_text(share), "steps": seg.steps, "order": seg.order,
+                              "factors": _factors_json(certified, seg)} for share, seg in built.segments]}
+        if built.has_blocks():
+            data["blocks"] = _blocks_json(certified, built.blocks)
+        return "formula.json", data
     if isinstance(built, certified.Formula):
         data = {"steps": built.steps, "order": built.order,
                 "factors": [[[certified.string_text(x, z), c, word] for x, z, c, word in factor]
@@ -817,6 +823,18 @@ def recipe_input(built):
                 factor += [{"block": k, "qubits": list(s), "ancillas": list(a)} for k, s, a in placed]
         return "formula.json", data
     return "gates.json", built[1]
+
+
+def _factors_json(certified, formula):
+    """The factors of a formula as --formula takes them: terms, then placements."""
+    return [[[certified.string_text(x, z), c, certified.word_text(word)] for x, z, c, word in factor]
+            + [{"block": k, "qubits": list(s), "ancillas": list(a)} for k, s, a in placed]
+            for factor, placed in zip(formula.factors, formula.placements)]
+
+
+def _blocks_json(certified, blocks):
+    return [{"qubits": b.n, "ancillas": b.m, "terms": [[certified.string_text(x, z), c] for x, z, c in b.terms],
+             "gates": [list(g) for g in b.gates]} for b in blocks]
 
 
 def build_folder(folder):
@@ -1180,6 +1198,8 @@ def _formula_text(task, path):
     [[string on qubits 0 .. n - 1, coefficient], ...], "gates": [["H", 0], ["CNOT", 0, 1], ...]}, ...], and a factor
     may also hold placements {"block": index, "qubits": [...], "ancillas": [...]}. The file lists a factor's terms
     before its placements, numbers the blocks in the order they are first placed, and sorts each block's terms.
+    With segments ("synthesis-formula 3"), "segments": [{"share": "1/3", "steps", "order", "factors"}, ...] takes
+    the place of steps, order and factors, and any blocks are shared by every segment.
     """
     import certified
     import envelope_schema
@@ -1188,7 +1208,9 @@ def _formula_text(task, path):
     if problems:
         sys.exit(f"{path}: " + "; ".join(problems[:5]) + " (schemas/formula_input.schema.json)")
     try:
-        if not data.get("blocks"):
+        if "segments" in data:
+            text = certified.dumps(task["id"], _segmented_formula(certified, data))
+        elif not data.get("blocks"):
             lines = [certified.MAGIC, f"task {task['id']}", f"steps {data['steps']}", f"order {data['order']}"]
             for factor in data["factors"]:
                 lines.append("factor")
@@ -1202,19 +1224,25 @@ def _formula_text(task, path):
     return text
 
 
-def _block_formula(certified, data):
-    """A certified.Formula with local blocks from the JSON form that _formula_text describes."""
-    def masks(text):
-        if not certified._STRING_RE.fullmatch(text):
-            raise ValueError(f"{text!r} is not a Pauli string such as X0Z1")
-        return certified._masks(text, "-")
+def _masks(certified, text):
+    if not certified._STRING_RE.fullmatch(text):
+        raise ValueError(f"{text!r} is not a Pauli string such as X0Z1")
+    return certified._masks(text, "-")
+
+
+def _given_blocks(certified, data):
     given = []
-    for b in data["blocks"]:
-        terms = sorted((*masks(string), float(c)) for string, c in b["terms"])
+    for b in data.get("blocks", ()):
+        terms = sorted((*_masks(certified, string), float(c)) for string, c in b["terms"])
         given.append(certified.Block(int(b["qubits"]), int(b["ancillas"]), terms,
                                      [(g[0], *map(int, g[1:])) for g in b["gates"]]))
-    number, blocks, factors, placements = {}, [], [], []
-    for factor in data["factors"]:
+    return given
+
+
+def _read_factors(certified, factors_json, given, number, blocks):
+    """(factors, placements) from the JSON factors, numbering the blocks in `number` in the order first placed."""
+    factors, placements = [], []
+    for factor in factors_json:
         terms, placed = [], []
         for item in factor:
             if isinstance(item, dict):
@@ -1225,12 +1253,37 @@ def _block_formula(certified, data):
                 placed.append((number[k], tuple(map(int, item["qubits"])), tuple(map(int, item.get("ancillas", ())))))
             else:
                 string, c, word = item
-                terms.append((*masks(string), float(c), word or ""))
+                terms.append((*_masks(certified, string), float(c), word or ""))
         factors.append(terms)
         placements.append(placed)
+    return factors, placements
+
+
+def _block_formula(certified, data):
+    """A certified.Formula with local blocks from the JSON form that _formula_text describes."""
+    given = _given_blocks(certified, data)
+    number, blocks = {}, []
+    factors, placements = _read_factors(certified, data["factors"], given, number, blocks)
     if len(number) != len(given):
         raise ValueError(f"block {min(set(range(len(given))) - set(number))} is never placed")
     return certified.Formula(int(data["steps"]), int(data["order"]), factors, blocks, placements)
+
+
+def _segmented_formula(certified, data):
+    """A certified.Segmented ("synthesis-formula 3") from {"segments": [{"share", "steps", "order", "factors"}, ...]}
+    and any "blocks", shared by every segment. A share is a string that fractions.Fraction reads exactly, such as
+    "1/3" or "0.25"; the file writes it in lowest terms."""
+    given = _given_blocks(certified, data)
+    number, blocks, segments = {}, [], []
+    for seg in data["segments"]:
+        if not isinstance(seg["share"], str):
+            raise ValueError(f"a segment's share is a string such as \"1/3\", not {seg['share']!r}")
+        factors, placements = _read_factors(certified, seg["factors"], given, number, blocks)
+        segments.append((Fraction(seg["share"]), certified.Formula(int(seg["steps"]), int(seg["order"]), factors,
+                                                                   blocks, placements)))
+    if len(number) != len(given):
+        raise ValueError(f"block {min(set(range(len(given))) - set(number))} is never placed")
+    return certified.Segmented(segments, blocks)
 
 
 def _arithmetic_text(task, path):
@@ -1928,7 +1981,8 @@ def main(argv=None):
     src.add_argument("--qasm", help="OpenQASM 2.0 file using the Clifford+T gate set")
     src.add_argument("--formula", help="for a task checked by a bound: JSON with steps, order and factors, each a "
                                        "list of [Pauli string such as \"X3Y4\", coefficient, word], and optionally "
-                                       "local blocks and their placements (SUBMIT.md)")
+                                       "local blocks and their placements, or segments, each with its share "
+                                       "of t, steps, order and factors (SUBMIT.md)")
     src.add_argument("--block-encoding", metavar="FILE",
                      help="for a block-encoding task: the entry as written, a gate list ('synthesis-block-encoding 1') "
                           "or a recipe ('synthesis-block-encoding-recipe 1'), see SUBMIT.md")

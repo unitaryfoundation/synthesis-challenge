@@ -541,7 +541,8 @@ def test_the_names_verify_py_reads_from_a_path_module_are_known():
                                                                                                          "mixtures"):
             used.setdefault(node.value.id, set()).add(node.attr)
     # Read only once the path runs the module: a formula's task or file, or a circuit with mixtures.
-    only_when_run = {"certified": {"certify", "has_mixtures", "parse", "resources", "structure", "WorkCap"},
+    only_when_run = {"certified": {"certify", "has_mixtures", "parse", "resources", "Segmented", "structure",
+                                   "WorkCap"},
                      "mixtures": {"aligned", "delta", "dumps", "from_pairs", "matrix", "parse", "RUN_TOKEN_RE", "slack"}}
     for name, attrs in used.items():
         listed = set(board_memo.PATH_MODULES[f"verify/{name}.py"])

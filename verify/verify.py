@@ -1639,6 +1639,8 @@ PATCH_METHOD = ("provable commutator bound in the Pauli norm, its rows in the pa
                 "the exact error of every Clifford+T word")
 BLOCK_METHOD = (", plus the error of every local block, its clean-ancilla isometry simulated densely and compared with "
                 "the exponential of its declared terms, with a proven rounding allowance")
+SEGMENT_METHOD = (", for each segment of t in turn, summed over the segments by the triangle inequality (subadditivity "
+                  "of half the diamond distance with mixtures)")
 
 
 def _certified_receipt(formula, task, suite, t0, *, submission_id, task_digest, manifest_sha256, artifact_sha256):
@@ -1670,6 +1672,11 @@ def _certified_receipt(formula, task, suite, t0, *, submission_id, task_digest, 
             "and with them back in |0>, in") + (
             ", plus each block's distance from the exponential of its declared terms, computed densely with a "
             "proven rounding allowance")
+    segmented = isinstance(formula, certified.Segmented)
+    if segmented:
+        statement = statement.replace("the declared product formula", "the declared product formula of "
+                                      f"{len(formula.segments)} segments applied in file order, each for its share of "
+                                      "t,", 1)
     return {
         "schema_version": "0.1.0",
         "challenge_id": CHALLENGE_ID,
@@ -1686,7 +1693,7 @@ def _certified_receipt(formula, task, suite, t0, *, submission_id, task_digest, 
             "tier": "static",
             "method": ((PATCH_METHOD if task.get("patch_windows") else BOUND_METHOD)
                        + (", or a bound on the half diamond distance of each mixture" if mixed else "")
-                       + (BLOCK_METHOD if blocks else "")),
+                       + (BLOCK_METHOD if blocks else "") + (SEGMENT_METHOD if segmented else "")),
             "statement": None if not passed else statement,
         },
         "environment": _environment(),

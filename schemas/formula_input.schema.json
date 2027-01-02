@@ -2,22 +2,69 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/unitaryfoundation/synthesis-challenge/schemas/formula_input.schema.json",
   "title": "Product formula for a task checked by a bound, as cli/synth.py new --formula takes it",
-  "description": "The JSON form of a circuit.txt in 'synthesis-formula 1' or, with blocks, 'synthesis-formula 2' (verify/certified.py). A term is [Pauli string such as X3Y4, coefficient, word over H S s X Y Z T t, or a mixture token]. A block has system qubits, ancillas, declared terms [Pauli string on its system qubits 0 .. qubits - 1, coefficient] and gates on its qubits, system qubits first. A factor holds terms, and placements of blocks: the block's index in blocks, the task's qubits its system qubits go to, and the qubits from the task's width up that its ancillas go to.",
+  "description": "The JSON form of a circuit.txt in 'synthesis-formula 1' or, with blocks, 'synthesis-formula 2', or with segments 'synthesis-formula 3' (verify/certified.py): segments take the place of steps, order and factors, each with its share of t as a string such as \"1/3\", and share the blocks. A term is [Pauli string such as X3Y4, coefficient, word over H S s X Y Z T t, or a mixture token]. A block has system qubits, ancillas, declared terms [Pauli string on its system qubits 0 .. qubits - 1, coefficient] and gates on its qubits, system qubits first. A factor holds terms, and placements of blocks: the block's index in blocks, the task's qubits its system qubits go to, and the qubits from the task's width up that its ancillas go to.",
   "type": "object",
-  "required": ["steps", "order", "factors"],
+  "required": [],
+  "allOf": [
+    {
+      "if": {
+        "type": "object",
+        "required": [
+          "segments"
+        ]
+      },
+      "then": {
+        "properties": {
+          "steps": false,
+          "order": false,
+          "factors": false
+        }
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "type": "object",
+          "required": [
+            "segments"
+          ]
+        }
+      },
+      "then": {
+        "required": [
+          "steps",
+          "order",
+          "factors"
+        ]
+      }
+    }
+  ],
   "additionalProperties": false,
   "properties": {
-    "steps": {"type": "integer"},
-    "order": {"type": "integer"},
+    "steps": {
+      "type": "integer"
+    },
+    "order": {
+      "type": "integer"
+    },
     "blocks": {
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["qubits", "ancillas", "terms", "gates"],
+        "required": [
+          "qubits",
+          "ancillas",
+          "terms",
+          "gates"
+        ],
         "additionalProperties": false,
         "properties": {
-          "qubits": {"type": "integer"},
-          "ancillas": {"type": "integer"},
+          "qubits": {
+            "type": "integer"
+          },
+          "ancillas": {
+            "type": "integer"
+          },
           "terms": {
             "type": "array",
             "minItems": 1,
@@ -25,7 +72,13 @@
               "type": "array",
               "minItems": 2,
               "allOf": [
-                {"if": {"type": "array", "minItems": 3}, "then": false}
+                {
+                  "if": {
+                    "type": "array",
+                    "minItems": 3
+                  },
+                  "then": false
+                }
               ],
               "items": true
             }
@@ -33,7 +86,10 @@
           "gates": {
             "type": "array",
             "minItems": 1,
-            "items": {"type": "array", "minItems": 2}
+            "items": {
+              "type": "array",
+              "minItems": 2
+            }
           }
         }
       }
@@ -46,17 +102,120 @@
         "minItems": 1,
         "items": {
           "allOf": [
-            {"if": {"type": "array"}, "then": {"minItems": 3}},
-            {"if": {"type": "object"}, "then": {
-              "required": ["block", "qubits"],
-              "additionalProperties": false,
-              "properties": {
-                "block": {"type": "integer"},
-                "qubits": {"type": "array", "minItems": 1, "items": {"type": "integer"}},
-                "ancillas": {"type": "array", "items": {"type": "integer"}}
+            {
+              "if": {
+                "type": "array"
+              },
+              "then": {
+                "minItems": 3
               }
-            }}
+            },
+            {
+              "if": {
+                "type": "object"
+              },
+              "then": {
+                "required": [
+                  "block",
+                  "qubits"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "block": {
+                    "type": "integer"
+                  },
+                  "qubits": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "integer"
+                    }
+                  },
+                  "ancillas": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
           ]
+        }
+      }
+    },
+    "segments": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "share",
+          "steps",
+          "order",
+          "factors"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "share": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "integer"
+          },
+          "order": {
+            "type": "integer"
+          },
+          "factors": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "allOf": [
+                  {
+                    "if": {
+                      "type": "array"
+                    },
+                    "then": {
+                      "minItems": 3
+                    }
+                  },
+                  {
+                    "if": {
+                      "type": "object"
+                    },
+                    "then": {
+                      "required": [
+                        "block",
+                        "qubits"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "block": {
+                          "type": "integer"
+                        },
+                        "qubits": {
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "type": "integer"
+                          }
+                        },
+                        "ancillas": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
         }
       }
     }
