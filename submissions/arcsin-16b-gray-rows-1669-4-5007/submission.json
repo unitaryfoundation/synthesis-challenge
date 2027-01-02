@@ -1,0 +1,32 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "arithmetic",
+ "task_ids": [
+  "arithmetic.arcsin-16b@0.18.0"
+ ],
+ "submission_id": "arcsin-16b-gray-rows-1669-4-5007",
+ "authors": [
+  "@CYBELYSIA"
+ ],
+ "method": {
+  "name": "Gray-coded row differences with balanced threshold trees",
+  "tags": [
+   "lookup-compression"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "size": 1102376,
+  "sha256": "123d39f6138d5f0f3856fb6e996320ee4e4cbd170d15c808b5a4e1291598d1fe"
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6",
+  "agent_harness": "OpenAI CLI"
+ },
+ "training_regime": "instance_specific"
+}
