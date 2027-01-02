@@ -127,7 +127,7 @@ def test_a_formula_of_segments_has_one_spelling():
         "an empty segment": ("\n".join(lines[:second + 3] + lines[second:]), "empty"),
         "an empty last segment": (text + "segment 1/3\nsteps 1\norder 1\n", "empty"),
         "no segment": ("\n".join(lines[:2] + lines[5:]), "segment <share>"),
-        "a blank line": (text.replace("\nfactor\n", "\n\nfactor\n", 1), ""),
+        "a blank line": (text.replace("\nfactor\n", "\n\nfactor\n", 1), "expected"),
     }
     for name, (bad, match) in refused.items():
         if not bad.endswith("\n"):
@@ -243,9 +243,30 @@ def test_the_figures_are_those_of_the_unrolled_circuit(kind):
 
 # --- soundness ---
 
-def _pauli(n, x, z):
-    letters = "".join("IXZY"[(x >> q & 1) + 2 * (z >> q & 1)] for q in range(n))
-    return hamiltonian_matrix(n, [(letters, 1.0)])
+def _letters(n, x, z):
+    return "".join("IXZY"[(x >> q & 1) + 2 * (z >> q & 1)] for q in range(n))
+
+
+_ACTIONS = {}
+
+
+def _action(n, letters):
+    """(perm, phase) with P @ M == phase[:, None] * M[perm] for the Pauli string P, one entry in each row of P."""
+    if (n, letters) not in _ACTIONS:
+        P = hamiltonian_matrix(n, [(letters, 1.0)])
+        perm = np.argmax(np.abs(P), axis=1)
+        _ACTIONS[(n, letters)] = perm, P[np.arange(len(perm)), perm]
+    return _ACTIONS[(n, letters)]
+
+
+def _apply(n, letters, M):
+    perm, phase = _action(n, letters)
+    return phase[:, None] * M[perm]
+
+
+def _rotate(n, x, z, c, M):
+    """e^{-i c P} M = cos c M - i sin c P M, for a Pauli string P."""
+    return math.cos(c) * M - 1j * math.sin(c) * _apply(n, _letters(n, x, z), M)
 
 
 def _random_task(rng, n, mixed=False):
@@ -324,25 +345,25 @@ def _exact_formula(formula, n):
     U = np.eye(2 ** n, dtype=complex)
     for _, seg in formula.segments:
         step = np.eye(2 ** n, dtype=complex)
-        for factor in seg.factors:
-            B = sum(c * _pauli(n, x, z) for x, z, c, _ in factor)
-            step = scipy.linalg.expm(-1j * B) @ step
+        for factor in seg.factors:  # its strings commute, so e^{-i B} is the product of their rotations
+            for x, z, c, _ in factor:
+                step = _rotate(n, x, z, c, step)
         U = np.linalg.matrix_power(step, seg.steps) @ U
     return U
 
 
-def _gadget(n, x, z, word):
-    """The term's word between the Clifford that maps Z on one qubit to its string (see test_certified)."""
-    letters = ["IXZY"[(x >> q & 1) + 2 * (z >> q & 1)] for q in range(n)]
+def _gadget(n, x, z, word, M=None):
+    """The term's word between the Clifford that maps Z on one qubit to its string P, applied to M (the identity by
+    default). A word is a I + b Z + c X + d Y; the Clifford maps Z to P and X to a string Q on one qubit that
+    anticommutes with P, and so Y = i X Z to i Q P (see test_certified)."""
+    letters = _letters(n, x, z)
     q = next(i for i, ch in enumerate(letters) if ch != "I")
-    P = hamiltonian_matrix(n, [("".join(letters), 1.0)])
-    Q = hamiltonian_matrix(n, [("I" * q + ("X" if letters[q] == "Z" else "Z") + "I" * (n - q - 1), 1.0)])
-    M = np.eye(2, dtype=complex)
-    for letter in word:
-        M = _GATES[letter] @ M
-    a, b_, c, d = (M[0, 0] + M[1, 1]) / 2, (M[0, 0] - M[1, 1]) / 2, (M[0, 1] + M[1, 0]) / 2, 1j * (M[0, 1] - M[1, 0]) / 2
-    eye = np.eye(2 ** n, dtype=complex)
-    return a * eye + b_ * P + c * Q + d * 1j * Q @ P
+    Q = "I" * q + ("X" if letters[q] == "Z" else "Z") + "I" * (n - q - 1)
+    W = _word_matrix(word)
+    a, b_, c, d = (W[0, 0] + W[1, 1]) / 2, (W[0, 0] - W[1, 1]) / 2, (W[0, 1] + W[1, 0]) / 2, 1j * (W[0, 1] - W[1, 0]) / 2
+    M = np.eye(2 ** n, dtype=complex) if M is None else M
+    PM = _apply(n, letters, M)
+    return a * M + b_ * PM + c * _apply(n, Q, M) + d * 1j * _apply(n, Q, PM)
 
 
 def _phase_invariant(A, B):
@@ -378,7 +399,7 @@ def test_the_formula_bound_of_random_segments_bounds_the_exact_formula(seed, n):
 def test_the_certificate_of_random_segments_bounds_the_compiled_circuit(seed):
     """Words from gridsynth: the certified error is at least the phase-invariant distance of the whole circuit."""
     rng = np.random.default_rng(2000 + seed)
-    n = [4, 5, 6, 4, 5, 6, 7, 8][seed % 8]
+    n = [4, 5, 6, 4, 5, 6, 7, 8][seed % 8] if seed < 18 else 10
     task = _random_task(rng, n)
     precision = float(rng.choice([1e-2, 1e-3, 1e-4]))
     f = _random_segments(task, rng, lambda v: _word(v, precision))
@@ -388,7 +409,7 @@ def test_the_certificate_of_random_segments_bounds_the_compiled_circuit(seed):
         step = np.eye(2 ** n, dtype=complex)
         for factor in seg.factors:
             for x, z, _, word in factor:
-                step = _gadget(n, x, z, word) @ step
+                step = _gadget(n, x, z, word, step)
         U = np.linalg.matrix_power(step, seg.steps) @ U
     exact = _phase_invariant(U, _target(task))
     assert 0 < exact <= cert["certified_error"], (seed, exact, cert)
