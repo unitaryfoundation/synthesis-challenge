@@ -1,5 +1,5 @@
 {
- "version": "0.18.0",
+ "version": "0.19.0",
  "compatible_versions": [
   "0.1.0-draft",
   "0.1.0",
@@ -16,7 +16,8 @@
   "0.14.0",
   "0.15.0",
   "0.16.0",
-  "0.17.0"
+  "0.17.0",
+  "0.18.0"
  ],
  "status": "frozen",
  "gate_set": [
@@ -41,7 +42,8 @@
  "numerical_unitarity_tol": 1e-10,
  "identity_floor_factor": 10.0,
  "significance_bar": "0.05",
- "significance_bar_status": "final for v0.1 (set at freeze)",
+ "significance_rule": "eps_dominance_5",
+ "significance_bar_status": "v1 (current_board_5) for entries merged before 0.19.0; eps_dominance_5 from 0.19.0",
  "tracks": {
   "molecular-evolution": "Molecular Hamiltonians: many non-local terms with a wide spread of coefficients.",
   "lattice-evolution": "Lattice Hamiltonians: few, geometrically local terms.",
@@ -1408,7 +1410,7 @@
   }
  ],
  "dense_op_caps_status": "set at the v0.1 freeze from calibrate_caps.py on the pinned ubuntu-24.04 runner (image 20261129.29.1, calibrate-caps run 50767059930): with the 400000-gate cap, a worst-case circuit at full width verifies within 60 s; each cap is about 20% below the measured value and rounded down",
- "tasks_manifest_sha256": "f6fd4cba75a21831616554acdb325b113c2e05e39c430550cb298dddead60dff",
+ "tasks_manifest_sha256": "9eade0822529f367055873d958418987f86919ac8a596ce72402cfc477da5f6b",
  "baselines": [
   "baseline-beh2-stretched-10q-layered",
   "baseline-beh2-stretched-10q-layered-1-ancilla",

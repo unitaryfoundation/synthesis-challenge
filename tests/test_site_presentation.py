@@ -50,11 +50,19 @@ def test_the_record_line_is_the_loosest_box_of_synth_targets(built):  # noqa: F8
     tb = board["tasks"][SMOKE]
     found = site_pages.record_target(board, tb)
     as_entry = {**base["receipt"], "submission_id": "base", "baseline": True}
-    cells = synth.targets([as_entry], [as_entry], tb["task"]["max_ancillas"], board["suite"]["significance_bar"])
+    rule = site_pages.next_rule(board["suite"])
+    assert rule == "eps_dominance_5"  # suite 0.19.0 (#571): a new entry may not trade T-depth for T-count
+    cells = synth.targets([as_entry], [as_entry], tb["task"]["max_ancillas"], board["suite"]["significance_bar"],
+                          rule=rule)
     assert found == (0, next(b for b in cells[0]["significant"] if b["axis"] == "t_count"))
-    assert found[1]["max_t_count"] == 950 and found[1]["max_t_depth"] == 315 and found[1]["witness"] == "base"
-    line = _text(site_pages.target_text(tb["task"], found))
-    assert line == "Significant record at T-count ≤ 950 and T-depth ≤ 315"
+    assert found[1]["max_t_count"] == 950 and found[1]["max_t_depth"] == 300 and found[1]["witness"] == "base"
+    line = _text(site_pages.target_text(tb["task"], found, rule))
+    assert line == "Significant record at T-count ≤ 950 and T-depth ≤ 300, with no ancillas"
+    # Under the rule before 0.19.0, T-depth may rise by the bar, and the witness's ancillas are a floor.
+    old = {**board, "suite": {k: v for k, v in board["suite"].items() if k != "significance_rule"}}
+    k, box = site_pages.record_target(old, tb)
+    assert (k, box["max_t_count"], box["max_t_depth"]) == (0, 950, 315)
+    assert _text(site_pages.target_text(tb["task"], (k, box))) == "Significant record at T-count ≤ 950 and T-depth ≤ 315"
     # A witness with ancillas sets a looser box, which only a circuit with as many ancillas can use.
     wide = _entry("wide", (2000, 300, 2), baseline=True)
     board = _scored(built, [base, wide], [], significance=["base", "wide"])
@@ -62,6 +70,7 @@ def test_the_record_line_is_the_loosest_box_of_synth_targets(built):  # noqa: F8
     if tb["task"]["max_ancillas"] >= 2:
         k, box = site_pages.record_target(board, tb)
         assert (k, box["max_t_count"], box["witness"]) == (2, 1900, "wide")
+        assert "with at most 2 ancillas" in site_pages.target_text(tb["task"], (k, box), rule)
         assert "with 2 ancillas or more" in site_pages.target_text(tb["task"], (k, box))
     # No line on a task that is not scored, or that has no significance point.
     plain = _scored(built, [base], [])
@@ -80,7 +89,8 @@ def test_the_record_line_agrees_with_synth_targets_on_every_box(built, figures):
     found = site_pages.record_target(board, tb)
     every = [{**e["receipt"], "submission_id": e["id"], "baseline": e["baseline"]} for e in bases + [later]]
     points = site_pages.frontier.board_order(every[:len(bases)])
-    cells = synth.targets(every, points, tb["task"]["max_ancillas"], board["suite"]["significance_bar"])
+    cells = synth.targets(every, points, tb["task"]["max_ancillas"], board["suite"]["significance_bar"],
+                          rule=site_pages.next_rule(board["suite"]))
     boxes = [(k, b) for k in sorted(cells) for b in cells[k]["significant"] if b["axis"] == "t_count"]
     # Each witness's box first appears at its own ancilla count; the loosest of those is the line.
     own = {f"b{i}": f[2] for i, f in enumerate(figures)}
@@ -94,7 +104,7 @@ def test_a_task_card_and_its_page_show_the_record_line_and_an_open_task_says_so(
     board = _scored(built, [base], [], significance=["base"])
     home = site_pages.home_page(board)
     card = _card(home, SMOKE)
-    assert "<p class=target>" in card and "T-count &le; 950 and T-depth &le; 315" in card
+    assert "<p class=target>" in card and "T-count &le; 950 and T-depth &le; 300" in card
     assert site_pages.OPEN_CHIP in card
     page = site_pages.task_page(board, SMOKE)
     strip = page.split("<section class=figstrip")[1].split("</section>")[0]

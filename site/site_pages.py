@@ -974,7 +974,8 @@ def _largest(ok, high):
 def record_target(board, tb):
     """The loosest box on the T-count (or rotation-count) axis that clears the significance bar on a scored task.
 
-    (k, box), with box = {"axis", "max_<count>", "max_<depth>", "witness", "sure"} as `cli/synth.py targets` gives it:
+    (k, box), with box = {"axis", "max_<count>", "max_<depth>", "witness", "sure"} as `cli/synth.py targets` gives it
+    (and "max_ancillas" under `eps_dominance_5`, the rule `next_rule` gives for the next entry):
     against the significance point `witness`, a circuit with k ancillas (the witness's own) and both figures within the
     limits is significant, and `sure` says that the whole box also moves the frontier. The limits are read off
     verify/frontier.py's significance_verdict, the function that judges every entry, by asking it about trial
@@ -993,6 +994,7 @@ def record_target(board, tb):
     if not points:
         return None
     bar = frontier.exact_bar(board["suite"]["significance_bar"])
+    rule = next_rule(board["suite"])
     count_axis, depth_axis = _task_axes(task)[:2]
     cells = frontier.cell_frontiers([as_entry(e) for e in ents.values()], task["max_ancillas"])
     found = []
@@ -1001,7 +1003,7 @@ def record_target(board, tb):
 
         def clears(count_, depth_, p=p, k=k):
             trial = {"passed": True, "resources": {count_axis: count_, depth_axis: depth_, "ancillas": k}}
-            return count_axis in frontier.significance_verdict(trial, [p], bar)["advances_by"]
+            return count_axis in frontier.significance_verdict(trial, [p], bar, rule=rule)["advances_by"]
 
         max_d = _largest(lambda n: clears(0, n), 2 * d + 1)
         max_t = None if max_d is None else _largest(lambda n: clears(n, max_d), t)
@@ -1009,22 +1011,42 @@ def record_target(board, tb):
             continue
         corner = (max_t, max_d, k)
         sure = not any(frontier.weakly_dominates(frontier.vector(e), corner) for e in cells[k])
-        found.append((-max_t, k, i, {"axis": count_axis, f"max_{count_axis}": max_t, f"max_{depth_axis}": max_d,
-                                     "witness": p["submission_id"], "sure": sure}))
+        if rule == "eps_dominance_5":  # and no significance point within the bar of the corner (cli/synth.py, _arith_boxes)
+            sure = sure and not any(all(Fraction(q) <= (1 + bar) * c for q, c in zip(frontier.vector(o), corner))
+                                    for o in points)
+        box = {"axis": count_axis, f"max_{count_axis}": max_t, f"max_{depth_axis}": max_d}
+        if rule == "eps_dominance_5":
+            box[f"max_{_task_axes(task)[2]}"] = k  # a ceiling: eps-dominance needs no more ancillas than the witness
+        found.append((-max_t, k, i, {**box, "witness": p["submission_id"], "sure": sure}))
     if not found:
         return None
     _, k, _, box = min(found, key=lambda f: f[:3])
     return k, box
 
 
-def target_text(task, found):
-    """record_target's box as one line of HTML, or an empty string."""
+def next_rule(suite):
+    """The significance rule the next entry on a Clifford+T task is judged by: the suite's `significance_rule`.
+
+    Entries already merged keep the rule of their merge position (site_data.significance_rule_lookup).
+    """
+    rule = suite.get("significance_rule")
+    return rule if rule in frontier.SIGNIFICANCE_RULES else frontier.DEFAULT_SIGNIFICANCE_RULE
+
+
+def target_text(task, found, rule=None):
+    """record_target's box as one line of HTML, or an empty string.
+
+    Under `eps_dominance_5` the box's witness sets a ceiling on ancillas, not a floor."""
     if not found:
         return ""
     k, box = found
     a, d = _task_axes(task)[:2]
+    if rule == "eps_dominance_5":
+        room = ", with no ancillas" if not k else f", with at most {count(k, 'ancilla', 'ancillas')}"
+    else:
+        room = f", with {count(k, 'ancilla', 'ancillas')} or more" if k else ""
     text = (f"Significant record at {frontier.AXIS_NAME[a]} &le; {num(box[f'max_{a}'])} and {frontier.AXIS_NAME[d]} "
-            f"&le; {num(box[f'max_{d}'])}" + (f", with {count(k, 'ancilla', 'ancillas')} or more" if k else "")
+            f"&le; {num(box[f'max_{d}'])}" + room
             + ("" if box["sure"] else ", if it also moves the frontier"))
     return (f"<span title='against {esc(box['witness'])}; cli/synth.py targets lists every ancilla budget'>"
             f"{text}</span>")
@@ -1051,7 +1073,7 @@ def home_page(board):
             role = "smoke test, not ranked" if task["role"] != "scored" else "scored"
             minor = " class=minor" if task["role"] == "scored" else ""  # phones hide the facts every card shares
             is_open = not any(e["receipt"].get("passed") for e in tb["submissions"])
-            target = target_text(task, record_target(board, tb))
+            target = target_text(task, record_target(board, tb), next_rule(board["suite"]))
             block = site_block.is_block_encoding(task)
             arith = is_arithmetic(task)
             top = leader(tb) if task["role"] == "scored" else None
@@ -1439,7 +1461,7 @@ def task_strip(board, tb, rel="../"):
     lines = []
     if task["role"] == "scored":
         lines.append(leader_strip_line(tb, rel))
-        target = target_text(task, record_target(board, tb))
+        target = target_text(task, record_target(board, tb), next_rule(board["suite"]))
         lines.append(f"<b>To clear the bar:</b> {target}." if target else "")
     passed = sum(1 for e in tb["submissions"] if e["receipt"].get("passed"))
     lines.append(f"{count(len(tb['submissions']), 'submitted entry', 'submitted entries')}"
@@ -2695,6 +2717,14 @@ def rules_page(board):
              "The significance frontier is the baselines and the significant records merged before the entry, "
              "judged in merge order, so a baseline merged later never re-judges it. Using fewer ancillas alone is not significant. "
              f"The bar is {esc(suite.get('significance_bar_status', ''))}.</p>")
+    if next_rule(suite) == "eps_dominance_5":
+        P.append("<p>That is the rule for the entries merged before suite 0.19.0 took effect on "
+                 "<code>main</code>, and they keep the levels it gave them. An entry merged after that is judged by "
+                 f"eps-dominance, as the arithmetic track is: no point of its significance frontier may be within {bar} "
+                 f"of it on all three axes, and against some point it must be at least as good on all three and cut one "
+                 f"by at least {bar}. A trade of one axis for another, or of ancillas for T gates, can still be a record "
+                 "and board-advancing. Which rule judges an entry is read from its place in <code>main</code>'s merge "
+                 "order, never from its own files.</p>")
     if board["families"]:
         P.append("<h2>Families</h2><p>A family entry has one circuit per member and is valid only if all are. Its "
                  "figure at a size is the worst of that size's members on each axis, and nothing is summed across "
