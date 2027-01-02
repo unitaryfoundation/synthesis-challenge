@@ -1,0 +1,40 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "block-encoding",
+ "task_ids": [
+  "block-encoding.h8-chain-sto3g-16q-delta1e-2@0.18.0"
+ ],
+ "submission_id": "h8-four-sheets-1104-20-162",
+ "authors": [
+  "@CYBELYSIA"
+ ],
+ "method": {
+  "name": "Four-sheet Pauli lookup with a single late comparison layer",
+  "tags": [
+   "pauli-lcu",
+   "lookup-compression",
+   "symmetry-reduction",
+   "electron-number-shift"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "size": 139471,
+  "sha256": "6bf47c423ddb73ed11d06cd8455dc304bb5f9fbf1779e30e5cee4e1a114d1035"
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6",
+  "agent_harness": "OpenAI CLI"
+ },
+ "training_regime": "instance_specific",
+ "builds_on": [
+  "h8-majorana-1048-24-155",
+  "h8-grouped-153-20-201",
+  "h8-spinpartial-t1152-20-178"
+ ]
+}

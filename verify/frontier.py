@@ -184,16 +184,21 @@ SIGNIFICANCE_RULES = (
 DEFAULT_SIGNIFICANCE_RULE = "current_board_5"
 # First-parent merge commits on main that changed significance semantics for newly merged entries.
 # Entries already present on main before a boundary commit keep the rule in force when they merged.
+# A first-parent commit that changes `significance_rule` in suite/suite.json is a boundary too, found
+# from git history by site_data.significance_rule_lookup: suite 0.19.0's `eps_dominance_5` (#571).
 RULE_BOUNDARIES = (
     ("341d72948171266ac23ccacce526b6a3e2da0938", "current_board_5_be_budget"),
 )
 
 
 def _eps_dominance_verdict(candidate, significance_frontier, bar: Fraction, names, new):
-    nv = new[None]
+    """eps-dominance: no point within `bar` on every axis, and the candidate at or under some point on every axis
+    while cutting one by `bar`. A family is compared at every scored size, as `current_board_5` compares it."""
     for point in significance_frontier:
-        ov = scored_points(point)[None]
-        if all(_within_bar(ov[i], nv[i], bar) for i in range(3)):
+        old = scored_points(point)
+        if set(old) != set(new):
+            raise ValueError("entries with different scored sizes cannot be compared")
+        if all(_within_bar(old[s][i], new[s][i], bar) for s in new for i in range(3)):
             pid = point.get("submission_id", "unknown")
             return {
                 "is_significant": False,
@@ -202,20 +207,22 @@ def _eps_dominance_verdict(candidate, significance_frontier, bar: Fraction, name
                 "witnesses": {},
                 "reason": f"within {bar} on all three axes of {pid}",
             }
-    witness, reason, best, witnesses = None, None, 0, {}
+    witness, reason, best, witnesses, sizes = None, None, 0, {}, {}
     for point in significance_frontier:
-        ov = scored_points(point)[None]
-        if not all(nv[i] <= ov[i] for i in range(3)):
+        old = scored_points(point)
+        if not all(new[s][i] <= old[s][i] for s in new for i in range(3)):
             continue
         axes = [
-            (names[i], f"{AXIS_NAME[names[i]]} {nv[i]} <= {1 - bar} x {ov[i]}")
-            for i in range(3) if _cuts_by_bar(nv[i], ov[i], bar)
+            (names[i], ("" if s is None else f"at {s} qubits: ") + f"{AXIS_NAME[names[i]]} {new[s][i]} <= {1 - bar} x {old[s][i]}", s)
+            for s in new for i in range(3) if _cuts_by_bar(new[s][i], old[s][i], bar)
         ]
         pid = point.get("submission_id", "unknown")
         if len(axes) > best:
             witness, reason, best = pid, axes[0][1], len(axes)
-        for a, _ in axes:
+        for a, _, s in axes:
             witnesses.setdefault(a, pid)
+            if s is not None:
+                sizes.setdefault(a, set()).add(s)
     if witness is None:
         return {
             "is_significant": False,
@@ -224,13 +231,16 @@ def _eps_dominance_verdict(candidate, significance_frontier, bar: Fraction, name
             "witnesses": {},
             "reason": "does not weakly dominate and cut any significance frontier point by the bar",
         }
-    return {
+    verdict = {
         "is_significant": True,
         "witness": witness,
         "reason": reason,
         "advances_by": [a for a in names if a in witnesses],
         "witnesses": {a: witnesses[a] for a in names if a in witnesses},
     }
+    if sizes:
+        verdict["advances_at"] = {a: sorted(sizes[a]) for a in names if a in sizes}
+    return verdict
 
 
 def significance_verdict(candidate: dict, significance_frontier, bar: Fraction, *, rule=None):
@@ -242,6 +252,9 @@ def significance_verdict(candidate: dict, significance_frontier, bar: Fraction, 
     `rule` selects a named rule from `SIGNIFICANCE_RULES` (never read from
     `candidate`). When omitted, arithmetic axes use `arithmetic_eps_dominance`
     and all other axes use `DEFAULT_SIGNIFICANCE_RULE` (`current_board_5`).
+    `eps_dominance_5` (suite 0.19.0, #571) applies eps-dominance on every track:
+    no point within `bar` on all three axes, and at or under some point on all
+    three while cutting one by `bar`, at every scored size of a family.
 
     Returns {"is_significant", "witness", "reason", "advances_by", "witnesses"}.
     For a family, `advances_at` maps each of those axes to the sizes where it
@@ -259,8 +272,9 @@ def significance_verdict(candidate: dict, significance_frontier, bar: Fraction, 
     if names == ARITHMETIC_AXES or rule in ("arithmetic_eps_dominance", "eps_dominance_5"):
         # Dense trade-off frontiers use eps-dominance (issues #462 / #571):
         # no existing frontier point may be within `bar` on all three axes, and
-        # the candidate must be <= on all three axes and cut >= 1 axis by `bar`.
-        if None in new:
+        # the candidate must be <= on all three axes and cut >= 1 axis by `bar`. Under
+        # `eps_dominance_5` a family is compared size by size; `arithmetic_eps_dominance` has one size only.
+        if None in new or rule == "eps_dominance_5":
             return _eps_dominance_verdict(candidate, significance_frontier, bar, names, new)
     # Preserves #632's reading of #573 for entries merged after 341d729: for block-encoding
     # tasks, `fits_budget(new, old) or new[2] < old[2]` holds for every pair, so the qubit

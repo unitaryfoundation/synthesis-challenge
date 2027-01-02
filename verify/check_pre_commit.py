@@ -171,7 +171,7 @@ def check_circuit_bytes(raw: bytes):
     lines = text[:-1].split("\n")
     if len(lines) < 3:
         return "the file needs the three header lines"
-    if lines[0] == "synthesis-arithmetic 1":
+    if lines[0] in ("synthesis-arithmetic 1", "synthesis-arithmetic 2"):
         import arithmetic
         try:
             arithmetic.parse(text)

@@ -1,0 +1,38 @@
+{
+ "schema_version": "0.1.0",
+ "challenge_id": "ft.block-synthesis",
+ "challenge_version": "0.18.0",
+ "track_id": "arithmetic",
+ "task_ids": [
+  "arithmetic.mod-mul-12b@0.18.0"
+ ],
+ "submission_id": "mod-mul-12b-carry-reuse-44-17-14",
+ "authors": [
+  "@CYBELYSIA"
+ ],
+ "method": {
+  "name": "Output-basis selection and earlier uncomputation of carry products",
+  "tags": [
+   "modular-arithmetic",
+   "lookup-compression",
+   "peephole-optimization"
+  ]
+ },
+ "artifact": {
+  "kind": "synthesis-circuit",
+  "path": "circuit.txt",
+  "size": 17559,
+  "sha256": "b5d74a8e4774083de8e54ac2dc2c40616c7acb882f30889e8bef79818860b55f"
+ },
+ "provenance": {
+  "source_repository": "unpublished",
+  "source_revision": "unpublished",
+  "agent_model": "GPT-6",
+  "agent_harness": "OpenAI CLI"
+ },
+ "training_regime": "instance_specific",
+ "builds_on": [
+  "mod-mul-12b-early-release",
+  "mod-mul-12b-suffix-prediction"
+ ]
+}

@@ -355,6 +355,7 @@ The four `arithmetic.*` tasks ([TRACKS.md](TRACKS.md#the-arithmetic-track)) take
 
 - **Gates:** `X q`, `CNOT c t`, `AND a b t` (t = a AND b, and t must be 0 on every input: Gidney's 4-T AND, arXiv:1709.06648) and `AND_UNC a b t` (t must equal a AND b on every input; t becomes 0 by measurement and a CZ fix-up).
 - **Registers:** the input and the output list their qubits, least significant bit first; every other qubit is an ancilla, starts at 0 and must end at 0 on every input, in the task's domain or not. The input must be left as it was.
+- **A dirty register**, on a task whose spec pins `dirty_bits` (none on the board yet): list its qubits as `"dirty"` in the JSON. The file is then `synthesis-arithmetic 2`, with a `dirty` line after `output`. Dirty qubits are borrowed: they start in any state and must come back unchanged. The check runs them as extra input bits, so every AND target must be clean, and every AND_UNC target exact, for every dirty value too. The output must not depend on them. They are not counted as ancillas. A `qrom` task's words are given in its spec, as `table` or by the SHA-256 of a pinned file (`table_sha256`).
 - **The check** ([`verify/arithmetic.py`](verify/arithmetic.py)) runs every input at once, exactly, and accepts the output when it is within the task's tolerance of the exact value on the domain. The receipt's `error.achieved_error` is the measured worst case of \|y(x) − f(x)\| over the domain, in output units like the tolerance beside it, and `error.worst_input` an input that attains it. It is shown and never ranked.
 - **The file has one spelling:** indices without leading zeros or signs, single spaces, `lo..hi` for a register of consecutive qubits, and a newline after every line. The parser refuses any other, so a copy of an entry cannot be re-spelled past the duplicate check.
 - **The order of ops on disjoint qubits is not yours to choose:** the duplicate check puts them in one fixed order, by layer and then by smallest qubit, before it compares two entries, so swapping neighbouring ops that share no qubit does not make a new circuit. Ops that share a qubit keep their order.
@@ -415,7 +416,7 @@ The pull request checks refuse a PR that:
 The rules are on the board's Rules page and in the [README](README.md#what-counts):
 - **Record:** your entry is on its task's Pareto frontier of T-count, T-depth and ancillas.
 - **Board-advancing:** it moved that frontier when it merged.
-- **Significant record:** it cleared the 5% bar against a frontier point that uses no more ancillas than it does.
+- **Significant record:** it cleared the 5% bar against the significance frontier (`current_board_5` for entries merged before suite `0.19.0`; `eps_dominance_5` from suite `0.19.0` and on arithmetic, requiring no existing frontier point within 5% on all three axes and weak domination with a ≥ 5% cut on at least one axis). Count-for-depth and higher-ancilla trade-offs still earn `record` / `board_advancing` status when they move the Pareto frontier.
 
 A [family entry](#family-entries) has a figure on each axis at each size, the worst of that size's members, and nothing is summed across sizes. Sizes marked unscored are verified and shown, but never count.
 - **Record:** no other entry is at least as good on every axis at every scored size and better on one.
