@@ -19,7 +19,7 @@ Every builder returns (n, inp, out, dirty, ops): the address register LSB first,
 word in out[i]), and the dirty register. A Toffoli onto a qubit that is not clean is AND into a clean temporary, a
 CNOT, and AND_UNC: one AND.
 
-    python spikes/dirty_lookup.py [OUT.json]      # the pilot's measurements
+    python spikes/dirty_lookup.py [small,big,defects,swap] [OUT.json]   # the pilot's measurements; spikes/dirty_lookup_results.json
 """
 
 import json
@@ -183,13 +183,25 @@ def run(which):
         for s in (5, 6):
             rows.append(measure("select_copy", select_copy, big, 17, b, (s,), formula_select_copy(N, b, 1 << s)))
             rows.append(measure("select_copy_flags", select_copy_flags, big, 17, b, (s,)))
+    if "defects" in which:
+        # At full size, three single defects of SelectCopy (lambda = 64), each of which the check must refuse.
+        n, inp, out, dirty, ops = select_copy(big, 17, b, 6)
+        tof = [i for i, op in enumerate(ops) if op[0] == "AND" and op[2] in dirty]
+        unload = next(i for i in range(len(ops) // 2, len(ops)) if ops[i][0] == "CNOT" and ops[i][2] in dirty)
+        cases = {"last copy Toffoli deleted": ops[:tof[-1]] + ops[tof[-1] + 3:],
+                 "one unload CNOT deleted": ops[:unload] + ops[unload + 1:],
+                 "a Z on a dirty qubit appended": ops + [("Z", dirty[-1])]}
+        for label, bad in cases.items():
+            verdict = dirty_check.check(n, bad, inp, dirty, out, big)
+            print(json.dumps({"defect": label, "refused": verdict is not None, "reason": verdict}), flush=True)
+            rows.append({"defect": label, "refused": verdict is not None, "reason": verdict})
     if "swap" in which:
         rows.append(measure("select_swap_dirty", select_swap_dirty, big, 17, b, (5,), formula_select_swap(N, b, 32)))
     return rows
 
 
 if __name__ == "__main__":
-    which = sys.argv[1].split(",") if len(sys.argv) > 1 else ["small", "big", "swap"]
+    which = sys.argv[1].split(",") if len(sys.argv) > 1 else ["small", "big", "defects", "swap"]
     result = run(which)
     if len(sys.argv) > 2:
         pathlib.Path(sys.argv[2]).write_text(json.dumps(result, indent=1) + "\n")
