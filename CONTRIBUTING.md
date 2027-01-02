@@ -6,7 +6,7 @@ Most contributions are submissions: see [`SUBMIT.md`](SUBMIT.md). This file cove
 
 `verify/`, `site/`, `suite/`, `schemas/`, `calibration/`, `.github/`, `.githooks/`, `.python-version`, `pyproject.toml`, `uv.lock` and `conftest.py` decide what the board accepts and how it ranks entries.
 
-- **Review.** A change to any of them gets a review request from the code owners (`.github/CODEOWNERS`). Reviews do not block the merge; the required `checks` and `tests` jobs do.
+- **Review.** A change to any of them gets a review request from the code owners (`.github/CODEOWNERS`). A maintainer reviews it before merging, by convention: GitHub does not require the review (see [Merge policy](#merge-policy)).
 - **Re-pin.** The same pull request must re-pin the manifest:
 
   ```sh
@@ -158,6 +158,17 @@ There is no handwritten changelog. The board's [Changes](https://unitaryfoundati
 A baseline joins the replay at its merge place: it raises the bar only for the entries merged after it, and never re-judges an earlier one, whose level was final when it merged. Its place is when its directory first appeared on `main`, so a baseline changed in place keeps its old place and would re-judge the entries merged since then; to raise the bar, add the stronger baseline under a new id. A baseline with no place in that history, as in a test tree outside git, counts from the start. Changing the baselines of an existing task or family comes with a suite version bump in the same pull request (see [Suite versions](#suite-versions)). Seeding the baselines of a task the pull request adds does not.
 
 Merge a pull request that changes the baselines with a merge commit, not a squash, so the commit named in each baseline's `provenance.source_revision` stays reachable from `main`.
+
+## Merge policy
+
+This is what GitHub enforces on `main` (ruleset 29986004 and the repository settings), and what maintainers do on top of it.
+
+- **Required checks.** A pull request merges only when the `checks` and `tests` jobs pass. GitHub requires no review, and the branch need not be up to date with `main`.
+- **Admin bypass.** Repository admins can bypass these rules, including the required checks.
+- **Review by convention.** A maintainer reviews every pull request that changes a trusted path before merging it. A pull request that only adds a submission needs no code owner: the checks judge it.
+- **Merged by hand.** A maintainer merges each pull request. There is no merge queue and no auto-merge.
+- **Merge order.** Levels are set in merge order on `main` (see [Merging](#merging)).
+- **Maintainers.** CI's list of maintainers, the only accounts that may add baselines, is the `@logins` in `.github/CODEOWNERS` (read by `verify/run_pr_checks.py`).
 
 ## Merging
 
