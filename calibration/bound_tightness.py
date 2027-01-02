@@ -152,7 +152,7 @@ def small_instance(task):
     if model in ("schwinger_truncated", "schwinger_truncated_t14"):
         return "5 sites, 10 qubits", bs.schwinger_truncated(5)
     if model == "hubbard_kagome_open":
-        return "one open kagome cell (3 sites), 6 qubits", bs.hubbard_kagome(1, periodic=False)
+        return "one open triangle of the kagome lattice (3 sites), 6 qubits", bs.hubbard_kagome(1, periodic=False)
     return None, None
 
 
