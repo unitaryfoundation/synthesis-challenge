@@ -1,0 +1,340 @@
+[
+ {
+  "construction": "select_copy/femoco-one-body",
+  "words": 1485,
+  "word_bits": 16,
+  "address_bits": 11,
+  "params": [
+   2
+  ],
+  "passed": true,
+  "reason": null,
+  "and_count": 846,
+  "and_depth": 846,
+  "clean_ancillas": 9,
+  "dirty_bits": 48,
+  "ops": 17031,
+  "formula": 842,
+  "build_seconds": 0.0,
+  "check_seconds": 0.0,
+  "max_rss_mib": 59
+ },
+ {
+  "construction": "select_copy/femoco-one-body",
+  "words": 1485,
+  "word_bits": 16,
+  "address_bits": 11,
+  "params": [
+   3
+  ],
+  "passed": true,
+  "reason": null,
+  "and_count": 610,
+  "and_depth": 610,
+  "clean_ancillas": 8,
+  "dirty_bits": 112,
+  "ops": 16679,
+  "formula": 606,
+  "build_seconds": 0.0,
+  "check_seconds": 0.0,
+  "max_rss_mib": 59
+ },
+ {
+  "construction": "select_copy/femoco-one-body",
+  "words": 1485,
+  "word_bits": 16,
+  "address_bits": 11,
+  "params": [
+   4
+  ],
+  "passed": true,
+  "reason": null,
+  "and_count": 696,
+  "and_depth": 696,
+  "clean_ancillas": 7,
+  "dirty_bits": 240,
+  "ops": 17059,
+  "formula": 692,
+  "build_seconds": 0.0,
+  "check_seconds": 0.0,
+  "max_rss_mib": 59
+ },
+ {
+  "construction": "select_swap_dirty/femoco-one-body",
+  "words": 1485,
+  "word_bits": 16,
+  "address_bits": 11,
+  "params": [
+   3
+  ],
+  "passed": true,
+  "reason": null,
+  "and_count": 822,
+  "and_depth": 808,
+  "clean_ancillas": 8,
+  "dirty_bits": 128,
+  "ops": 17630,
+  "formula": 820,
+  "build_seconds": 0.0,
+  "check_seconds": 0.0,
+  "max_rss_mib": 59
+ },
+ {
+  "construction": "clean/femoco-one-body",
+  "words": 1485,
+  "word_bits": 16,
+  "address_bits": 11,
+  "params": [
+   3,
+   5
+  ],
+  "passed": true,
+  "reason": null,
+  "and_count": 376,
+  "and_depth": 360,
+  "clean_ancillas": 149,
+  "dirty_bits": 0,
+  "ops": 10202,
+  "formula": null,
+  "build_seconds": 0.1,
+  "check_seconds": 0.0,
+  "max_rss_mib": 59
+ },
+ {
+  "construction": "select_copy/pseudorandom",
+  "words": 1485,
+  "word_bits": 16,
+  "address_bits": 11,
+  "params": [
+   2
+  ],
+  "passed": true,
+  "reason": null,
+  "and_count": 846,
+  "and_depth": 846,
+  "clean_ancillas": 9,
+  "dirty_bits": 48,
+  "ops": 24921,
+  "formula": 842,
+  "build_seconds": 0.0,
+  "check_seconds": 0.0,
+  "max_rss_mib": 59
+ },
+ {
+  "construction": "select_copy/pseudorandom",
+  "words": 1485,
+  "word_bits": 16,
+  "address_bits": 11,
+  "params": [
+   3
+  ],
+  "passed": true,
+  "reason": null,
+  "and_count": 610,
+  "and_depth": 610,
+  "clean_ancillas": 8,
+  "dirty_bits": 112,
+  "ops": 25057,
+  "formula": 606,
+  "build_seconds": 0.0,
+  "check_seconds": 0.0,
+  "max_rss_mib": 59
+ },
+ {
+  "construction": "select_copy/pseudorandom",
+  "words": 1485,
+  "word_bits": 16,
+  "address_bits": 11,
+  "params": [
+   4
+  ],
+  "passed": true,
+  "reason": null,
+  "and_count": 696,
+  "and_depth": 696,
+  "clean_ancillas": 7,
+  "dirty_bits": 240,
+  "ops": 25889,
+  "formula": 692,
+  "build_seconds": 0.0,
+  "check_seconds": 0.0,
+  "max_rss_mib": 59
+ },
+ {
+  "construction": "select_swap_dirty/pseudorandom",
+  "words": 1485,
+  "word_bits": 16,
+  "address_bits": 11,
+  "params": [
+   3
+  ],
+  "passed": true,
+  "reason": null,
+  "and_count": 822,
+  "and_depth": 808,
+  "clean_ancillas": 8,
+  "dirty_bits": 128,
+  "ops": 28018,
+  "formula": 820,
+  "build_seconds": 0.0,
+  "check_seconds": 0.0,
+  "max_rss_mib": 59
+ },
+ {
+  "construction": "clean/pseudorandom",
+  "words": 1485,
+  "word_bits": 16,
+  "address_bits": 11,
+  "params": [
+   3,
+   5
+  ],
+  "passed": true,
+  "reason": null,
+  "and_count": 376,
+  "and_depth": 360,
+  "clean_ancillas": 149,
+  "dirty_bits": 0,
+  "ops": 15396,
+  "formula": null,
+  "build_seconds": 0.0,
+  "check_seconds": 0.0,
+  "max_rss_mib": 59
+ },
+ {
+  "construction": "clean",
+  "words": 101475,
+  "word_bits": 32,
+  "address_bits": 17,
+  "params": [
+   6,
+   8
+  ],
+  "passed": true,
+  "reason": null,
+  "and_count": 4260,
+  "and_depth": 4132,
+  "clean_ancillas": 2280,
+  "dirty_bits": 0,
+  "ops": 1750111,
+  "formula": null,
+  "build_seconds": 11.5,
+  "check_seconds": 12.4,
+  "max_rss_mib": 324
+ },
+ {
+  "construction": "select_copy",
+  "words": 101475,
+  "word_bits": 32,
+  "address_bits": 17,
+  "params": [
+   5
+  ],
+  "passed": true,
+  "reason": null,
+  "and_count": 8396,
+  "and_depth": 8396,
+  "clean_ancillas": 12,
+  "dirty_bits": 992,
+  "ops": 3234642,
+  "formula": 8386,
+  "build_seconds": 2.1,
+  "check_seconds": 14.7,
+  "max_rss_mib": 520
+ },
+ {
+  "construction": "select_copy_flags",
+  "words": 101475,
+  "word_bits": 32,
+  "address_bits": 17,
+  "params": [
+   5
+  ],
+  "passed": true,
+  "reason": null,
+  "and_count": 8366,
+  "and_depth": 8325,
+  "clean_ancillas": 44,
+  "dirty_bits": 992,
+  "ops": 3234464,
+  "formula": null,
+  "build_seconds": 2.6,
+  "check_seconds": 16.6,
+  "max_rss_mib": 782
+ },
+ {
+  "construction": "select_copy",
+  "words": 101475,
+  "word_bits": 32,
+  "address_bits": 17,
+  "params": [
+   6
+  ],
+  "passed": true,
+  "reason": null,
+  "and_count": 7336,
+  "and_depth": 7336,
+  "clean_ancillas": 11,
+  "dirty_bits": 2016,
+  "ops": 3253892,
+  "formula": 7326,
+  "build_seconds": 3.5,
+  "check_seconds": 18.7,
+  "max_rss_mib": 997
+ },
+ {
+  "construction": "select_copy_flags",
+  "words": 101475,
+  "word_bits": 32,
+  "address_bits": 17,
+  "params": [
+   6
+  ],
+  "passed": true,
+  "reason": null,
+  "and_count": 7274,
+  "and_depth": 7202,
+  "clean_ancillas": 75,
+  "dirty_bits": 2016,
+  "ops": 3253522,
+  "formula": null,
+  "build_seconds": 2.4,
+  "check_seconds": 14.3,
+  "max_rss_mib": 1232
+ },
+ {
+  "construction": "select_swap_dirty",
+  "words": 101475,
+  "word_bits": 32,
+  "address_bits": 17,
+  "params": [
+   5
+  ],
+  "passed": true,
+  "reason": null,
+  "and_count": 10320,
+  "and_depth": 10298,
+  "clean_ancillas": 12,
+  "dirty_bits": 1024,
+  "ops": 3302738,
+  "formula": 10312,
+  "build_seconds": 1.6,
+  "check_seconds": 17.0,
+  "max_rss_mib": 1401
+ },
+ {
+  "defect": "last copy Toffoli deleted",
+  "refused": true,
+  "reason": "output qubit 48 depends on the dirty register"
+ },
+ {
+  "defect": "one unload CNOT deleted",
+  "refused": true,
+  "reason": "dirty qubit 2028 changed"
+ },
+ {
+  "defect": "a Z on a dirty qubit appended",
+  "refused": true,
+  "reason": "phase that depends on the address or the dirty value"
+ }
+]
