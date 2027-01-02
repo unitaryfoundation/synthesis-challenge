@@ -39,3 +39,10 @@ def test_stored_bounds_are_dropped_when_certified_changes(tmp_path):
     data["certified_py_sha256"] = "0" * 64
     path.write_text(json.dumps(data), encoding="utf-8")
     assert step_sensitivity.load_bounds(path) == {}
+
+
+def test_a_segmented_formula_has_no_single_step_count(tmp_path):
+    d = tmp_path / "entry"
+    d.mkdir()
+    (d / "circuit.txt").write_text(step_sensitivity.certified.MAGIC_SEGMENTS + "\ntask x\nshare 1/2\nsteps 3\norder 4\n")
+    assert step_sensitivity.read_formula_meta(d) == {"steps": None, "expansion_order": None}

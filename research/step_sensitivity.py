@@ -87,7 +87,8 @@ def read_formula_meta(sub_dir: pathlib.Path) -> dict:
         head = p.read_text(encoding="utf-8", errors="ignore")[:512]
     except OSError:
         return {"steps": None, "expansion_order": None}
-    if not head.startswith("synthesis-formula"):
+    if not head.startswith("synthesis-formula") or head.startswith(certified.MAGIC_SEGMENTS):
+        # A "synthesis-formula 3" entry has a step count per segment, not one to take a step off.
         return {"steps": None, "expansion_order": None}
     ms = _STEPS_RE.search(head)
     mo = _ORDER_RE.search(head)

@@ -5,7 +5,7 @@ Method families that the rules admit and that no entry has tried yet, task by ta
 ## How this page was read, and how to refresh it
 
 [//]: # (GENERATED:stamp)
-Read on 2027-01-02 at `main` commit `adee422`, suite `0.19.0`.
+Read on 2027-01-02 at `main` commit `6ea83e1`, suite `0.19.0`.
 [//]: # (/GENERATED:stamp)
 Refresh the generated per-task blocks and stamp with `uv run --frozen python research/refresh_open_problems.py` (check staleness with `--check`). Entries merge every day, so run these again before you start; one merged since may have closed an item:
 
