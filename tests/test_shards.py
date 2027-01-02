@@ -147,11 +147,15 @@ PASSING = {("true", "false", "false", "success", "skipped", "skipped", "skipped"
 NEEDED = ("DATA_ONLY", "METADATA_ONLY", "SWEEP_NEEDED", "SCOPE", "METADATA", "UNIT", "SWEEP", "HEAVY")
 
 
-def _required_check_verdicts(script, cases, site_smoke="success"):
-    """Run the tests job's script once per case, each in a subshell of one bash process, and return which pass."""
+def _required_check_verdicts(script, cases, site_smoke="success", generated_docs=None):
+    """Run the tests job's script once per case, each in a subshell of one bash process, and return which pass.
+
+    The generated-docs job runs exactly when the unit shards do, so by default its result is the unit result.
+    """
     driver = [f"check() {{\nset -e\n{script}\n}}", f"SITE_SMOKE={site_smoke}"]
+    docs = f"GENERATED_DOCS='{generated_docs}'" if generated_docs else 'GENERATED_DOCS="$UNIT"'
     for case in cases:
-        driver.append(" ".join(f"{k}='{v}'" for k, v in zip(NEEDED, case))
+        driver.append(" ".join(f"{k}='{v}'" for k, v in zip(NEEDED, case)) + f"; {docs}"
                       + '; out=$(check); rc=$?; case "$out" in *"FAIL: the "*) f=1 ;; *) f=0 ;; esac; echo "$rc $f"')
     p = subprocess.run(["bash", "-s"], input="\n".join(driver) + "\n", env={"PATH": os.environ["PATH"]},
                        capture_output=True, text=True)
@@ -167,8 +171,8 @@ def _required_check_verdicts(script, cases, site_smoke="success"):
 
 def test_the_required_check_passes_only_when_every_job_did_its_part():
     text = job("tests")
-    assert "    needs: [scope, metadata, unit, sweep, heavy, site-smoke]\n    if: always()\n" in text
-    for name in NEEDED + ("SITE_SMOKE",):
+    assert "    needs: [scope, metadata, unit, sweep, heavy, site-smoke, generated-docs]\n    if: always()\n" in text
+    for name in NEEDED + ("SITE_SMOKE", "GENERATED_DOCS"):
         assert f"          {name}: ${{{{ " in text  # every needed job's result reaches the script
     script = "\n".join(line[10:] for line in text.split("        run: |\n", 1)[1].splitlines())
     cases = [(d, m, t, *r) for d in FLAGS for m in FLAGS for t in FLAGS
@@ -176,6 +180,7 @@ def test_the_required_check_passes_only_when_every_job_did_its_part():
     verdicts = _required_check_verdicts(script, cases)
     assert {c for c, ok in verdicts.items() if ok} == PASSING
     assert not any(_required_check_verdicts(script, sorted(PASSING), site_smoke="failure").values())
+    assert not any(_required_check_verdicts(script, sorted(PASSING), generated_docs="failure").values())
 
 
 def test_sweep_cost_uses_system_qubits_for_block_encoding(tmp_path):

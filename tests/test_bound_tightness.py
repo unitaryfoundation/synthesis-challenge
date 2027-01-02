@@ -129,7 +129,7 @@ def test_bound_quality_html_renders_the_measurements(tmp_path):
     assert site_pages.bound_quality_html({"id": "x", "check": "exact"}, path) == ""
     html = site_pages.bound_quality_html({"id": "x.bound", "check": "bound"}, path)
     assert "8.66 to 23.93 times" in html and "open chain of 10 qubits" in html and "at 3 and 6 steps" in html
-    assert "<dd>7, for <a" in html and "submissions/baseline-x/" in html and "2027-01-02" in html
+    assert "<dd>7 within max_work, for <a" in html and "submissions/baseline-x/" in html and "2027-01-02" in html
     assert "<section" not in html
     mixed = site_pages.bound_quality_html({"id": "x.mixed", "check": "bound"}, path)
     assert "channel check" in mixed and "not measured" in mixed

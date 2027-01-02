@@ -1725,7 +1725,7 @@ def bound_quality_html(task, path=BOUND_TIGHTNESS_PATH):
     if order is None:
         order_text = "not measured"
     else:
-        order_text = f"{order}"
+        order_text = f"{order} within max_work"
         if ref:
             order_text += f", for <a href='{REPO}/{esc(ref)}'>{esc(ref)}</a>"
     measured = row.get("measured_on")
@@ -1734,7 +1734,7 @@ def bound_quality_html(task, path=BOUND_TIGHTNESS_PATH):
         "<p>Rankings on this task use a certified commutator bound, not exact error.</p>"
         "<dl class=facts>"
         f"<dt>Bound / exact error</dt><dd>{ratio_text}</dd>"
-        f"<dt>Highest expansion order within max_work</dt><dd>{order_text}</dd>"
+        f"<dt>Max expansion order</dt><dd>{order_text}</dd>"
         f"<dt>Patch windows</dt><dd>{esc(pw_text)}</dd>"
         f"<dt>Measured</dt><dd>{esc(measured) if measured else 'not yet'}, by "
         "<code>calibration/bound_tightness.py</code></dd>"
