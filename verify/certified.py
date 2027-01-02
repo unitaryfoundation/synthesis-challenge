@@ -98,6 +98,52 @@ placements may share an ancilla; they then run one after the other. A block's
 T-count and T-depth (the per-qubit rule of verify.count_resources) stand in the
 layout for a term's word, and a placement shares its ancillas' qubits too.
 
+Segments ("synthesis-formula 3", issue 651). An entry may split t into M >= 2
+segments, applied in file order, the first one first. Segment j has a share s_j
+of t, an exact fraction, its own steps r_j, order and factors (with placements
+of the blocks, which are declared once for all segments), and stands for
+U_j = S_j^{r_j}, S_j its step with its target step e^{-i H t s_j / r_j}. The
+shares must add up to exactly 1 in rational arithmetic, so the targets multiply
+to e^{-i H t s_1} ... e^{-i H t s_M} = e^{-iHt}: the factors of one H commute.
+Each segment is bounded as a formula of its own, by the machinery above with
+H t s_j / r_j in place of H t / r, and the entry passes when the sum over j of
+r_j (formula bound_j + term errors_j + block errors_j) <= epsilon.
+
+Proof, for a unitary task. Write V_j = e^{-i H t s_j} and d for the
+phase-invariant spectral distance. With phases a_j, telescoping gives
+U_M ... U_1 - e^{i(a_1 + ... + a_M)} V_M ... V_1 =
+sum_j U_M ... U_{j+1} (U_j - e^{i a_j} V_j) e^{i(a_1 + ... + a_{j-1})} V_{j-1} ... V_1,
+and every factor outside the brackets is unitary, so
+d(U_M ... U_1, e^{-iHt}) <= sum_j d(U_j, V_j), and each term is at most segment
+j's figure, by the argument for one formula. With blocks, the telescoping sum
+above over the pieces of every step of every segment, P V_{j-1} ... V_1 P on
+the right, is the same proof with more pieces: every placement leaves its
+ancillas clean to within its error, in whichever segment it sits, so the one
+range of ancillas serves all segments.
+
+Proof, for a -mixed task. Let D(A, B) be half the diamond norm of A - B, the
+distance of verify/mixtures.py. For channels A_j, B_j,
+A_2 A_1 - B_2 B_1 = A_2 (A_1 - B_1) + (A_2 - B_2) B_1, the diamond norm is
+submultiplicative and a channel has diamond norm 1, so
+D(A_2 A_1, B_2 B_1) <= D(A_1, B_1) + D(A_2, B_2), and by induction
+D(A_M ... A_1, B_M ... B_1) <= sum_j D(A_j, B_j). With every mixture drawn
+afresh and independently on every use, the averaged channel of the circuit is
+the composition of the averaged channels A_j of its segments, and B_j, the
+channel of V_j, composes to that of e^{-iHt}. Segment j's figure bounds
+D(A_j, B_j) by the argument for one formula (for two unitaries D is at most
+their phase-invariant spectral distance), so the sum bounds D of the whole.
+
+The figures are those of the segments one after another: T-count is the sum of
+r_j times the T gates of segment j's step, and since the layout sets every
+factor after the one before, the T-depth of the unrolled circuit is the sum of
+r_j times segment j's T-depth of one step. max_terms caps one step of each
+segment, max_work the work of all segments (each block checked once), the steps
+of all segments add up to at most MAX_STEPS, and the ancillas keep the task's
+one range. One spelling: shares in lowest terms, blocks numbered in the order
+they are first placed across the file, and no two adjacent segments with one
+step size s_j / r_j, order and step, which are one segment written twice; a
+formula of one segment is written as "synthesis-formula 1" or 2.
+
 Stdlib only, but for the patch norm and the blocks, which import numpy (a
 dependency of the verifier already) when an entry needs them, and hold every
 OpenBLAS to one thread while they run (verify/blas_threads.py). Their
@@ -108,13 +154,16 @@ accuracy, only round-to-nearest arithmetic in the products that check it.
 
 import math
 import re
+from fractions import Fraction
 
 import blas_threads
 import mixtures
 
 MAGIC = "synthesis-formula 1"
 MAGIC_BLOCKS = "synthesis-formula 2"  # a formula whose factors may also hold placements of local blocks
-MAGICS = (MAGIC, MAGIC_BLOCKS)
+MAGIC_SEGMENTS = "synthesis-formula 3"  # segments in file order, each a formula for its own share of t
+MAGICS = (MAGIC, MAGIC_BLOCKS, MAGIC_SEGMENTS)
+MAX_SEGMENTS = 256
 KIND = "formula"
 MAX_BLOCK_QUBITS = 10  # system qubits and ancillas of one block
 MAX_BLOCKS = 1024  # distinct blocks of one entry
@@ -142,6 +191,7 @@ _BLOCK_TERM_RE = re.compile(r"term (" + _STRING_RE.pattern + r") (\S{1,32})")
 _GATE_TOKEN_RE = re.compile(r"(H|S|Sdg|X|Y|Z|T|Tdg):(" + _SMALL + r")|(CNOT|CZ):(" + _SMALL + r"):(" + _SMALL + r")")
 _QUBIT_LIST = _INDEX + r"(?:," + _INDEX + r")*"
 _PLACE_RE = re.compile(r"place (" + _INDEX + r") (" + _QUBIT_LIST + r") (-|" + _QUBIT_LIST + r")")
+_SHARE_RE = re.compile(r"segment (1|[1-9][0-9]{0,29}/[1-9][0-9]{0,29})")
 
 _R = math.sqrt(0.5)
 _W = complex(_R, _R)
@@ -195,6 +245,26 @@ class Formula:
         return self.terms() + sum(len(self.blocks[k].terms) for p in self.placements for k, _, _ in p)
 
 
+class Segmented(Formula):
+    """A "synthesis-formula 3" entry: segments ((share, Formula), ...) applied in file order, the first one first.
+
+    Segment j is an ordinary formula for e^{-i H t share_j}: its own steps, order, factors and placements. The blocks
+    are declared once and shared by every segment, whose Formula holds the same list. A Segmented has no steps or
+    order of its own, so code written for one uniform step fails on it rather than read the wrong numbers; factors
+    and placements list those of every segment, one step each, for what only looks at the words and placements.
+    """
+
+    def __init__(self, segments, blocks=()):
+        self.blocks = list(blocks)
+        self.segments = [(Fraction(share), Formula(f.steps, f.order, f.factors, self.blocks, f.placements))
+                         for share, f in segments]
+        self.factors = [factor for _, f in self.segments for factor in f.factors]
+        self.placements = [placed for _, f in self.segments for placed in f.placements]
+
+    def total_steps(self):
+        return sum(f.steps for _, f in self.segments)
+
+
 class WorkCap(ValueError):
     pass
 
@@ -231,19 +301,39 @@ def gate_text(g):
     return ":".join([g[0], *map(str, g[1:])])
 
 
-def dumps(task_id, formula):
-    blocks = formula.has_blocks()
-    lines = [MAGIC_BLOCKS if blocks else MAGIC, f"task {task_id}", f"steps {formula.steps}", f"order {formula.order}"]
-    for blk in formula.blocks:
+def share_text(share):
+    """A segment's share of t as the file writes it: "1", or p/q in lowest terms."""
+    return "1" if share == 1 else f"{share.numerator}/{share.denominator}"
+
+
+def _block_lines(blocks):
+    lines = []
+    for blk in blocks:
         lines.append(f"block {blk.n} {blk.m}")
         lines += [f"term {string_text(x, z)} {c!r}" for x, z, c in blk.terms]
         lines.append(" ".join(["gates", *map(gate_text, blk.gates)]))
+    return lines
+
+
+def _factor_lines(formula):
+    lines = []
     for k, factor in enumerate(formula.factors):
         lines.append("factor")
         lines += [f"{string_text(x, z)} {c!r} {word_text(word)}" for x, z, c, word in factor]
-        if blocks:
-            lines += [f"place {b} {','.join(map(str, s))} {','.join(map(str, a)) or '-'}"
-                      for b, s, a in formula.placements[k]]
+        lines += [f"place {b} {','.join(map(str, s))} {','.join(map(str, a)) or '-'}"
+                  for b, s, a in formula.placements[k]]
+    return lines
+
+
+def dumps(task_id, formula):
+    if isinstance(formula, Segmented):
+        lines = [MAGIC_SEGMENTS, f"task {task_id}", *_block_lines(formula.blocks)]
+        for share, seg in formula.segments:
+            lines += [f"segment {share_text(share)}", f"steps {seg.steps}", f"order {seg.order}", *_factor_lines(seg)]
+        return "\n".join(lines) + "\n"
+    blocks = formula.has_blocks()
+    lines = [MAGIC_BLOCKS if blocks else MAGIC, f"task {task_id}", f"steps {formula.steps}", f"order {formula.order}"]
+    lines += _block_lines(formula.blocks) + _factor_lines(formula)
     return "\n".join(lines) + "\n"
 
 
@@ -288,18 +378,14 @@ def _parse_term(line, i):
         raise ValueError(f"line {i}: {e}") from None
 
 
-def _parse_blocks(text, lines, what):
-    """A "synthesis-formula 2" file: the header, the blocks, then the factors with their terms and placements."""
-    if len(lines) < 8:
-        raise ValueError(f"{what} needs the lines {MAGIC_BLOCKS!r}, task, steps, order, a block (its size, terms and "
-                         "gates) and at least one factor")
-    head = _parse_head(lines, what, MAGIC_BLOCKS)
-    blocks, i = [], 4
-    while i < len(lines) and lines[i] != "factor":
+def _read_blocks(lines, i, then):
+    """The blocks declared from line index i up to the first line `then` accepts: (blocks, the index of that line)."""
+    blocks = []
+    while i < len(lines) and not then(lines[i]):
         m = _BLOCK_RE.fullmatch(lines[i])
         if not m:
-            raise ValueError(f"line {i + 1}: expected 'block <system qubits> <ancillas>' or 'factor': "
-                             f"{lines[i][:40]!r}")
+            raise ValueError(f"line {i + 1}: expected 'block <system qubits> <ancillas>' or "
+                             f"{'factor' if then('factor') else 'segment <share>'!r}: {lines[i][:40]!r}")
         n, a = int(m.group(1)), int(m.group(2))
         if n + a > MAX_BLOCK_QUBITS:
             raise ValueError(f"line {i + 1}: a block has at most {MAX_BLOCK_QUBITS} qubits, system and ancillas")
@@ -340,12 +426,16 @@ def _parse_blocks(text, lines, what):
             gates.append(gate)
         blocks.append(Block(n, a, terms, gates))
         i += 1
-    if not blocks:
-        raise ValueError(f"line 5: a {MAGIC_BLOCKS!r} file starts with its blocks; without any, use {MAGIC!r}")
-    if len(set(blocks)) != len(blocks):
-        raise ValueError(f"{what}: two blocks are the same; place one of them twice")
-    factors, placements, seen = [], [], []
-    for i, line in enumerate(lines[i:], start=i + 1):
+    return blocks, i
+
+
+def _read_factors(lines, i, blocks, seen, what, end=None):
+    """The factors, with their terms and placements, from line index i up to the end or to the line index `end`.
+
+    `seen` lists the blocks placed so far, in the order of their first placement, and grows as new ones are placed.
+    """
+    factors, placements = [], []
+    for i, line in enumerate(lines[i:end], start=i + 1):
         if line == "factor":
             if factors and not (factors[-1] or placements[-1]):
                 raise ValueError(f"line {i}: the factor before this one is empty")
@@ -374,9 +464,79 @@ def _parse_blocks(text, lines, what):
         factors[-1].append(term)
     if not factors or not (factors[-1] or placements[-1]):
         raise ValueError(f"{what}: the last factor is empty")
+    return factors, placements
+
+
+def _parse_blocks(text, lines, what):
+    """A "synthesis-formula 2" file: the header, the blocks, then the factors with their terms and placements."""
+    if len(lines) < 8:
+        raise ValueError(f"{what} needs the lines {MAGIC_BLOCKS!r}, task, steps, order, a block (its size, terms and "
+                         "gates) and at least one factor")
+    head = _parse_head(lines, what, MAGIC_BLOCKS)
+    blocks, i = _read_blocks(lines, 4, lambda line: line == "factor")
+    if not blocks:
+        raise ValueError(f"line 5: a {MAGIC_BLOCKS!r} file starts with its blocks; without any, use {MAGIC!r}")
+    if len(set(blocks)) != len(blocks):
+        raise ValueError(f"{what}: two blocks are the same; place one of them twice")
+    seen = []
+    factors, placements = _read_factors(lines, i, blocks, seen, what)
     if len(seen) != len(blocks):
         raise ValueError(f"{what}: block {len(seen)} is never placed")
     formula = Formula(head["steps"], head["order"], factors, blocks, placements)
+    if dumps(lines[1][5:], formula) != text:
+        raise ValueError(f"{what} is not in canonical form")
+    return {"task_id": lines[1][5:], "kind": KIND, "formula": formula}
+
+
+def _mergeable(a, b):
+    """Whether two adjacent segments (share, Formula) are one segment written twice: one step size, order and step."""
+    (s, f), (u, g) = a, b
+    return (s / f.steps == u / g.steps and f.order == g.order and f.factors == g.factors
+            and f.placements == g.placements)
+
+
+def _parse_segments(text, lines, what):
+    """A "synthesis-formula 3" file: the task, any blocks, then segments of a share, steps, order and factors."""
+    if len(lines) < 3 or not lines[1].startswith("task ") or not TASK_ID_RE.fullmatch(lines[1][5:]):
+        raise ValueError("line 2: expected 'task <task id>'")
+    blocks, i = _read_blocks(lines, 2, lambda line: line.startswith("segment"))
+    if len(set(blocks)) != len(blocks):
+        raise ValueError(f"{what}: two blocks are the same; place one of them twice")
+    starts = [k for k in range(i, len(lines)) if lines[k].startswith("segment")]
+    if not starts or starts[0] != i:
+        raise ValueError(f"line {i + 1}: expected 'segment <share>'")
+    if not 2 <= len(starts) <= MAX_SEGMENTS:
+        raise ValueError(f"{what} has {len(starts)} segments; {MAGIC_SEGMENTS!r} takes 2 to {MAX_SEGMENTS} segments (one "
+                         f"segment is {MAGIC!r}, or {MAGIC_BLOCKS!r} with blocks)")
+    seen, segments = [], []
+    for j, (k, end) in enumerate(zip(starts, starts[1:] + [len(lines)]), start=1):
+        m = _SHARE_RE.fullmatch(lines[k])
+        if not m:
+            raise ValueError(f"line {k + 1}: expected 'segment <share of t>', the share 1 or p/q with 0 < p < q")
+        share = Fraction(m.group(1))
+        if share_text(share) != m.group(1) or not 0 < share <= 1:
+            raise ValueError(f"line {k + 1}: a share is 1 or p/q in lowest terms with 0 < p < q: {m.group(1)[:40]!r}")
+        head = {}
+        for i, name in ((k + 1, "steps"), (k + 2, "order")):
+            if (i >= end or not lines[i].startswith(name + " ")
+                    or not _COUNT_RE.fullmatch(lines[i][len(name) + 1:])):
+                raise ValueError(f"line {i + 1}: expected '{name} <count>'")
+            head[name] = int(lines[i][len(name) + 1:])
+        if head["order"] > MAX_ORDER:
+            raise ValueError(f"line {k + 3}: order may be at most {MAX_ORDER}")
+        factors, placements = _read_factors(lines, k + 3, blocks, seen, f"{what}, segment {j}", end)
+        segments.append((share, Formula(head["steps"], head["order"], factors, blocks, placements)))
+        if len(segments) > 1 and _mergeable(segments[-2], segments[-1]):
+            raise ValueError(f"line {k + 1}: segments {j - 1} and {j} have one step size, order and step: write "
+                             "them as one segment")
+    if len(seen) != len(blocks):
+        raise ValueError(f"{what}: block {len(seen)} is never placed")
+    if sum(s for s, _ in segments) != 1:
+        raise ValueError(f"{what}: the shares of t add up to {share_text(sum(s for s, _ in segments))[:60]}, not "
+                         "exactly 1")
+    if sum(f.steps for _, f in segments) > MAX_STEPS:
+        raise ValueError(f"the steps of all segments may add up to at most {MAX_STEPS}")
+    formula = Segmented(segments, blocks)
     if dumps(lines[1][5:], formula) != text:
         raise ValueError(f"{what} is not in canonical form")
     return {"task_id": lines[1][5:], "kind": KIND, "formula": formula}
@@ -387,6 +547,8 @@ def parse(text, what):
     lines = text[:-1].split("\n")
     if lines[0] == MAGIC_BLOCKS:
         return _parse_blocks(text, lines, what)
+    if lines[0] == MAGIC_SEGMENTS:
+        return _parse_segments(text, lines, what)
     if len(lines) < 6 or lines[0] != MAGIC:
         raise ValueError(f"{what} needs the lines {MAGIC!r}, task, steps, order, and at least one factor with a term")
     if not lines[1].startswith("task ") or not TASK_ID_RE.fullmatch(lines[1][5:]):
@@ -896,7 +1058,18 @@ def _block_structure(formula, task):
 
 
 def structure(formula, task):
-    """Refuse what the task does not allow, before any work. Raises ValueError."""
+    """Refuse what the task does not allow, before any work. Raises ValueError.
+
+    Each segment of a "synthesis-formula 3" entry is checked as a formula of its own: max_terms caps the declared
+    terms of one step of each segment, and the ancillas keep the one range of the task.
+    """
+    if isinstance(formula, Segmented):
+        for j, (_, seg) in enumerate(formula.segments, start=1):
+            try:
+                structure(seg, task)
+            except ValueError as e:
+                raise ValueError(f"segment {j}: {e}") from None
+        return
     n = task["target_qubits"]
     if not task.get("mixtures") and has_mixtures(formula):
         raise ValueError(f"{task['id']} does not admit mixtures: a term holds one word, and mixtures are accepted only "
@@ -936,11 +1109,10 @@ def block_figures(block):
     return t, max(depth)
 
 
-def resources(formula, n_qubits):
-    """The ranked figures. They depend on the words and the layout only, never on the bound."""
+def _step_layout(formula, figures):
+    """(T-count, T-depth, the mean T-count of each item) of one step, by the layout of the module's docstring."""
     t_step = depth_step = 0
     mean_t = []
-    figures = [block_figures(blk) for blk in formula.blocks]
     for factor, placed in zip(formula.factors, formula.placements):
         last, layers = {}, []
         items = [([q for q in range((x | z).bit_length()) if (x | z) >> q & 1], word, None) for x, z, _, word in factor]
@@ -961,6 +1133,14 @@ def resources(formula, n_qubits):
                 layers.append(0)
             layers[layer] = max(layers[layer], depth)
         depth_step += sum(layers)
+    return t_step, depth_step, mean_t
+
+
+def resources(formula, n_qubits):
+    """The ranked figures. They depend on the words and the layout only, never on the bound."""
+    if isinstance(formula, Segmented):
+        return _segment_resources(formula, n_qubits)
+    t_step, depth_step, mean_t = _step_layout(formula, [block_figures(blk) for blk in formula.blocks])
     t_count = formula.steps * t_step
     ancillas = max((q + 1 - n_qubits for p in formula.placements for _, _, anc_q in p for q in anc_q), default=0)
     qubits = n_qubits + ancillas
@@ -986,41 +1166,95 @@ def resources(formula, n_qubits):
     return out
 
 
-def hamiltonian_error(task, steps):
-    """A bound on the summed error of the coefficients of {k: c / steps for k, c in hamiltonian(task).items()}.
+def _segment_resources(formula, n_qubits):
+    """The figures of a "synthesis-formula 3" entry: those of its segments, one after another.
+
+    The layout sets every factor after the one before, so the T-depth of the circuit, every step of every segment
+    unrolled in file order, is the sum over the segments of steps times the T-depth of one step, and the T-count the
+    same sum of T-counts. "terms" and "factors" are the most of one step of any segment (max_terms caps each);
+    "steps", "rotations", "total_gates", "placements" and "block_gates" count every step of every segment.
+    """
+    figures = [block_figures(blk) for blk in formula.blocks]
+    t_count = t_depth = rotations = placements = block_gates = mixture_terms = 0
+    mean = []
+    for _, seg in formula.segments:
+        t_step, depth_step, mean_t = _step_layout(seg, figures)
+        t_count += seg.steps * t_step
+        t_depth += seg.steps * depth_step
+        rotations += seg.steps * seg.terms()
+        placements += seg.steps * sum(len(p) for p in seg.placements)
+        block_gates += seg.steps * sum(len(formula.blocks[b].gates) for p in seg.placements for b, _, _ in p)
+        mixture_terms += sum(isinstance(w, mixtures.Mixture) for f in seg.factors for _, _, _, w in f)
+        mean.append(seg.steps * math.fsum(mean_t))
+    ancillas = max((q + 1 - n_qubits for p in formula.placements for _, _, anc_q in p for q in anc_q), default=0)
+    qubits = n_qubits + ancillas
+    blocks = formula.has_blocks()
+    out = {
+        "t_count": t_count, "t_depth": t_depth, "ancillas": ancillas,
+        "logical_qubits": qubits, "steps": formula.total_steps(),
+        "factors": max(len(seg.factors) for _, seg in formula.segments),
+        "terms": max(seg.declared_terms() if blocks else seg.terms() for _, seg in formula.segments),
+        "rotations": rotations, "total_gates": rotations + placements,
+        "toffoli_equivalents": t_count / 4, "logical_spacetime_volume": qubits * t_count / 4,
+        "segments": len(formula.segments),
+    }
+    if blocks:
+        out["placements"] = placements
+        out["blocks"] = len(formula.blocks)
+        out["block_gates"] = block_gates
+    if mixture_terms:
+        out["mixture_terms"] = mixture_terms
+        out["mean_t_count"] = math.fsum(mean)
+    return out
+
+
+def hamiltonian_error(task, steps, share=1.0):
+    """A bound on the summed error of the coefficients of {k: c * scale for k, c in hamiltonian(task).items()}, with
+    scale the double nearest to share / steps (1 / steps for a formula of one segment).
 
     A coefficient is c t rounded, summed with any other term on the same string, and multiplied by the rounded
-    1 / steps: at most len(terms) + 3 roundings, each relative to at most the sum of the |c t| / steps.
+    scale: at most len(terms) + 3 roundings, each relative to at most the sum of the |c t| share / steps.
     """
-    return (len(task["terms"]) + 3) * U * math.fsum(abs(c * task["t"]) for _, c in task["terms"]) / steps
+    return (len(task["terms"]) + 3) * U * math.fsum(abs(c * task["t"]) for _, c in task["terms"]) * share / steps
 
 
-def certify(formula, task):
-    """{"formula_bound", "word_error", "certified_error", "work"} for a formula that passed structure()."""
-    work = _Work(task["max_work"])
-    scale = 1.0 / formula.steps
-    H = {k: c * scale for k, c in hamiltonian(task).items()}
+def _segment_bound(formula, task, H, scale, share, work, windows):
+    """(formula bound, word error) of one step of a formula whose target step is e^{-i H t scale}, H t = H."""
+    H = {k: c * scale for k, c in H.items()}
     factors = [{(x, z): c for x, z, c, _ in f} for f in formula.factors]
     for B, placed in zip(factors, formula.placements):
         for b, sys_q, _ in placed:
             B.update(placed_strings(formula.blocks[b], sys_q))  # structure() refused a string twice in a factor
+    words = math.fsum(term_error(word, c) for f in formula.factors for _, _, c, word in f)
+    try:
+        bound = formula_bound(factors, H, formula.order, work, hamiltonian_error(task, formula.steps, share), windows)
+    except OverflowError:  # fsum of coefficients so large that their sum overflows
+        bound = math.inf
+    return bound, words
+
+
+def _placed_error(formula, each):
+    # fsum of nonnegative doubles is correctly rounded, to within U; 8 U also covers the rounding of this sum's
+    # share in the two operations below, each at most U of it (that of the bound and the words is covered as in
+    # a formula without blocks, by ROUNDING and word_slack).
+    return math.fsum(each[b] for p in formula.placements for b, _, _ in p) * (1 + 8 * U)
+
+
+def certify(formula, task):
+    """{"formula_bound", "word_error", "certified_error", "work"} for a formula that passed structure()."""
+    if isinstance(formula, Segmented):
+        return _certify_segments(formula, task)
+    work = _Work(task["max_work"])
     if formula.has_blocks():
         import local_blocks
         for blk in formula.blocks:  # all counted before any is computed, and before the bound
             work.add(local_blocks.block_cost(blk))
-    words = math.fsum(term_error(word, c) for f in formula.factors for _, _, c, word in f)
-    try:
-        bound = formula_bound(factors, H, formula.order, work, hamiltonian_error(task, formula.steps),
-                              patch_windows(task))
-    except OverflowError:  # fsum of coefficients so large that their sum overflows
-        bound = math.inf
+    bound, words = _segment_bound(formula, task, hamiltonian(task), 1.0 / formula.steps, 1.0, work,
+                                  patch_windows(task))
     blocks = 0.0
     if formula.has_blocks():
         each = local_blocks.block_errors(formula.blocks)
-        # fsum of nonnegative doubles is correctly rounded, to within U; 8 U also covers the rounding of this sum's
-        # share in the two operations below, each at most U of it (that of the bound and the words is covered as in
-        # a formula without blocks, by ROUNDING and word_slack).
-        blocks = math.fsum(each[b] for p in formula.placements for b, _, _ in p) * (1 + 8 * U)
+        blocks = _placed_error(formula, each)
     certified_error = formula.steps * (bound + words + blocks)
     if not math.isfinite(certified_error):  # an overflow, possibly as inf - inf
         bound = certified_error = math.inf
@@ -1031,3 +1265,41 @@ def certify(formula, task):
         out["largest_block_error"] = max(each)
     return out
 
+
+def _certify_segments(formula, task):
+    """certify() for a "synthesis-formula 3" entry: the sum over its segments of what certify() gives each.
+
+    Segment j, with share s_j and r_j steps, is bounded as a formula of its own for e^{-i H t s_j}: its step's
+    target is H t s_j / r_j, the double nearest to s_j / r_j (Fraction division is exact and its float correctly
+    rounded) scaling H t as 1 / r does for one segment, so one segment of share 1 gives what certify() gives the
+    same formula. The work of every segment counts against the one max_work of the task, and each block's dense
+    check counts once. The sum of the segments' figures, each an upper bound, is a correctly rounded fsum of
+    non-negative doubles, so one ulp up bounds their exact sum; the module's docstring has the proof.
+    """
+    work = _Work(task["max_work"])
+    if formula.has_blocks():
+        import local_blocks
+        for blk in formula.blocks:  # all counted before any is computed, and before the bound
+            work.add(local_blocks.block_cost(blk))
+    H, windows = hamiltonian(task), patch_windows(task)
+    parts = [(seg, *_segment_bound(seg, task, H, float(share / seg.steps), float(share), work, windows))
+             for share, seg in formula.segments]
+    each = local_blocks.block_errors(formula.blocks) if formula.has_blocks() else None
+    rows = [(seg.steps * (bound + words + blocks), seg.steps * bound, seg.steps * words, seg.steps * blocks)
+            for seg, bound, words, blocks in ((seg, b, w, 0.0 if each is None else _placed_error(seg, each))
+                                              for seg, b, w in parts)]
+
+    def total(k):
+        try:
+            v = math.fsum(r[k] for r in rows)
+        except (OverflowError, ValueError):  # an intermediate overflow, or inf - inf
+            return math.inf
+        return math.nextafter(v, math.inf) if len(rows) > 1 and math.isfinite(v) else v
+    certified_error, bound = total(0), total(1)
+    if not math.isfinite(certified_error):  # an overflow, possibly as inf - inf
+        bound = certified_error = math.inf
+    out = {"formula_bound": bound, "word_error": total(2), "certified_error": certified_error, "work": work.done}
+    if formula.has_blocks():
+        out["block_error"] = total(3)
+        out["largest_block_error"] = max(each)
+    return out

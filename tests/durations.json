@@ -5,6 +5,7 @@
  "tests/test_board_memo.py::test_a_reused_receipt_equals_a_fresh_one_after_changes_it_does_not_depend_on": 30.0,
  "tests/test_certified.py": 6.0,
  "tests/test_certified_bound.py": 2.0,
+ "tests/test_certified_segments.py": 190.0,
  "tests/test_check_added_blobs.py": 0.5,
  "tests/test_check_authorship.py": 1.4,
  "tests/test_check_pr_duplicates.py": 8.0,
