@@ -47,7 +47,7 @@ def test_new_writes_a_valid_canonical_submission(sandbox, gates, capsys):
     assert verify.verify_submission_dir(d)["passed"]
 
 
-def test_training_regime_is_required_by_new_and_warned_about_by_verify(sandbox, gates, monkeypatch, capsys):
+def test_training_regime_is_required_by_new_and_verify(sandbox, gates, monkeypatch, capsys):
     argv = ["new", SMOKE, "no-regime", "--gates", str(gates), "--author", "a", "--method", "m", "--tag", "trotter-product"]
     with pytest.raises(SystemExit):
         synth.main(argv)
@@ -61,17 +61,12 @@ def test_training_regime_is_required_by_new_and_warned_about_by_verify(sandbox, 
     env = json.loads(p.read_text())
     del env["training_regime"]
     p.write_text(json.dumps(env, indent=1) + "\n")
-    assert synth.main(["verify", "no-regime", "--json"]) == 0
-    out, err = capsys.readouterr()
-    assert json.loads(out)["passed"] and "does not declare training_regime" in err
-    assert [w for w in json.loads(out)["warnings"] if "training_regime" in w] and "warning" not in out.split("{")[0]
-    # An entry that fails has a bigger problem, so only its reason is reported.
-    real = verify.verify_submission_dir
-    monkeypatch.setattr(verify, "verify_submission_dir",
-                        lambda d, **kw: {**real(d, **kw), "passed": False, "reason": "no"})
     assert synth.main(["verify", "no-regime", "--json"]) == 1
     out, err = capsys.readouterr()
-    assert json.loads(out)["warnings"] == [] and "training_regime" not in err
+    data = json.loads(out)
+    assert data["passed"] is False
+    assert "$.training_regime is required" in data["receipt"]["reason"]
+    assert data["warnings"] == [] and "training_regime" not in err
 
 
 def test_a_baseline_gets_no_training_regime_warning(capsys):

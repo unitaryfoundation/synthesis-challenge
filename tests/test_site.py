@@ -1196,7 +1196,7 @@ def _task_page(built, baselines_, submissions, frontier_, role="scored"):
     _, board = built
     tb = board["tasks"][SMOKE]
     tb = {**tb, "task": {**tb["task"], "role": role}, "baselines": baselines_, "submissions": submissions,
-          "frontier": frontier_, "cells": {0: frontier_}}
+          "frontier": frontier_, "general_frontier": [], "cells": {0: frontier_}}
     page = site_pages.task_page({**board, "tasks": {**board["tasks"], SMOKE: tb}}, SMOKE)
     found = re.findall(r"<p class=reference>.*?</p>", page)
     return page, (found[0] if found else "")
@@ -1298,14 +1298,14 @@ def test_the_declared_regime_and_a_recipe_change_no_ranked_figure(tmp_path, smok
         board = build.build(tmp_path / f"{name}-site", root=root)
         rows = json.loads((tmp_path / f"{name}-site" / "leaderboard.json").read_text())["entries"]
         for r in rows:
-            assert r.pop("training_regime") == (regime if r["submission_id"] == "alpha-entry" else None)
-            assert r.pop("on_general_frontier") == (regime == "general" and r["submission_id"] == "alpha-entry")
+            assert r.pop("training_regime") == (regime if r["submission_id"] == "alpha-entry" else "general")
+            assert r.pop("on_general_frontier") == (r["submission_id"] == "beta-entry" or regime == "general")
             assert r.pop("source_status") == ("recipe" if recipe and r["submission_id"] == "alpha-entry" else "declared-source")
         page = (tmp_path / f"{name}-site" / "tasks" / f"{SMOKE}.html").read_text()
         assert ("class=recipe" in page) is recipe
         stats = json.loads((tmp_path / f"{name}-site" / "stats.json").read_text())
-        expected_split = {"general": 0, "instance_specific": 0, "unspecified": 1}
-        expected_split[regime] = 1
+        expected_split = {"general": 1, "instance_specific": 0, "unspecified": 0}
+        expected_split[regime] += 1
         assert stats.pop("regime_split") == expected_split
         assert stats.pop("frontier_recipe_coverage") == {
             "recipe": 1 if recipe else 0,

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.org/open-quantum-autoresearch/schemas/formula_input.schema.json",
+  "$id": "https://github.com/unitaryfoundation/synthesis-challenge/schemas/formula_input.schema.json",
   "title": "Product formula for a task checked by a bound, as cli/synth.py new --formula takes it",
   "description": "The JSON form of a circuit.txt in 'synthesis-formula 1' or, with blocks, 'synthesis-formula 2' (verify/certified.py). A term is [Pauli string such as X3Y4, coefficient, word over H S s X Y Z T t, or a mixture token]. A block has system qubits, ancillas, declared terms [Pauli string on its system qubits 0 .. qubits - 1, coefficient] and gates on its qubits, system qubits first. A factor holds terms, and placements of blocks: the block's index in blocks, the task's qubits its system qubits go to, and the qubits from the task's width up that its ancillas go to.",
   "type": "object",
