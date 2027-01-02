@@ -207,7 +207,7 @@ def test_calibration_times_the_bound_of_a_bound_task(monkeypatch, capsys):
     assert "::error::" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("formula", list(baselines.SPLITTINGS))
+@pytest.mark.parametrize("formula", [f for f in baselines.SPLITTINGS if f not in baselines.SECOND_ORDER_SPLITTINGS])
 def test_an_optimised_formula_gets_a_sound_and_smaller_certificate_than_suzuki(formula):
     """With exact rotations: the bound holds for the true error, and is below that of Suzuki's formula."""
     task = small_task()
@@ -334,7 +334,7 @@ def test_the_grouping_of_the_heisenberg_lattice():
 def test_the_bound_is_expanded_to_order_four_only_where_six_does_not_fit():
     """Models whose bound does not fit at 6 take 4 or 5; every other task keeps 6, so its committed baselines rebuild."""
     four = {"hubbard_grid", "schwinger_truncated", "hubbard_honeycomb", "heisenberg_grid", "heisenberg_grid_10x10",
-            "hubbard_kagome_open"}
+            "hubbard_kagome_open", "hubbard_honeycomb_error_per_site"}
     five = {"schwinger_truncated_t14"}
     for entry in verify.load_suite()["tasks"]:
         if entry.get("check") == "bound":
@@ -351,6 +351,49 @@ def test_the_bound_is_expanded_to_order_four_only_where_six_does_not_fit():
     assert small_formula(task).order == baselines.CERTIFIED_EXPANSION == 6
     assert small_formula({**task, "model": "schwinger_truncated"}).order == 4
     assert small_formula({**task, "model": "schwinger_truncated_t14"}).order == 5
+
+
+PER_SITE_HONEYCOMB = "lattice-evolution.hubbard-honeycomb-100q-t2.91-eps0.742"
+
+
+def test_the_two_stage_splitting_is_second_order_with_the_rounded_constant():
+    """OMF2: shares a, 1/2, 1 - 2a, 1/2, a of the step over two groups, with a = 0.1932 (issue 464)."""
+    seq = baselines.suzuki_schedule(2, 1.0, 1, baselines.OMF2)
+    assert [k for k, _ in seq] == [0, 1, 0, 1, 0]
+    assert np.allclose([dt for _, dt in seq], [0.1932, 0.5, 1 - 2 * 0.1932, 0.5, 0.1932], atol=1e-15, rtol=0)
+    H = [np.diag([1.0, -1.0]), np.array([[0.0, 1.0], [1.0, 0.0]])]
+
+    def error(steps):
+        U = np.eye(2)
+        for k, dt in baselines.suzuki_schedule(2, 1.0, steps, baselines.OMF2):
+            U = scipy.linalg.expm(-1j * dt * H[k]) @ U
+        return np.linalg.norm(U - scipy.linalg.expm(-1j * sum(H)), 2)
+    assert 3.5 < error(8) / error(16) < 4.5  # second order
+
+
+def test_the_per_site_honeycomb_baselines_keep_the_group_order_the_pilot_measured():
+    task, _ = verify.load_task(PER_SITE_HONEYCOMB)
+    low, _ = verify.load_task("lattice-evolution.hubbard-honeycomb-100q-t0.97-eps1e-3")
+    assert task["terms"] == low["terms"] and task["t"] == 2.91 and math.isclose(task["epsilon"], 0.0051 * 50 * 2.91, rel_tol=1e-3)
+    assert baselines.certified_group_order(task, baselines.BM4) == (3, 0, 1, 2)
+    assert baselines.certified_group_order(task, baselines.OMF2) == (2, 0, 1, 3)
+    assert baselines.certified_group_order(low, baselines.BM4) is None  # the fixed orders are this task's alone
+    with pytest.raises(ValueError):
+        baselines.certified_formula(task, None, order=baselines.BM4, grouping="honeycomb-colours", middle=1, steps=1,
+                                    precision=None)
+    groups = baselines.split_terms([(p, float(c)) for p, c in task["terms"] if set(p) != {"I"}], "honeycomb-colours")
+    for formula, perm in ((baselines.BM4, (3, 0, 1, 2)), (baselines.OMF2, (2, 0, 1, 3))):
+        sid = baselines.certified_baseline_id(task, formula)
+        assert sid == f"baseline-hubbard-honeycomb-100q-t2.91-eps0.742-{formula}-certified"
+        d = baselines.SUBMISSIONS / sid
+        env = json.loads((d / verify.ENVELOPE_FILE).read_text())
+        assert env["recipe"]["group_order"] == list(perm) and "middle" not in env["recipe"]
+        f = certified.parse((d / verify.CIRCUIT_FILE).read_text(), sid)["formula"]
+        assert f.order == 4
+        first = {(x, z) for x, z, _, _ in f.factors[0]}
+        assert first == {baselines._mask(p) for p, _ in groups[perm[0]]}
+        assert env["provenance"]["references"] == baselines.certified_references(task, formula)
+        assert ("higher-order-product" in env["method"]["tags"]) == (formula == baselines.BM4)
 
 
 def test_the_certified_tuning_skips_an_order_of_the_groups_over_the_work_cap():

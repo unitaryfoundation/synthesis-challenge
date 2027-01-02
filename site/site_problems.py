@@ -80,9 +80,16 @@ _BUROV = ("The shifts and couplings are those of Table S1 of <a href='{rel}refer
           "spins is kept in full, the field is 1 T, one of the fields of their low-field runs, and t = {t} by the spectral rule, "
           "or {t} / 2&pi; ms, far shorter than their acquisition time. Their circuits ran on present-day superconducting qubits, without "
           "error correction, so no figure of theirs compares with these.")
+_CAMPBELL_PER_SITE = ("The error is per site: &epsilon; = 0.0051 &times; 50 &times; t, the energy error per site that "
+                      "<a href='{rel}references.html#campbell2022early'>Campbell</a> targets for 2D Hubbard lattices, times "
+                      "the 50 sites and the time t = {t}, as an error in the spectral norm. "
+                      "<a href='{rel}references.html#baysmidt2025fault'>Bay-Smidt et al.</a> cost Hubbard models on "
+                      "hexagonal lattices for phase estimation, with U = 4 as here, on periodic lattices. Both count the cost "
+                      "of estimating an energy, with another measure of error, so their figures do not compare with these.")
 SOURCE_NOTE = {"heisenberg_10q_obc_disordered": _CHILDS, "heisenberg_chain": _CHILDS, "heisenberg_ring": _CHILDS_RING,
                "tfim_grid": _BEVERLAND, "hubbard_grid": _CAMPBELL, "schwinger_truncated": _FARRELL,
-               "schwinger_truncated_t14": _FARRELL_T14, "hubbard_honeycomb": _BAY_SMIDT, "hubbard_kagome_open": _ERICKSON,
+               "schwinger_truncated_t14": _FARRELL_T14, "hubbard_honeycomb": _BAY_SMIDT,
+               "hubbard_honeycomb_error_per_site": _CAMPBELL_PER_SITE, "hubbard_kagome_open": _ERICKSON,
                "heisenberg_grid": _DECKER,
                "heisenberg_grid_10x10": _DECKER, "ising_mixed_chain": _SUN, "phi4_2x4": _HARIPRAKASH,
                "nmr_difluoroheptane_10spin_1t": _BUROV}
@@ -235,6 +242,7 @@ BOUND_MODEL_NAME = {
     "heisenberg_grid_10x10": "10 x 10 Heisenberg lattice, as for the Heisenberg chain",
     "hubbard_grid": "Hubbard lattice, as for the Hubbard chain",
     "hubbard_honeycomb": "Honeycomb Hubbard lattice, as for the Hubbard chain",
+    "hubbard_honeycomb_error_per_site": "Honeycomb Hubbard lattice under an error per site, three times the Hubbard chain's",
     "hubbard_kagome_open": "open kagome Hubbard lattice, the 128 steps of &delta;t = 0.1 of Erickson et al.",
     "schwinger_truncated": "Schwinger model, by the spectral rule on its 10-qubit member",
     "schwinger_truncated_t14": "Schwinger model at t = 14, the longest time of Farrell et al.",
@@ -643,6 +651,18 @@ PROBLEMS = {
                    "string over the nine qubits between its ends, so the hops of that colour overlap on qubits although they "
                    "commute. The bound takes about a third of the work it takes on the 10 by 5 grid, which leaves room for "
                    "formulas with more factors.",
+        kinds=_HUBBARD_KINDS),
+    "hubbard_honeycomb_error_per_site": Problem(
+        lead="Simulate electrons that hop on a honeycomb lattice of 50 sites and repel each other when two share a site, "
+             "for a longer time, to an error that grows with the number of sites.",
+        formula=_hubbard_formula("&#10216;i,j&#10217;", U=4), symbols=_HUBBARD_HONEYCOMB_SYMBOLS, pauli_rule=_HUBBARD_GRID_RULE,
+        qubits=_HUBBARD_GRID_QUBITS,
+        why=_HUBBARD_WHY + " An energy per site needs a precision per site, so the error allowed grows with the lattice: "
+                           "here 0.0051 per site and unit of time, 0.742 in all.",
+        difficulty="The lattice and its four groups are those of the honeycomb task at t = 0.97. With this much error allowed, "
+                   "a cheap second-order splitting of two stages needs fewer T gates than Blanes and Moan's fourth-order "
+                   "formula, the reverse of the ranking at &epsilon; = 10<sup>&minus;3</sup>. The order of the four groups "
+                   "in a step changes the bound, and each baseline takes the best of the 24.",
         kinds=_HUBBARD_KINDS),
     "hubbard_kagome_open": Problem(
         lead="Simulate electrons that hop on a kagome lattice of 48 sites with open edges and repel each other when two share "

@@ -339,6 +339,14 @@
   "class": "published_single_paper",
   "paper": "suzuki1991general"
  },
+ "baseline-hubbard-honeycomb-100q-t2.91-eps0.742-bm4-certified": {
+  "class": "published_single_paper",
+  "paper": "doi:10.1016/S0377-0427(01)00492-7"
+ },
+ "baseline-hubbard-honeycomb-100q-t2.91-eps0.742-omf2-certified": {
+  "class": "published_single_paper",
+  "paper": "doi:10.1016/S0010-4655(02)00451-4"
+ },
  "baseline-hubbard-kagome-open-96q-bm4-certified": {
   "class": "published_single_paper",
   "paper": "doi:10.1016/S0377-0427(01)00492-7"

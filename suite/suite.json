@@ -567,6 +567,28 @@
    "revised": "0.16.0"
   },
   {
+   "id": "lattice-evolution.hubbard-honeycomb-100q-t2.91-eps0.742",
+   "track": "lattice-evolution",
+   "role": "scored",
+   "model": "hubbard_honeycomb_error_per_site",
+   "system_qubits": 100,
+   "controlled": false,
+   "check": "bound",
+   "max_ancillas": 50,
+   "max_terms": 20000,
+   "max_work": 60000000,
+   "caps_status": "the cap of the same lattice at t = 0.97, whose Hamiltonian this task shares, measured on its terms by calibrate-caps run 52012419307 on the pinned ubuntu-24.04 runner (image 20261129.29.1): in the slowest of its three runs the bound reached the cap of 60,000,000 in 57.1 s, 1,051,672 units/s, against a budget of 300 s, and the cap that fits with 20% to spare is 252,401,325; the BM4 baseline takes about 32% of the cap and the two-stage splitting about 8.4% (issue 464)",
+   "t": 2.91,
+   "epsilon": 0.742,
+   "description": "Fermi-Hubbard model on an open honeycomb lattice of 50 sites (t_hop = 1, U = 4), on-site term U n_up n_down, drawn as a brick wall: the Hamiltonian of lattice-evolution.hubbard-honeycomb-100q-t0.97-eps1e-3, at three times its time, t = 2.91, and with an error per site: epsilon = 0.0051 x 50 x t = 0.742, Campbell's energy error of 0.0051 per site (arXiv:2012.09238) times the 50 sites and the time, as an error in the spectral norm. The sites of a 10 x 5 grid, with every bond between columns, and a bond between (r, c) and (r + 1, c) only where r + c is even, 63 bonds in all. Jordan-Wigner in row-major site order with the two spins of a site next to each other: site (r, c) = 5r + c is on qubits 2(5r + c), spin up, and 2(5r + c) + 1, spin down. The 252 hopping terms are listed in three colours of disjoint bonds (between columns with r + c even, with r + c odd, then between rows), each colour in layers of disjoint strings, then the identity and the 150 on-site terms. A hop between rows carries a Jordan-Wigner string of 9 Z. Uncontrolled e^{-iHt}. Checked by a provable error bound, not by simulation.",
+   "scenario": "The honeycomb Hubbard lattice of the board under an error that grows with the system, as estimates of energies per site need: a precision per site rather than on the whole lattice. Under this rule a two-stage second-order splitting takes 16% fewer T gates than Blanes and Moan's fourth-order formula, while at epsilon = 1e-3 it needs 4.6 times as many, so the two error rules rank the formulas differently (issue 464). An entry is a product formula whose factors hold one Clifford+T word per rotation or local blocks, Clifford+T circuits of at most 10 qubits with up to 50 ancillas in all, each checked densely, and its error is certified by a commutator bound.",
+   "source": {
+    "citation": "campbell2022early",
+    "license": "Apache-2.0",
+    "derivation": "suite/generate/build_suite.py"
+   }
+  },
+  {
    "id": "lattice-evolution.hubbard-kagome-open-96q-t12.8-eps1e-3",
    "track": "lattice-evolution",
    "role": "scored",
@@ -1464,6 +1486,8 @@
   "baseline-hubbard-chain-suzuki4-even-odd-hopping-parallel",
   "baseline-hubbard-honeycomb-100q-bm4-certified",
   "baseline-hubbard-honeycomb-100q-suzuki4-certified",
+  "baseline-hubbard-honeycomb-100q-t2.91-eps0.742-bm4-certified",
+  "baseline-hubbard-honeycomb-100q-t2.91-eps0.742-omf2-certified",
   "baseline-hubbard-kagome-open-96q-bm4-certified",
   "baseline-hubbard-kagome-open-96q-o4-certified",
   "baseline-hubbard-kagome-open-96q-suzuki4-certified",
