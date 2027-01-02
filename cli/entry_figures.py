@@ -70,7 +70,7 @@ def _arithmetic_entry(d, task, circuit, artifact, suite):
     """An arithmetic entry's counted figures (no full simulation)."""
     spec = task["spec"]
     and_count, and_depth, ancillas = verify.arithmetic.figures(
-        circuit["n_qubits"], circuit["ops"], spec["input_bits"], spec["output_bits"]
+        circuit["n_qubits"], circuit["ops"], spec["input_bits"], spec["output_bits"], spec.get("dirty_bits", 0)
     )
     return {
         "submission_id": d.name,
