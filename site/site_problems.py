@@ -81,7 +81,7 @@ _BUROV = ("The shifts and couplings are those of Table S1 of <a href='{rel}refer
           "or {t} / 2&pi; ms, far shorter than their acquisition time. Their circuits ran on present-day superconducting qubits, without "
           "error correction, so no figure of theirs compares with these.")
 SOURCE_NOTE = {"heisenberg_10q_obc_disordered": _CHILDS, "heisenberg_chain": _CHILDS, "heisenberg_ring": _CHILDS_RING,
-               "tfim_grid": _BEVERLAND, "hubbard_grid": _CAMPBELL, "schwinger_truncated": _FARRELL,
+               "tfim_grid": _BEVERLAND, "tfim_grid_eps1e6": _BEVERLAND, "hubbard_grid": _CAMPBELL, "schwinger_truncated": _FARRELL,
                "schwinger_truncated_t14": _FARRELL_T14, "hubbard_honeycomb": _BAY_SMIDT, "hubbard_kagome_open": _ERICKSON,
                "heisenberg_grid": _DECKER,
                "heisenberg_grid_10x10": _DECKER, "ising_mixed_chain": _SUN, "phi4_2x4": _HARIPRAKASH,
@@ -230,6 +230,7 @@ BOUND_MODEL_NAME = {
     "hubbard_chain": "Hubbard chain, as for its family",
     "heisenberg_ring": "Heisenberg ring, the t = n of Childs et al.",
     "tfim_grid": "Ising lattice, as for the Heisenberg chain",
+    "tfim_grid_eps1e6": "Ising lattice at &epsilon; = 10<sup>&minus;6</sup>, as at &epsilon; = 10<sup>&minus;3</sup>",
     "ising_mixed_chain": "mixed-field Ising chain, the t = n / 2 of Sun et al.",
     "heisenberg_grid": "Heisenberg lattice, as for the Heisenberg chain",
     "heisenberg_grid_10x10": "10 x 10 Heisenberg lattice, as for the Heisenberg chain",
@@ -609,6 +610,19 @@ PROBLEMS = {
         difficulty="The couplings commute with each other, and so do the fields, so a step has only two groups. The two do "
                    "not commute. All rotations of a group have the same angle, so one word serves a whole group: what is "
                    "left to choose is the formula, the number of steps and the precision of the words.",
+        kinds=(lambda p: "Z" in p, "coupling neighbours", "for the field")),
+    "tfim_grid_eps1e6": Problem(
+        lead="Simulate a 10 by 10 grid of spins, each coupled to its neighbours along Z and turned by a field along X, "
+             "a thousand times more precisely than on the Ising lattice at &epsilon; = 10<sup>&minus;3</sup>.",
+        formula=_TFIM, symbols=_TFIM_SYMBOLS, qubits=_TFIM_QUBITS,
+        why="The transverse-field Ising model is the plainest model of a quantum phase transition, and published estimates "
+            "of what a fault-tolerant computer needs use it in two dimensions at this size. Precise dynamics, such as the "
+            "phases of long quantum phase estimation, need errors far below 10<sup>&minus;3</sup>.",
+        difficulty="The lattice, time and groups are those of the task at &epsilon; = 10<sup>&minus;3</sup>: two groups that "
+                   "do not commute, and one angle per group. At 10<sup>&minus;6</sup> a formula of higher order pays for its "
+                   "extra factors: Blanes and Moan's sixth-order formula, with its bound expanded to order 7, needs far fewer "
+                   "steps and rotations than their fourth-order one, which leads at 10<sup>&minus;3</sup>. Each rotation "
+                   "word is about 330 letters long.",
         kinds=(lambda p: "Z" in p, "coupling neighbours", "for the field")),
     "ising_mixed_chain": Problem(
         lead="Simulate a chain of {n} spins, each coupled to its neighbours along X and turned by fields along X and Z, for a long time.",

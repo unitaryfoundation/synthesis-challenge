@@ -346,11 +346,42 @@ def test_the_bound_is_expanded_to_order_four_only_where_six_does_not_fit():
         if env.get("recipe", {}).get("check") == "bound":
             task, _ = verify.load_task(env["task_ids"][0].partition("@")[0])
             order = certified.parse((d / verify.CIRCUIT_FILE).read_text(), d.name)["formula"].order
-            assert order == baselines.certified_expansion(task), d.name
+            assert order == baselines.certified_expansion(task, env["recipe"]["order"]), d.name
     task = small_task()
     assert small_formula(task).order == baselines.CERTIFIED_EXPANSION == 6
     assert small_formula({**task, "model": "schwinger_truncated"}).order == 4
     assert small_formula({**task, "model": "schwinger_truncated_t14"}).order == 5
+
+
+HIGH_PRECISION_ISING = "lattice-evolution.tfim-10x10-100q-t0.4-eps1e-6"
+
+
+def test_the_ising_lattice_at_a_tighter_epsilon_expands_bm6_to_order_seven():
+    """Issue 505: one task, two expansion orders. BM6 is declared at 7 and BM4 at 6, and the ids keep epsilon."""
+    task, _ = verify.load_task(HIGH_PRECISION_ISING)
+    assert task["epsilon"] == 1e-6 and task["model"] == "tfim_grid_eps1e6"
+    assert baselines.certified_expansion(task, baselines.BM6) == 7
+    assert baselines.certified_expansion(task, baselines.BM4) == baselines.certified_expansion(task) == 6
+    low, _ = verify.load_task("lattice-evolution.tfim-10x10-100q-t0.4-eps1e-3")
+    assert low["terms"] == task["terms"] and low["t"] == task["t"]
+    assert baselines.certified_expansion(low, baselines.BM6) == 6  # the override is this task's alone
+    for formula, order in ((baselines.BM4, 6), (baselines.BM6, 7)):
+        sid = baselines.certified_baseline_id(task, formula)
+        assert sid == f"baseline-tfim-10x10-100q-t0.4-eps1e-6-{formula}-certified"
+        d = baselines.SUBMISSIONS / sid
+        env = json.loads((d / verify.ENVELOPE_FILE).read_text())
+        assert certified.parse((d / verify.CIRCUIT_FILE).read_text(), sid)["formula"].order == order
+        assert env["recipe"]["order"] == formula and "Blanes-Moan" in env["method"]["name"]
+        assert env["provenance"]["references"] == baselines.certified_references(task, formula)
+        assert env["provenance"]["references"][0] == "doi:10.1016/S0377-0427(01)00492-7"
+
+
+def test_bm6_is_the_sixth_order_formula_of_the_spike_that_measured_it():
+    """The splitting in baselines.py is the one spikes/high_precision.py measured for issue 469, ramp for ramp."""
+    sys.path.insert(0, str(verify.ROOT / "spikes"))
+    import high_precision
+    order, ramps, _ = high_precision.FORMULAS["BM6"]
+    assert order == 6 and np.allclose(baselines._ramps(baselines.BM6), ramps, atol=1e-15, rtol=0)
 
 
 def test_the_certified_tuning_skips_an_order_of_the_groups_over_the_work_cap():

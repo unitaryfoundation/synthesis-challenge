@@ -538,14 +538,17 @@ def build_trotter_circuit(task: dict, synth, *, steps: int, precision: float, va
 # Suzuki's fourth-order step is five second-order steps of lengths p, p, 1 - 4p, p, p.
 SUZUKI_P = 1.0 / (4.0 - 4.0 ** (1.0 / 3.0))
 
-# Names that stand for an optimised fourth-order formula wherever a formula is given by its order: BM4 of Blanes and
-# Moan (J. Comput. Appl. Math. 142, 313, 2002) and O4 of Ostmeyer (arXiv:2211.02691). Each is a symmetric splitting
-# a_1 b_1 a_2 b_2 ... a_(q+1) of two groups in q cycles, given as (first a, first b, q) with the coefficients
-# printed in arXiv:2211.02691. The rest follow from the symmetry, and from a and b each adding up to 1.
-BM4, O4 = "bm4", "o4"
+# Names that stand for an optimised formula wherever a formula is given by its order: the fourth-order BM4 of Blanes
+# and Moan (J. Comput. Appl. Math. 142, 313, 2002) and O4 of Ostmeyer (arXiv:2211.02691), and the sixth-order BM6 of
+# the same paper of Blanes and Moan. Each is a symmetric splitting a_1 b_1 a_2 b_2 ... a_(q+1) of two groups in q
+# cycles, given as (first a, first b, q) with the coefficients printed in arXiv:2211.02691. The rest follow from the
+# symmetry, and from a and b each adding up to 1. BM6 is that of spikes/high_precision.py, where issue 469 measured it.
+BM4, O4, BM6 = "bm4", "o4", "bm6"
 SPLITTINGS = {
     BM4: ((0.07920369643119569, 0.353172906049774, -0.0420650803577195), (0.209515106613362, -0.143851773179818), 6),
     O4: ((0.09257547473195787, 0.4627160310210738), (0.2540996315529392, -0.1676517240119692), 5),
+    BM6: ((0.0502627644003922, 0.413514300428344, 0.0450798897943977, -0.188054853819569, 0.54196067845078),
+          (0.148816447901042, -0.132385865767784, 0.067307604692185, 0.432666402578175), 10),
 }
 
 
@@ -666,7 +669,7 @@ def split_terms(terms, grouping):
 
 
 def suzuki_schedule(n_groups, t, steps, order):
-    """[group, time] for a Suzuki formula of order 2 or 4, or for BM4 or O4, with neighbouring factors of one group merged."""
+    """[group, time] for a Suzuki formula of order 2 or 4, or for BM4, O4 or BM6, with neighbouring factors of one group merged."""
     dt = t / steps
     if order in SPLITTINGS:
         seq = []
@@ -682,7 +685,7 @@ def suzuki_schedule(n_groups, t, steps, order):
     elif order == 4:
         blocks = [SUZUKI_P * dt] * 2 + [(1.0 - 4.0 * SUZUKI_P) * dt] + [SUZUKI_P * dt] * 2
     else:
-        raise ValueError(f"order must be 2, 4, {BM4!r} or {O4!r}")
+        raise ValueError(f"order must be 2, 4, {BM4!r}, {O4!r} or {BM6!r}")
     seq = []
     for s in blocks * steps:
         for k in [*range(n_groups), *reversed(range(n_groups))]:
@@ -1179,7 +1182,8 @@ FAMILY_GROUPINGS = {"heisenberg_chain": ("pauli-type", "even-odd", BOND_BLOCKS),
                     "hubbard_chain_couplings": ("even-odd-hopping",)}
 FAMILY_METHOD = {2: "second-order Suzuki + gridsynth (Ross-Selinger)", 4: "fourth-order Suzuki + gridsynth (Ross-Selinger)",
                  BM4: "fourth-order Blanes-Moan + gridsynth (Ross-Selinger)",
-                 O4: "fourth-order Ostmeyer + gridsynth (Ross-Selinger)"}
+                 O4: "fourth-order Ostmeyer + gridsynth (Ross-Selinger)",
+                 BM6: "sixth-order Blanes-Moan + gridsynth (Ross-Selinger)"}
 PRECISION_ROUNDS = 5
 
 
@@ -1403,7 +1407,8 @@ CERTIFIED_GROUPING = {"heisenberg_chain": "even-odd", "hubbard_chain": "even-odd
                       "tfim_grid": "pauli-type", "hubbard_grid": "hopping-colours", "schwinger_truncated": "even-odd-diagonal",
                       "schwinger_truncated_t14": "even-odd-diagonal", "hubbard_honeycomb": "honeycomb-colours",
                       "heisenberg_grid": "pauli-type", "heisenberg_grid_10x10": "pauli-type",
-                      "ising_mixed_chain": "pauli-type", "hubbard_kagome_open": "kagome-bond-types"}
+                      "ising_mixed_chain": "pauli-type", "hubbard_kagome_open": "kagome-bond-types",
+                      "tfim_grid_eps1e6": "pauli-type"}
 CERTIFIED_EXPANSION = 6  # the order the bound is expanded to; one above the formula's own order is the least useful
 # Models whose bound fits the work cap only at a lower expansion order. At the formula's own order 4 the rows X_1 to X_3
 # vanish and the whole bound is in the remainder pieces: looser, but much cheaper. See
@@ -1416,7 +1421,9 @@ CERTIFIED_EXPANSION_BY_MODEL = {"hubbard_grid": 4, "schwinger_truncated": 4, "sc
                                 "hubbard_kagome_open": 4}
 # Optional per-task and per-(task, formula_order) overrides for new tasks sharing a model with existing ones.
 CERTIFIED_EXPANSION_BY_TASK = {}
-CERTIFIED_EXPANSION_BY_TASK_FORMULA = {}
+# The 10 x 10 Ising lattice at epsilon = 1e-6 (issue 505): BM6 is declared at expansion order 7, one above its own
+# order, where issue 469 measured it at 37% of the work cap, and the fourth-order formulas keep 6.
+CERTIFIED_EXPANSION_BY_TASK_FORMULA = {("lattice-evolution.tfim-10x10-100q-t0.4-eps1e-6", BM6): 7}
 
 
 def certified_expansion(task, formula_order=None):
@@ -1450,7 +1457,7 @@ def certified_formula(task, synth, *, order, grouping, middle, steps, precision)
                          "" if precision is None else
                          "".join(verify.GATE_LETTER[g] for g in synth.synthesize_rz(2.0 * c * time, precision)))
                         for p, c in groups[k]])
-    return certified.Formula(steps, certified_expansion(task), factors)
+    return certified.Formula(steps, certified_expansion(task, order), factors)
 
 
 def certified_row_ops(task, factors, H, order, work):
@@ -1662,7 +1669,7 @@ def certified_baseline_id(task, order, steps=None):
 # these lists carry none; the rebuild compares only the circuit.
 CERTIFIED_TASK_REFERENCES = {"schwinger_truncated_t14": ["farrell2024quantum"], "hubbard_kagome_open": ["erickson2026quantum"]}
 CERTIFIED_FORMULA_REFERENCES = {4: ["suzuki1991general"], O4: ["arXiv:2211.02691"],
-                                BM4: ["doi:10.1016/S0377-0427(01)00492-7"]}
+                                BM4: ["doi:10.1016/S0377-0427(01)00492-7"], BM6: ["doi:10.1016/S0377-0427(01)00492-7"]}
 
 
 def certified_references(task, order):
