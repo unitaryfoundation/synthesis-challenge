@@ -16,3 +16,7 @@ updates:
       python-dependencies:
         patterns:
           - "*"
+    ignore:
+      # SymPy, which pytket needs in spikes/public_compilers.txt, requires mpmath below 1.4.
+      - dependency-name: "mpmath"
+        versions: [">=1.4"]

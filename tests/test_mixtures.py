@@ -423,7 +423,8 @@ def test_a_mixed_baseline_keeps_its_source_formula_and_its_mixtures_rebuild(d, s
     task, _ = verify.load_task(env["task_ids"][0].partition("@")[0])
     parent, _ = verify.load_task(task["mixed_variant_of"])
     assert rec["mixed_from"] == baselines.MIXED_SOURCE[parent["id"]] and env["baseline"] is True
-    assert {k: rec[k] for k in ("pygridsynth", "scipy")} == baselines._versions()
+    # Only pygridsynth must match: scipy is recorded at creation in an immutable entry, and the rebuild below decides.
+    assert rec["pygridsynth"] == baselines._versions()["pygridsynth"] and "scipy" in rec
     assert "mixed-unitary" in env["method"]["tags"]
     text = (d / "circuit.txt").read_text()
     rng = np.random.default_rng(len(d.name))

@@ -3,5 +3,5 @@ pytket==2.18.6
 pyzx==0.10.9
 pygridsynth==2.0.0
 mpmath==1.3.0
-numpy==2.4.6
-scipy==1.17.1
+numpy==2.5.5
+scipy==1.18.1
